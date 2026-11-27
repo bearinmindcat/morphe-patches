@@ -104,6 +104,10 @@ APP_RENAMES = {
         '<img src="docs/icons/pdfcraft.png" width="20" height="20" align="top"> PdfCraft',
         '<img src="docs/icons/pdfcraft.png" width="20" height="20" align="top"> PdfCraft',
     ),
+    "com.yelp.android": (
+        '<img src="docs/icons/yelp.png" width="20" height="20" align="top"> Yelp',
+        '<img src="docs/icons/yelp.png" width="20" height="20" align="top"> Yelp',
+    ),
     "com.samsung.android.honeyboard": (
         '<img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard',
         '<img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard',
