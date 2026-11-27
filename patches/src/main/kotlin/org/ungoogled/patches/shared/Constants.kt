@@ -61,4 +61,22 @@ object Constants {
             AppTarget(version = "70.6", minSdk = 32),
         ),
     )
+
+    /**
+     * Hotels.com ships as a split bundle (base plus an ABI and a density split). It is built from
+     * the same Expedia Group codebase as Expedia, Vrbo, Orbitz and Travelocity -- its classes are
+     * `com.expedia.bookings.*` / `com.eg.shareduicomponents.*` throughout, repackaged under
+     * `com.hcom.android` -- but only this app's APK could be obtained and verified, so patches are
+     * only declared compatible with it.
+     */
+    val COMPATIBILITY_HOTELSCOM = Compatibility(
+        name = "Hotels.com",
+        packageName = "com.hcom.android",
+        apkFileType = ApkFileType.XAPK,
+        // The launcher icon's background plate is Hotels.com's brand red.
+        appIconColor = 0xE91401,
+        targets = listOf(
+            AppTarget(version = "2026.47.1", minSdk = 32),
+        ),
+    )
 }
