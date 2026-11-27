@@ -467,6 +467,10 @@ APP_RENAMES = {
         '<img src="docs/icons/hyperos-launcher.png" width="20" height="20" align="top"> HyperOS Launcher',
         '<img src="docs/icons/hyperos-launcher.png" width="20" height="20" align="top"> HyperOS Launcher',
     ),
+    "com.tripadvisor.tripadvisor": (
+        '<img src="docs/icons/tripadvisor.png" width="20" height="20" align="top"> Tripadvisor',
+        '<img src="docs/icons/tripadvisor.png" width="20" height="20" align="top"> Tripadvisor',
+    ),
 }
 
 

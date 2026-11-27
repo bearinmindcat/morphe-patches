@@ -43,4 +43,22 @@ object Constants {
             AppTarget(version = "26.3.20"),
         ),
     )
+
+    /**
+     * Tripadvisor ships as a split bundle (base plus an ABI and a density split); APKMirror's own
+     * page is Cloudflare-blocked, so this is pinned to the APKPure XAPK build. Most of the app
+     * keeps readable `com.tripadvisor.android.*` package and class names (no R8 renaming at the
+     * class level), but some modules -- the ad SDK glue among them -- are merged/renamed into
+     * `defpackage`, so those patches still fingerprint by string rather than by class name.
+     */
+    val COMPATIBILITY_TRIPADVISOR = Compatibility(
+        name = "Tripadvisor",
+        packageName = "com.tripadvisor.tripadvisor",
+        apkFileType = ApkFileType.XAPK,
+        // The launcher icon's background plate is Tripadvisor's owl green.
+        appIconColor = 0x00EB5B,
+        targets = listOf(
+            AppTarget(version = "70.6", minSdk = 32),
+        ),
+    )
 }
