@@ -104,6 +104,14 @@ APP_RENAMES = {
         '<img src="docs/icons/alltrails.png" width="20" height="20" align="top"> AllTrails',
         '<img src="docs/icons/alltrails-black.png" width="20" height="20" align="top"> AllTrails',
     ),
+    "com.kayak.android": (
+        '<img src="docs/icons/kayak.png" width="20" height="20" align="top"> KAYAK',
+        '<img src="docs/icons/kayak.png" width="20" height="20" align="top"> KAYAK',
+    ),
+    "com.momondo.flightsearch": (
+        '<img src="docs/icons/momondo.png" width="20" height="20" align="top"> momondo',
+        '<img src="docs/icons/momondo.png" width="20" height="20" align="top"> momondo',
+    ),
     "io.github.artcraftandroid.pdfcraft": (
         '<img src="docs/icons/pdfcraft.png" width="20" height="20" align="top"> PdfCraft',
         '<img src="docs/icons/pdfcraft.png" width="20" height="20" align="top"> PdfCraft',
