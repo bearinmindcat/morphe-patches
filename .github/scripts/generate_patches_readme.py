@@ -475,6 +475,10 @@ APP_RENAMES = {
         '<img src="docs/icons/hotelscom.png" width="20" height="20" align="top"> Hotels.com',
         '<img src="docs/icons/hotelscom.png" width="20" height="20" align="top"> Hotels.com',
     ),
+    "com.hostelworld.app": (
+        '<img src="docs/icons/hostelworld.png" width="20" height="20" align="top"> Hostelworld',
+        '<img src="docs/icons/hostelworld.png" width="20" height="20" align="top"> Hostelworld',
+    ),
 }
 
 

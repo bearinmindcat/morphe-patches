@@ -79,4 +79,24 @@ object Constants {
             AppTarget(version = "2026.47.1", minSdk = 32),
         ),
     )
+
+    /**
+     * Hostelworld ships as an App Bundle (base.apk plus density splits only — a single
+     * base.apk already carries every ABI's native libraries). Its own `com.hostelworld.app.*`
+     * classes keep real names (not R8-renamed at the class level, likely to keep Moshi's
+     * reflection-based JSON adapters working); the few helper/presenter classes this bundle
+     * touches (`hy.j`, `za0.*`, `ab0.b0`, `sb0.q`, ...) are still short-package R8 output and
+     * are fingerprinted by parameter/return-type structure or by a call to a stable, real
+     * domain-model getter, not by their one-letter names.
+     */
+    val COMPATIBILITY_HOSTELWORLD = Compatibility(
+        name = "Hostelworld",
+        packageName = "com.hostelworld.app",
+        apkFileType = ApkFileType.APKM,
+        // The launcher icon's background plate is Hostelworld's brand orange.
+        appIconColor = 0xF05420,
+        targets = listOf(
+            AppTarget(version = "9.112.1", minSdk = 23),
+        ),
+    )
 }
