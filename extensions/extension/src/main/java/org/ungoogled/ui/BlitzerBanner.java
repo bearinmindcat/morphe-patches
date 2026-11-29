@@ -555,7 +555,9 @@ final class BlitzerBanner {
                 c.setBackground(bg);
                 c.setElevation(dp(a, 6));
                 TextView main = text(a, 14, true, 0xFFFFFFFF);
-                main.setSingleLine(!vertical);
+                // Not single-line: that clips the last symbol at the screen's edge.
+                main.setSingleLine(false);
+                main.setMaxLines(vertical ? 8 : 2);
                 main.setEllipsize(null);
                 main.setGravity(Gravity.CENTER);
                 main.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));

@@ -83,7 +83,7 @@ public final class BlitzerDe {
             KEY_BADGE = "blitzer_badge", KEY_BADGE_RANGE = "blitzer_badge_range", KEY_BADGE_POS = "blitzer_badge_pos",
             KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
             KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
-            KEY_ROUTE_COLOUR = "blitzer_route_colour", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
+            KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
             KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
@@ -382,6 +382,7 @@ public final class BlitzerDe {
         BADGE_POS = choice(c, KEY_BADGE_POS, BADGE_TOP.length, 0);
         STRETCH = choice(c, KEY_STRETCH, STRETCH_METRES.length, 2);
         STRETCH_COLOR = choice(c, KEY_STRETCH_COLOR, STRETCH_COLORS.length, 0);
+        // Its own key since 1.7.1: the own colours drew a gap in the route before.
         ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, BlitzerRoute.COLOURS.length, 1);
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
         DRAG = pref(c, KEY_DRAG);

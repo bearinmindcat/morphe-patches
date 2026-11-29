@@ -92,8 +92,24 @@ public final class BlitzerRoute {
     /** A styled segment's style, or -1. */
     static int segmentStyle(Object segment) { return -1; }
 
-    /** A new style id of Maps' kind, numbered MARKER. */
-    static Object newMarker() { return null; }
+    /** A new style id of Maps' kind, numbered [number]. */
+    static Object newMarker(int number) { return null; }
+
+    /** A style's number in Maps' style table. */
+    static int styleNumber(Object style) { return -1; }
+
+    /**
+     * The number of our style in Maps' style table: our segments carry it, so whatever draws the route --
+     * Maps' code or its drawing engine, which goes by number -- finds our style. -1 until it is made.
+     */
+    public static volatile long STYLE_ID = -1;
+    private static volatile Object table;
+    private static volatile int markerNumber = -1;
+
+    /** From the patched traffic styles' setup: Maps' style table, where our style is made. */
+    public static void table(Object t) {
+        if (t != null) table = t;
+    }
 
     /** A route style of Maps' kind: lines of [fill] edged in [edge], [fillWidths] and [edgeWidths] by [zooms]. */
     static Object build(int edge, int fill, int[] fillWidths, int[] edgeWidths, int[] zooms) { return null; }
@@ -135,8 +151,17 @@ public final class BlitzerRoute {
     public static Object styleId(Object segment) {
         try {
             if (segment == null || segmentStyle(segment) != MARKER) return null;
+            Object t = table;
+            Object style = t == null ? null : paint(t);
+            if (style == null) return null;
+            int number = styleNumber(style);
+            if (number < 0) return null;
+            STYLE_ID = number;
             Object m = marker;
-            if (m == null) marker = m = newMarker();
+            if (m == null || markerNumber != number) {
+                marker = m = newMarker(number);
+                markerNumber = number;
+            }
             return m;
         } catch (Throwable t) {
             BlitzerDe.log("route colour id: " + t);
@@ -198,7 +223,7 @@ public final class BlitzerRoute {
 
     /** Whether our own colour is drawn now: chosen, the hooks in, nothing broken. */
     private static boolean painting() {
-        return colour() != 0 && paintable() && !broken;
+        return colour() != 0 && paintable() && !broken && table != null;
     }
 
     // ---- what to add ---------------------------------------------------------------------------

@@ -865,7 +865,7 @@ public final class CustomizationActivity extends Activity {
             TextView routeNote = new TextView(this);
             String why = BlitzerRoute.paintProblem();
             routeNote.setText(BlitzerDe.t("Maps färbt seine Route auf den letzten Metern vor jedem Blitzer ein. "
-                            + (own ? "Lila, Pink, Türkis und Gelb gehen über Maps' Verkehr; Orange und Rot sind Maps' Verkehrsfarben und lassen echten Verkehr stehen. "
+                            + (own ? "Orange und Rot sind Maps' Verkehrsfarben und lassen echten Verkehr stehen. Lila, Pink, Türkis und Gelb gehen über Maps' Verkehr. Fehlt die Route vor einem Blitzer, bitte Orange wählen und Protokoll schicken. "
                             : "Eigene Farben gehen in dieser Version nicht" + (why != null ? " (" + why + ")" : "") + ", dafür Orange. ")
                             + "Später geladene Blitzer erscheinen, sobald Maps die Route neu zeichnet (neue Route oder neue Verkehrsdaten).",
                     "Maps colours its route over the last metres before each camera. "

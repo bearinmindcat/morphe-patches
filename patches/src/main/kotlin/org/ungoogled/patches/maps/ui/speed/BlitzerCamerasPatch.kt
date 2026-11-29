@@ -681,14 +681,34 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
 
     // The stubs.
     replaceStub(
-        ROUTE, "newMarker", emptyList(), "Ljava/lang/Object;", 2,
+        ROUTE, "newMarker", listOf("I"), "Ljava/lang/Object;", 2,
         """
             new-instance v0, $idType
-            const v1, $BLITZER_STYLE
-            invoke-direct { v0, v1 }, $idType-><init>(I)V
+            invoke-direct { v0, p0 }, $idType-><init>(I)V
             return-object v0
         """,
     )
+    // A style's number: the style's own int getter (the one without arguments).
+    val styleType = lookupRef.returnType
+    val numberOf = classDefBy(styleType).methods.singleOrNull { it.returnType == "I" && it.parameterTypes.isEmpty() && it.name != "hashCode" }
+        ?: missing("a style's number")
+    val styleIsInterface = AccessFlags.INTERFACE.isSet(classDefBy(styleType).accessFlags)
+    replaceStub(
+        ROUTE, "styleNumber", listOf("Ljava/lang/Object;"), "I", 1,
+        """
+            check-cast p0, $styleType
+            ${if (styleIsInterface) "invoke-interface" else "invoke-virtual"} { p0 }, $styleType->${numberOf.name}()I
+            move-result p0
+            return p0
+        """,
+    )
+    // The style table, from the traffic styles' setup (the style id class's method taking the table).
+    val tableTypes = (listOf(tableClass.type) + tableClass.interfaces.map { it.toString() }).toSet()
+    val setupRef = classDefBy(idOf.first).methods.singleOrNull { !isStatic(it.accessFlags) && it.implementation != null && it.parameterNames().size == 1 && it.parameterNames()[0] in tableTypes }
+        ?: missing("the traffic styles' setup")
+    val setup = mutableClassDefBy(idOf.first).methods.single { it.name == setupRef.name && it.parameterNames() == setupRef.parameterNames() }
+    val setupSelf = setup.implementation!!.registerCount - 2
+    setup.addInstructionsAtLabel(0, "invoke-static/range { v${setupSelf + 1} .. v${setupSelf + 1} }, $ROUTE->table(Ljava/lang/Object;)V")
     replaceStub(
         ROUTE, "register", listOf("Ljava/lang/Object;", "Ljava/lang/Object;"), "Ljava/lang/Object;", 3,
         """
@@ -752,7 +772,7 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
     lookup.addInstructionsWithLabels(
         0,
         """
-            const-wide v0, ${BLITZER_STYLE}L
+            sget-wide v0, $ROUTE->STYLE_ID:J
             cmp-long v2, v${lookupSelf + 1}, v0
             if-nez v2, :blitzer_original
             iget-object v0, v$lookupSelf, ${registryClass.type}->${tableField.name}:${tableField.type}
