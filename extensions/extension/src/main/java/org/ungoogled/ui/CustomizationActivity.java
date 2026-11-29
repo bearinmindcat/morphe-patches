@@ -461,6 +461,28 @@ public final class CustomizationActivity extends Activity {
                 flockMap.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setFlockOnMap(this, on));
                 flockAlert.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setFlockAlert(this, on));
             }
+            if (Shapes.blitzerCamerasPatched()) {
+                Switch blitzer = new Switch(this);
+                blitzer.setChecked(SpeedCameras.blitzerEnabled(this));
+                body.addView(toggleRow("Blitzer.de cameras", "Live mobile speed traps and police checks from Blitzer.de, "
+                        + "with alerts ahead. Downloads the ones near you from Blitzer.de's server (Atudo) every 10 minutes", blitzer));
+                Switch blitzerMap = new Switch(this);
+                blitzerMap.setChecked(SpeedCameras.blitzerOnMap(this));
+                blitzerMap.setEnabled(blitzer.isChecked());
+                body.addView(toggleRow("Blitzer.de cameras on the map", null, blitzerMap));
+                Switch blitzerFixed = new Switch(this);
+                blitzerFixed.setChecked(SpeedCameras.blitzerFixed(this));
+                blitzerFixed.setEnabled(blitzer.isChecked());
+                body.addView(toggleRow("Fixed cameras from Blitzer.de too", "Off: mobile traps only", blitzerFixed));
+                // all read live, so no restart
+                blitzer.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
+                    SpeedCameras.setBlitzerEnabled(this, on);
+                    blitzerMap.setEnabled(on);
+                    blitzerFixed.setEnabled(on);
+                });
+                blitzerMap.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setBlitzerOnMap(this, on));
+                blitzerFixed.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setBlitzerFixed(this, on));
+            }
             // How much of the map around you is downloaded and drawn; read live, so no restart.
             LinearLayout areaRow = rowBase("Camera download area", SpeedCameras.AREA_LABELS[SpeedCameras.area(this)]);
             TextView areaSub = (TextView) ((LinearLayout) areaRow.getChildAt(0)).getChildAt(1);
@@ -570,6 +592,7 @@ public final class CustomizationActivity extends Activity {
     private String cameraStatus() {
         String out = "Speed cameras: " + SpeedCameras.status(false);
         if (Shapes.flockCamerasPatched()) out += "\nFlock cameras: " + SpeedCameras.status(true);
+        if (Shapes.blitzerCamerasPatched()) out += "\nBlitzer.de: " + SpeedCameras.blitzerStatus();
         return out;
     }
 
