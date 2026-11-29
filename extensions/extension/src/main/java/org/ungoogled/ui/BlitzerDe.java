@@ -59,7 +59,7 @@ import java.util.concurrent.TimeUnit;
  * and at most 40 in 5 minutes, because blitzer.de limits how often one address may ask.
  *
  * The pins are drawn the way SpeedCameras draws its own (SavedOnMap); the warnings are BlitzerWarn's,
- * the cards, the map button and the overview BlitzerBanner's. Everything is chosen on the Blitzer.de
+ * the cards, the badge and the map button BlitzerBanner's. Everything is chosen on the Blitzer.de
  * page of Customization.
  */
 public final class BlitzerDe {
@@ -76,21 +76,23 @@ public final class BlitzerDe {
             KEY_SECTION = "blitzer_section", KEY_CARD_POS = "blitzer_card_pos", KEY_CARD_SIZE = "blitzer_card_size",
             KEY_CARD_ALPHA = "blitzer_card_alpha", KEY_BACKGROUND = "blitzer_background", KEY_SERVICE = "blitzer_service",
             KEY_COUNTRIES = "blitzer_countries", KEY_MUTED = "blitzer_muted", KEY_MUTED_UNTIL = "blitzer_muted_until",
-            KEY_CHIP = "blitzer_chip", KEY_CHIP_POS = "blitzer_chip_pos", KEY_OVERLAY = "blitzer_overlay", KEY_NEW = "blitzer_new",
+            KEY_CHIP = "blitzer_chip", KEY_CHIP_POS = "blitzer_chip_pos", KEY_NEW = "blitzer_new",
             KEY_MAX_AGE = "blitzer_max_age", KEY_EMOJI = "blitzer_emoji_", KEY_MERGE = "blitzer_merge",
             KEY_ALTERNATIVES = "blitzer_alternatives", KEY_AVOID = "blitzer_avoid", KEY_AVOID_ALL = "blitzer_avoid_all",
             KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german", KEY_SYMBOLS = "blitzer_symbols",
             KEY_BADGE = "blitzer_badge", KEY_BADGE_RANGE = "blitzer_badge_range", KEY_BADGE_POS = "blitzer_badge_pos",
             KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
             KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
-            KEY_ROUTE_COLOUR = "blitzer_route_colour";
+            KEY_ROUTE_COLOUR = "blitzer_route_colour", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
+            KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
+            KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD};
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -170,8 +172,18 @@ public final class BlitzerDe {
         return new String[]{t("Aus", "Off"), t("Letzte 100 m", "Last 100 m"), t("Letzte 200 m", "Last 200 m"), t("Letzte 300 m", "Last 300 m")};
     }
 
+    /** Index as BlitzerRoute.COLOURS: off, own colours, then the traffic colours. */
     static String[] routeColourLabels() {
-        return new String[]{t("Aus", "Off"), t("Orange (wie langsamer Verkehr)", "Orange (like slower traffic)"), t("Rot (wie Stau)", "Red (like a jam)")};
+        return new String[]{t("Aus", "Off"), t("Lila", "Purple"), "Pink", t("Türkis", "Turquoise"), t("Gelb", "Yellow"),
+                t("Orange (wie langsamer Verkehr)", "Orange (like slower traffic)"), t("Rot (wie Stau)", "Red (like a jam)")};
+    }
+
+    static String[] routeWidthLabels() {
+        return new String[]{t("Schmal", "Narrow"), "Normal", t("Breit", "Wide")};
+    }
+
+    static String[] orientationLabels() {
+        return new String[]{t("Waagerecht", "Horizontal"), t("Senkrecht", "Vertical")};
     }
 
     static String[] stretchColorLabels() {
@@ -234,11 +246,14 @@ public final class BlitzerDe {
     // ---- the settings, live ---------------------------------------------------------------------
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
-            SECTION, BACKGROUND, SERVICE, CHIP, OVERLAY, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND;
+            SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
+            BADGE_VERTICAL, CHIP_VERTICAL;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
-            ROUTE_COLOUR = 1;
+            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1;
+    /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
+    static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
     static volatile int DATA;
     static volatile String EMOJI_FIXED = SYMBOL_FIXED, EMOJI_MOBILE = SYMBOL_MOBILE;
@@ -337,7 +352,6 @@ public final class BlitzerDe {
         BACKGROUND = pref(c, KEY_BACKGROUND);
         SERVICE = ON && ALERT && pref(c, KEY_SERVICE);
         CHIP = ON && pref(c, KEY_CHIP);
-        OVERLAY = MAP && pref(c, KEY_OVERLAY);
         NEW = pref(c, KEY_NEW);
         MERGE = pref(c, KEY_MERGE);
         ALTERNATIVES = pref(c, KEY_ALTERNATIVES);
@@ -367,7 +381,15 @@ public final class BlitzerDe {
         BADGE_POS = choice(c, KEY_BADGE_POS, BADGE_TOP.length, 0);
         STRETCH = choice(c, KEY_STRETCH, STRETCH_METRES.length, 2);
         STRETCH_COLOR = choice(c, KEY_STRETCH_COLOR, STRETCH_COLORS.length, 0);
-        ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, 3, 1);
+        ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, BlitzerRoute.COLOURS.length, 1);
+        ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
+        DRAG = pref(c, KEY_DRAG);
+        BADGE_VERTICAL = choice(c, KEY_BADGE_VERTICAL, 2, 0) == 1;
+        CHIP_VERTICAL = choice(c, KEY_CHIP_VERTICAL, 2, 0) == 1;
+        BADGE_X = p.getFloat(KEY_BADGE_X, -1);
+        BADGE_Y = p.getFloat(KEY_BADGE_Y, -1);
+        CHIP_X = p.getFloat(KEY_CHIP_X, -1);
+        CHIP_Y = p.getFloat(KEY_CHIP_Y, -1);
         EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);
         EMOJI_MOBILE = symbol(p, KEY_EMOJI + "mobile", SYMBOL_MOBILE);
         MUTED_UNTIL = p.getLong(KEY_MUTED_UNTIL, 0);
@@ -392,7 +414,7 @@ public final class BlitzerDe {
     private static final String API = "https://www.blitzer.de/karte/api/markers";
     private static final String REFERER = "https://www.blitzer.de/karte/";
     private static final String AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
-    private static final String CAMERA_TYPES = "0,1,2,3,4,5,6,ts,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
+    private static final String CAMERA_TYPES = "0,1,2,3,4,5,6,7,ts,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
     private static final String FIXED_TYPES = "101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
     private static final String HAZARD_TYPES = android.text.TextUtils.join(",", HAZARD_CODES);
     /** What a download is: cameras or hazards of 2 x 2 squares, or the offline store's fixed cameras of a 1-degree box. */
@@ -547,6 +569,38 @@ public final class BlitzerDe {
         redraw();   // what is already loaded there shows at once
     }
 
+    private static volatile double searchLat = Double.NaN, searchLng;
+    private static volatile int searchRing = 1;
+    private static volatile long searchAt;
+
+    /**
+     * From the Blitzer button's 🔍: loads where the map looks now, whatever the zoom -- up to 7 x 7 squares
+     * (about 200 km) around its middle -- and shows the pins there as for a place opened. False when it is not
+     * known where the map looks.
+     */
+    static boolean searchHere() {
+        View v = view;
+        if (!ON || v == null) return false;
+        searchLat = v.lat;
+        searchLng = v.lng;
+        searchRing = (int) Math.max(1, Math.min(3, Math.ceil(Math.max(v.latSpan, v.lngSpan) / 2 / TILE)));
+        searchAt = System.currentTimeMillis();
+        placeLat = v.lat;
+        placeLng = v.lng;
+        placeAt = searchAt;
+        log("search here: " + String.format(Locale.ROOT, "%.3f,%.3f", v.lat, v.lng) + ", ring " + searchRing);
+        pump();
+        redraw();
+        return true;
+    }
+
+    /** Whether the map looks somewhere not loaded lately: the button then offers 🔍. */
+    static boolean searchable() {
+        View v = view;
+        if (!ON || v == null || SystemClock.uptimeMillis() - v.at > VIEW_KEEP) return false;
+        return !fresh(FETCHED, tile(v.lat, v.lng), System.currentTimeMillis(), TTL);
+    }
+
     /** From Steer.response: Google's driving routes, the first the one shown; each lat, lng, lat, lng, ... */
     static void routes(List<double[]> drives) {
         if (!ON || drives == null || drives.isEmpty() || drives.get(0).length < 4) return;
@@ -617,6 +671,7 @@ public final class BlitzerDe {
         if (!Double.isNaN(gpsLat)) ring(mine, gpsLat, gpsLng, Math.max(1, SpeedCameras.RING));
         want.addAll(mine);
         if (!Double.isNaN(placeLat) && now - placeAt < PLACE_KEEP) ring(want, placeLat, placeLng, 1);
+        if (!Double.isNaN(searchLat) && now - searchAt < PLACE_KEEP) ring(want, searchLat, searchLng, searchRing);
         boolean routeOn = now - routeAt < ROUTE_KEEP;
         boolean hazards = HAZARDS != 0;
         List<long[]> jobs = new ArrayList<>();
@@ -879,6 +934,9 @@ public final class BlitzerDe {
         return one.length() > 80 ? one.substring(0, 80) + "..." : one;
     }
 
+    /** Type codes blitzer.de sent that are not known here, with how often. */
+    static final Map<String, Integer> UNKNOWN_CODES = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Blitzer.de's points: id, lat, lng, type, vmax, info {confirmed}, address, create_date or age_minutes. */
     static void parse(JSONArray pois, int family, List<Cam> out) {
         long now = System.currentTimeMillis();
@@ -888,7 +946,11 @@ public final class BlitzerDe {
             String code = p.optString("type", "").trim();
             if (code.isEmpty() || "cluster".equals(code)) continue;
             int group = groupFor(code, family);
-            if (group < 0) continue;
+            if (group < 0) {
+                // Kept for the status: what blitzer.de sends that is not known here (archive entries aside).
+                if (family != HAZ && !code.startsWith("2")) UNKNOWN_CODES.merge(code, 1, Integer::sum);
+                continue;
+            }
             double lat, lng;
             try {
                 lat = Double.parseDouble(p.optString("lat"));
@@ -1512,22 +1574,6 @@ public final class BlitzerDe {
         return out;
     }
 
-    /** For BlitzerBanner's overview: the shown cameras within the box. */
-    static List<Cam> inBox(double s, double w, double n, double e, int max) {
-        List<Cam> out = new ArrayList<>();
-        long a = tile(s, w), b = tile(n, e);
-        for (long y = a >>> 32; y <= b >>> 32; y++) {
-            for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
-                for (Cam cam : merged(y << 32 | x)) {
-                    if (cam.lat < s || cam.lat > n || cam.lng < w || cam.lng > e || !shown(cam)) continue;
-                    out.add(cam);
-                    if (out.size() >= max) return out;
-                }
-            }
-        }
-        return out;
-    }
-
     /** For the route list: the route's cameras and hazards with their distance from the start (or from you). */
     static List<Object[]> routeList() {
         Route r = ROUTE;
@@ -1817,17 +1863,21 @@ public final class BlitzerDe {
     static String status() {
         if (!ON) return t("Aus", "Off");
         long now = System.currentTimeMillis();
-        int cams = 0, hazards = 0;
+        int cams = 0, hazards = 0, mobile = 0;
         for (long key : loadedKeys()) {
             for (Cam cam : merged(key)) {
                 if (!shown(cam)) continue;
                 if (cam.hazard()) hazards++;
-                else cams++;
+                else {
+                    cams++;
+                    if (!fixed(cam)) mobile++;
+                }
             }
         }
         StringBuilder b = new StringBuilder();
         if (cams == 0 && focus() == null) b.append(t("Wartet auf deinen Standort oder die Karte", "Waiting for your location or the map"));
-        else b.append(cams).append(t(" Blitzer", " cameras")).append(hazards > 0 ? t(", " + hazards + " Gefahren", ", " + hazards + " hazards") : "")
+        else b.append(cams).append(t(" Blitzer (", " cameras (")).append(cams - mobile).append(t(" fest, ", " fixed, ")).append(mobile)
+                .append(t(" mobil)", " mobile)")).append(hazards > 0 ? t(", " + hazards + " Gefahren", ", " + hazards + " hazards") : "")
                 .append(t(" geladen", " loaded"));
         if (lastSuccess > 0) b.append(" · ").append(t("aktualisiert ", "updated ")).append(clock(lastSuccess));
         if (asking != null) b.append(" · ").append(t("lädt von ", "downloading from ")).append(asking);
@@ -1858,6 +1908,7 @@ public final class BlitzerDe {
             if (country != null) b.append(" · ").append(country);
         }
         if (FOLLOW) b.append('\n').append(t("Der Karte folgen: ", "Following the map: ")).append(viewState());
+        if (!UNKNOWN_CODES.isEmpty()) b.append('\n').append(t("Unbekannte Typen von blitzer.de: ", "Unknown types from blitzer.de: ")).append(UNKNOWN_CODES);
         return b.toString();
     }
 

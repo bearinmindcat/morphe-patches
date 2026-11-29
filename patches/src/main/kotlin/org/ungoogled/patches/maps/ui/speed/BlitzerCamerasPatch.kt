@@ -3,6 +3,7 @@ package org.ungoogled.patches.maps.ui.speed
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
@@ -12,6 +13,7 @@ import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.resource.hasResourceId
 import app.morphe.patcher.string
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -35,6 +37,7 @@ import org.ungoogled.patches.maps.ui.customization.accountSheet
 import org.ungoogled.patches.maps.ui.mapsId
 import org.ungoogled.patches.maps.ui.markPatched
 import org.ungoogled.patches.shared.Constants.COMPATIBILITY_MAPS
+import org.ungoogled.patches.shared.addInstructionsAtLabel
 import org.w3c.dom.Element
 import java.util.logging.Logger
 
@@ -188,6 +191,8 @@ private fun BytecodePatchContext.hookCamera(shape: CameraShape, slot: Int) {
 private const val ROUTE = "Lorg/ungoogled/ui/BlitzerRoute;"
 /** Marks the road stretches BlitzerRoute adds: the three fields' presence bits and BlitzerRoute.MARK. */
 private const val OUR_BITS = 0x20000007
+/** BlitzerRoute.MARKER: the style id of our styled segments. */
+private const val BLITZER_STYLE = 1999999001
 
 /** Maps' route line as it is drawn: its toString starts with the road stretches that carry the traffic colours. */
 private object RenderablePolylineFingerprint : Fingerprint(
@@ -254,13 +259,33 @@ private fun BytecodePatchContext.replaceStub(owner: String, name: String, parame
     )
 }
 
+/** A text for a smali const-string: quotes, backslashes and line breaks escaped, kept short. */
+private fun smaliText(text: String) = text.take(160).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ").replace("\r", " ")
+
+/** The static field an enum constant named [name] is kept in, from the enum's <clinit>. */
+private fun enumField(classDef: ClassDef, name: String): String? {
+    val code = classDef.methods.firstOrNull { it.name == "<clinit>" }?.implementation?.instructions?.toList() ?: return null
+    val at = code.indexOfFirst { i -> i.opcode == Opcode.CONST_STRING && ((i as ReferenceInstruction).reference as StringReference).string == name }
+    if (at < 0) return null
+    return code.drop(at).firstNotNullOfOrNull { i -> i.fieldOf()?.takeIf { i.opcode == Opcode.SPUT_OBJECT && it.definingClass == classDef.type } }?.name
+}
+
+/** What BlitzerRoute's own colours need besides the route line: the styled segments, found with it. */
+private class Segments(
+    val stylesField: String,
+    val segment: String, val caseField: String, val caseValue: Int, val valueField: String, val holderField: String,
+    val range: String, val rangeStart: String, val rangeLength: String,
+    val holder: String, val holderStyle: String,
+)
+
 /**
- * The route line hook: every renderable route polyline, as its constructor ends, hands itself to
- * BlitzerRoute.stretches and keeps the road stretches that come back (null: its own). The extension's stubs
- * read the polyline's stretches, line and travel mode, a line's points, and make road stretches through the
- * message's own builder. Everything is found from toString texts, an enum's names and shapes.
+ * The route line hook: every renderable route polyline, as its constructor ends, hands its road stretches and
+ * its styled segments to BlitzerRoute.stretches and .segments and keeps what comes back. The extension's stubs
+ * read the polyline's line and travel mode and a line's points, and make road stretches and styled segments
+ * through the messages' own builders. Everything is found from toString texts, an enum's names and shapes.
+ * Returns what the own colours need (null when the styled segments were not found).
  */
-private fun BytecodePatchContext.hookRouteColour() {
+private fun BytecodePatchContext.hookRouteColour(): Segments? {
     fun missing(what: String): Nothing = throw PatchException("$what not found")
     val toString = RenderablePolylineFingerprint.method
     val renderable = toString.definingClass
@@ -268,8 +293,8 @@ private fun BytecodePatchContext.hookRouteColour() {
 
     // The road stretches: the list its toString walks first, each element cast to the stretch message. Of
     // that, three ints: the one handed to the style enum's forNumber is the style, the others start and length.
-    val cast = code.indexOfFirst { it.opcode == Opcode.CHECK_CAST }
-    if (cast < 0) missing("the road stretch")
+    val casts = code.withIndex().filter { it.value.opcode == Opcode.CHECK_CAST }.map { it.index }
+    val cast = casts.firstOrNull() ?: missing("the road stretch")
     val stretch = ((code[cast] as ReferenceInstruction).reference as TypeReference).type
     val stretchesField = code.take(cast).firstNotNullOfOrNull { i ->
         i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == renderable && it.type == "Ljava/util/List;" }
@@ -343,10 +368,42 @@ private fun BytecodePatchContext.hookRouteColour() {
     val (lat, lng) = LinePositionFingerprint.method.implementation!!.instructions.mapNotNull { i -> i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_WIDE } }
         .takeIf { it.size == 2 } ?: missing("a position's latitude and longitude")
 
+    // The styled segments (for the own colours; optional): the list toString walks second, each element a
+    // segment whose value, in case [caseValue], is a range (start, length) and whose holder has its style.
+    val segments: Segments? = runCatching {
+        val cast2 = casts.getOrNull(1) ?: missing("the styled segment")
+        val segment = ((code[cast2] as ReferenceInstruction).reference as TypeReference).type
+        val stylesField = code.subList(cast, cast2).lastOrNull { i ->
+            i.opcode == Opcode.IGET_OBJECT && i.fieldOf()?.let { it.definingClass == renderable && it.type == "Ljava/util/List;" } == true
+        }?.fieldOf() ?: missing("the styled segments")
+        val after = code.drop(cast2)
+        val caseRead = after.indexOfFirst { i -> i.opcode == Opcode.IGET && i.fieldOf()?.let { it.definingClass == segment && it.type == "I" } == true }
+        if (caseRead < 0) missing("a styled segment's case")
+        val caseField = after[caseRead].fieldOf()!!.name
+        val caseValue = after.drop(caseRead).firstNotNullOfOrNull { i ->
+            (i as? NarrowLiteralInstruction)?.takeIf { i.opcode.name.startsWith("CONST") }?.narrowLiteral
+        } ?: missing("a styled segment's range case")
+        val valueField = after.firstNotNullOfOrNull { i ->
+            i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == segment && it.type == "Ljava/lang/Object;" }
+        }?.name ?: missing("a styled segment's value")
+        val range = after.drop(1).firstNotNullOfOrNull { i ->
+            if (i.opcode == Opcode.CHECK_CAST) ((i as ReferenceInstruction).reference as TypeReference).type else null
+        } ?: missing("a styled segment's range")
+        val rangeInts = after.mapNotNull { i -> i.fieldOf()?.takeIf { i.opcode == Opcode.IGET && it.definingClass == range && it.type == "I" }?.name }.distinct()
+        if (rangeInts.size < 2) missing("a range's start and length")
+        val holderRef = after.firstNotNullOfOrNull { i ->
+            i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == segment && it.type.startsWith("L") && it.type != "Ljava/lang/Object;" }
+        } ?: missing("a styled segment's style holder")
+        val holder = holderRef.type
+        val styleOf = after.firstNotNullOfOrNull { i -> i.fieldOf()?.takeIf { i.opcode == Opcode.IGET && it.definingClass == holder && it.type == "I" } }?.name
+            ?: missing("a styled segment's style")
+        Segments(stylesField.name, segment, caseField, caseValue, valueField, holderRef.name, range, rangeInts[0], rangeInts[1], holder, styleOf)
+    }.onFailure { logger.warning("Blitzer.de: no styled segments: $it") }.getOrNull()
+
     // The stubs.
     replaceStub(ROUTE, "slower", emptyList(), "I", 1, "const v0, $slower\nreturn v0")
     replaceStub(ROUTE, "jam", emptyList(), "I", 1, "const v0, $jam\nreturn v0")
-    for ((stub, field) in listOf("list" to stretchesField, "line" to lineField, "mode" to modeField)) {
+    for ((stub, field) in listOf("line" to lineField, "mode" to modeField)) {
         replaceStub(
             ROUTE, stub, listOf("Ljava/lang/Object;"), "Ljava/lang/Object;", 1,
             """
@@ -415,33 +472,298 @@ private fun BytecodePatchContext.hookRouteColour() {
             return-object v3
         """,
     )
-
-    // The hook: before each return of the constructor, the stretches BlitzerRoute hands back replace its own.
-    val ctor = mutableClassDefBy(renderable).methods.single { it.name == "<init>" && it.parameterNames() == ctorRef.parameterNames() }
-    val implementation = ctor.implementation!!
-    val self = implementation.registerCount - (1 + ctor.parameterNames().sumOf { if (it == "J" || it == "D") 2 else 1 })
-    val result = if (self == 0) 1 else 0
-    val returns = implementation.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }.map { it.index }.sortedDescending()
-    if (returns.isEmpty()) missing("the route line constructor's return")
-    for (at in returns) {
-        ctor.addInstructions(
-            at,
+    if (segments != null) with(segments) {
+        fun defaultOf(type: String) = classDefBy(type).fields.singleOrNull { isStatic(it.accessFlags) && it.type == type }?.name
+            ?: missing("the default $type")
+        val rangeDefault = defaultOf(range)
+        val holderDefault = defaultOf(holder)
+        val segmentDefault = defaultOf(segment)
+        // The holder's presence bit for its style: what Maps tests (and-int/lit8 1) after reading it.
+        val counts = HashMap<String, Int>()
+        classDefForEach { cd ->
+            if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+            for (m in cd.methods) {
+                val c = m.implementation?.instructions?.toList() ?: continue
+                for (k in 0 until c.size - 1) {
+                    val f = c[k].fieldOf() ?: continue
+                    if (c[k].opcode != Opcode.IGET || f.definingClass != holder || f.type != "I") continue
+                    val next = c[k + 1]
+                    if (next.opcode == Opcode.AND_INT_LIT8 && (next as NarrowLiteralInstruction).narrowLiteral == 1) counts.merge(f.name, 1, Int::plus)
+                }
+            }
+        }
+        val holderBits = counts.maxByOrNull { it.value }?.key ?: missing("a style holder's presence bits")
+        for (t in listOf(segment, range, holder)) {
+            val cd = classDefBy(t)
+            if (!isPublic(cd.accessFlags) || cd.fields.any { !isStatic(it.accessFlags) && !isPublic(it.accessFlags) && it.name in setOf(caseField, valueField, holderField, rangeStart, rangeLength, holderStyle, holderBits) }) {
+                missing("public access to styled segments")
+            }
+        }
+        replaceStub(
+            ROUTE, "segment", listOf("I", "I", "I"), "Ljava/lang/Object;", 7,
             """
-                invoke-static/range { v$self .. v$self }, $ROUTE->stretches(Ljava/lang/Object;)Ljava/util/List;
-                move-result-object v$result
-                if-eqz v$result, :blitzer_keep_$at
-                iput-object v$result, v$self, $renderable->${stretchesField.name}:Ljava/util/List;
-                :blitzer_keep_$at
-                nop
+                sget-object v0, $range->$rangeDefault:$range
+                invoke-virtual { v0 }, ${toBuilder.definingClass}->${toBuilder.name}()${toBuilder.returnType}
+                move-result-object v0
+                invoke-virtual { v0 }, ${build.definingClass}->${build.name}()${build.returnType}
+                move-result-object v0
+                check-cast v0, $range
+                sget-object v1, $range->$rangeDefault:$range
+                if-eq v0, v1, :none
+                iput p0, v0, $range->$rangeStart:I
+                iput p1, v0, $range->$rangeLength:I
+                sget-object v1, $holder->$holderDefault:$holder
+                invoke-virtual { v1 }, ${toBuilder.definingClass}->${toBuilder.name}()${toBuilder.returnType}
+                move-result-object v1
+                invoke-virtual { v1 }, ${build.definingClass}->${build.name}()${build.returnType}
+                move-result-object v1
+                check-cast v1, $holder
+                sget-object v2, $holder->$holderDefault:$holder
+                if-eq v1, v2, :none
+                iput p2, v1, $holder->$holderStyle:I
+                iget v2, v1, $holder->$holderBits:I
+                or-int/lit8 v2, v2, 0x1
+                iput v2, v1, $holder->$holderBits:I
+                sget-object v2, $segment->$segmentDefault:$segment
+                invoke-virtual { v2 }, ${toBuilder.definingClass}->${toBuilder.name}()${toBuilder.returnType}
+                move-result-object v2
+                invoke-virtual { v2 }, ${build.definingClass}->${build.name}()${build.returnType}
+                move-result-object v2
+                check-cast v2, $segment
+                sget-object v3, $segment->$segmentDefault:$segment
+                if-eq v2, v3, :none
+                const v3, $caseValue
+                iput v3, v2, $segment->$caseField:I
+                iput-object v0, v2, $segment->$valueField:Ljava/lang/Object;
+                iput-object v1, v2, $segment->$holderField:$holder
+                return-object v2
+                :none
+                const/4 v0, 0x0
+                return-object v0
+            """,
+        )
+        replaceStub(
+            ROUTE, "segmentStyle", listOf("Ljava/lang/Object;"), "I", 2,
+            """
+                check-cast p0, $segment
+                iget-object v0, p0, $segment->$holderField:$holder
+                if-eqz v0, :none
+                iget v0, v0, $holder->$holderStyle:I
+                return v0
+                :none
+                const/4 v0, -0x1
+                return v0
             """,
         )
     }
+
+    // The hook: before each return of the constructor, the lists BlitzerRoute hands back replace its own.
+    // Straight-line code (no labels); the list goes first, the polyline second.
+    val ctor = mutableClassDefBy(renderable).methods.single { it.name == "<init>" && it.parameterNames() == ctorRef.parameterNames() }
+    val implementation = ctor.implementation!!
+    val self = implementation.registerCount - (1 + ctor.parameterNames().sumOf { if (it == "J" || it == "D") 2 else 1 })
+    fun pass(field: String, to: String) = if (self >= 1) {
+        """
+            iget-object v${self - 1}, v$self, $renderable->$field:Ljava/util/List;
+            invoke-static/range { v${self - 1} .. v$self }, $ROUTE->$to(Ljava/util/List;Ljava/lang/Object;)Ljava/util/List;
+            move-result-object v${self - 1}
+            iput-object v${self - 1}, v$self, $renderable->$field:Ljava/util/List;
+        """
+    } else {
+        """
+            iget-object v1, v0, $renderable->$field:Ljava/util/List;
+            invoke-static { v1, v0 }, $ROUTE->$to(Ljava/util/List;Ljava/lang/Object;)Ljava/util/List;
+            move-result-object v1
+            iput-object v1, v0, $renderable->$field:Ljava/util/List;
+        """
+    }
+    val smali = pass(stretchesField.name, "stretches") + (segments?.let { pass(it.stylesField, "segments") } ?: "")
+    val returns = implementation.instructions.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }.map { it.index }.sortedDescending()
+    if (returns.isEmpty()) missing("the route line constructor's return")
+    for (at in returns) ctor.addInstructionsAtLabel(at, smali)
+
     // Last: the Blitzer.de page offers the setting only when all of it is in.
     replaceStub(ROUTE, "hooked", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
     logger.info(
         "Blitzer.de: route colour through $renderable (stretches ${stretchesField.name}, line ${lineField.name}, mode ${modeField.name}); " +
             "stretch $stretch (start ${startField.name}, length ${metersField.name}, style ${styleField.name}, bits ${bitsField.name}); " +
-            "slower $slower, jam $jam",
+            "slower $slower, jam $jam; segments ${segments?.let { "${it.stylesField}: ${it.segment} case ${it.caseValue}, range ${it.range}, holder ${it.holder}.${it.holderStyle}" } ?: "none"}",
+    )
+    return segments
+}
+
+/**
+ * BlitzerRoute's own colours: Maps turns a styled segment's style into a style id (BlitzerRoute.styleId gives
+ * ours for our segments) and asks its style table for that id (BlitzerRoute.paint answers ours with a route
+ * style of the colour chosen, made by Maps' own builder of coloured transit lines). Stubs: the style id, the
+ * builder and the table's maker.
+ */
+private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
+    fun missing(what: String): Nothing = throw PatchException("$what not found")
+
+    // Segment -> style id: the method taking a styled segment and returning a style id (a class built from an int).
+    val idOf = run {
+        var found: Pair<String, Method>? = null
+        classDefForEach { cd ->
+            if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+            for (m in cd.methods) {
+                if (isStatic(m.accessFlags) || m.implementation == null || m.parameterNames() != listOf(segments.segment)) continue
+                if (m.returnType == segments.segment || !m.returnType.startsWith("L") || m.returnType.startsWith("Ljava/")) continue
+                if (found != null) throw PatchException("more than one style id of a styled segment")
+                found = cd.type to m
+            }
+        }
+        found ?: missing("the style id of a styled segment")
+    }
+    val idType = idOf.second.returnType
+    val idCtor = classDefBy(idType).methods.singleOrNull { it.name == "<init>" && it.parameterNames() == listOf("I") } ?: missing("a style id's constructor")
+    if (!isPublic(idCtor.accessFlags) || !isPublic(classDefBy(idType).accessFlags)) missing("public style ids")
+
+    // The style table: createStyle makes a style of a style message; the table holds that maker and offers the
+    // same; its id lookup keeps the table and a LongSparseArray of styles by id.
+    var create: Method? = null
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+        for (m in cd.methods) {
+            val c = m.implementation?.instructions ?: continue
+            if (m.parameterTypes.size == 1 && c.any { i -> i.opcode == Opcode.CONST_STRING && ((i as ReferenceInstruction).reference as StringReference).string == "createStyle" }) create = m
+        }
+    }
+    val maker = create ?: missing("createStyle")
+    val proto = maker.parameterNames().single()
+    val made = maker.returnType
+    var table: ClassDef? = null
+    classDefForEach { cd ->
+        if (cd.fields.any { !isStatic(it.accessFlags) && it.type == maker.definingClass } &&
+            cd.methods.any { isPublic(it.accessFlags) && it.parameterNames() == listOf(proto) && it.returnType == made }
+        ) table = cd
+    }
+    val tableClass = table ?: missing("the style table")
+    val tableAdd = tableClass.methods.first { isPublic(it.accessFlags) && it.parameterNames() == listOf(proto) && it.returnType == made }
+    if (!isPublic(tableClass.accessFlags) || !isPublic(classDefBy(proto).accessFlags)) missing("a public style table")
+    var registry: ClassDef? = null
+    classDefForEach { cd ->
+        if (cd.fields.any { !isStatic(it.accessFlags) && it.type == tableClass.type } &&
+            cd.fields.any { !isStatic(it.accessFlags) && it.type == "Landroid/util/LongSparseArray;" } &&
+            cd.methods.any { !isStatic(it.accessFlags) && it.parameterNames() == listOf("J") && it.returnType.startsWith("L") }
+        ) registry = cd
+    }
+    val registryClass = registry ?: missing("the style table's styles by id")
+    val tableField = registryClass.fields.first { !isStatic(it.accessFlags) && it.type == tableClass.type }
+    // Its lookup by id: the one the table's own lookup by id hands on to.
+    val lookupRef = tableClass.methods.firstNotNullOfOrNull { m ->
+        if (m.parameterNames() != listOf("J")) return@firstNotNullOfOrNull null
+        m.implementation?.instructions?.firstNotNullOfOrNull { i ->
+            i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_VIRTUAL && it.definingClass == registryClass.type && it.parameterNames() == listOf("J") }
+        }
+    } ?: missing("the style table's lookup by id")
+
+    // Maps' maker of coloured lines: (I I I List layer String [I [I [I [I) -> style message; its layer POLYLINE.
+    var builderRef: Method? = null
+    classDefForEach { cd ->
+        for (m in cd.methods) {
+            val p = m.parameterNames()
+            if (!isStatic(m.accessFlags) || m.returnType != proto || p.size != 10) continue
+            if (p.take(4) == listOf("I", "I", "I", "Ljava/util/List;") && p[5] == "Ljava/lang/String;" && p.drop(6).all { it == "[I" }) builderRef = m
+        }
+    }
+    val lineMaker = builderRef ?: missing("the maker of coloured lines")
+    val layer = lineMaker.parameterNames()[4]
+    val polylineLayer = enumField(classDefBy(layer), "POLYLINE") ?: missing("the POLYLINE layer")
+    if (!isPublic(lineMaker.accessFlags) || !isPublic(classDefBy(lineMaker.definingClass).accessFlags) || !isPublic(classDefBy(layer).accessFlags)) {
+        missing("public access to the maker of coloured lines")
+    }
+
+    // The stubs.
+    replaceStub(
+        ROUTE, "newMarker", emptyList(), "Ljava/lang/Object;", 2,
+        """
+            new-instance v0, $idType
+            const v1, $BLITZER_STYLE
+            invoke-direct { v0, v1 }, $idType-><init>(I)V
+            return-object v0
+        """,
+    )
+    replaceStub(
+        ROUTE, "register", listOf("Ljava/lang/Object;", "Ljava/lang/Object;"), "Ljava/lang/Object;", 3,
+        """
+            check-cast p0, ${tableClass.type}
+            check-cast p1, $proto
+            invoke-virtual { p0, p1 }, ${tableClass.type}->${tableAdd.name}($proto)$made
+            move-result-object v0
+            return-object v0
+        """,
+    )
+    replaceStub(
+        ROUTE, "build", listOf("I", "I", "[I", "[I", "[I"), "Ljava/lang/Object;", 15,
+        """
+            const/4 v0, 0x0
+            move v1, p0
+            move v2, p1
+            invoke-static {}, Ljava/util/Collections;->emptyList()Ljava/util/List;
+            move-result-object v3
+            sget-object v4, $layer->$polylineLayer:$layer
+            const/4 v5, 0x0
+            move-object v6, p2
+            move-object v7, p3
+            array-length v8, p4
+            new-array v8, v8, [I
+            move-object v9, p4
+            invoke-static/range { v0 .. v9 }, ${lineMaker.definingClass}->${lineMaker.name}(IIILjava/util/List;${layer}Ljava/lang/String;[I[I[I[I)$proto
+            move-result-object v0
+            return-object v0
+        """,
+    )
+
+    // Segment -> style id: our id for our segments, before Maps' own lookup.
+    val idMethod = mutableClassDefBy(idOf.first).methods.single { it.name == idOf.second.name && it.parameterNames() == idOf.second.parameterNames() }
+    val idCode = idMethod.implementation!!
+    val idParams = 1 + idMethod.parameterNames().sumOf { if (it == "J" || it == "D") 2 else 1 }
+    val idSelf = idCode.registerCount - idParams
+    val scratch = if (idCode.registerCount > idParams) 0 else {
+        // No register of its own: `this`, when its first instruction writes it without reading it.
+        val first = idCode.instructions.first()
+        val writes = first is TwoRegisterInstruction && first.registerA == idSelf && first.registerB != idSelf && first.opcode.name.startsWith("IGET")
+        if (!writes) missing("a register for the style id hook")
+        idSelf
+    }
+    idMethod.addInstructionsWithLabels(
+        0,
+        """
+            invoke-static/range { v${idSelf + 1} .. v${idSelf + 1} }, $ROUTE->styleId(Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v$scratch
+            if-eqz v$scratch, :blitzer_original
+            check-cast v$scratch, $idType
+            return-object v$scratch
+        """,
+        ExternalLabel("blitzer_original", idCode.instructions.first()),
+    )
+
+    // The table asked for our id: our style.
+    val lookup = mutableClassDefBy(registryClass.type).methods.single { it.name == lookupRef.name && it.parameterNames() == listOf("J") && it.returnType == lookupRef.returnType }
+    val lookupCode = lookup.implementation!!
+    val lookupSelf = lookupCode.registerCount - 3
+    if (lookupSelf < 3) missing("registers for the style table hook")
+    lookup.addInstructionsWithLabels(
+        0,
+        """
+            const-wide v0, ${BLITZER_STYLE}L
+            cmp-long v2, v${lookupSelf + 1}, v0
+            if-nez v2, :blitzer_original
+            iget-object v0, v$lookupSelf, ${registryClass.type}->${tableField.name}:${tableField.type}
+            invoke-static { v0 }, $ROUTE->paint(Ljava/lang/Object;)Ljava/lang/Object;
+            move-result-object v0
+            if-eqz v0, :blitzer_original
+            check-cast v0, ${lookupRef.returnType}
+            return-object v0
+        """,
+        ExternalLabel("blitzer_original", lookupCode.instructions.first()),
+    )
+
+    replaceStub(ROUTE, "paintable", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
+    logger.info(
+        "Blitzer.de: own route colours through ${idOf.first}->${idOf.second.name} (id $idType), table ${tableClass.type}->${tableAdd.name}, " +
+            "styles by id ${registryClass.type}->${lookupRef.name}, lines ${lineMaker.definingClass}->${lineMaker.name} on $layer.$polylineLayer",
     )
 }
 
@@ -470,11 +792,24 @@ val blitzerCamerasPatch = bytecodePatch(
     execute {
         markPatched("blitzerCamerasPatched")
 
-        // The last metres before a camera on Maps' own route line: best effort, like following the map.
-        try {
+        // The last metres before a camera on Maps' own route line: best effort, like following the map. What
+        // is not found is written where the Blitzer.de page shows it.
+        val segments = try {
             hookRouteColour()
         } catch (e: Exception) {
             logger.warning("Blitzer.de: route line not coloured: $e")
+            runCatching { replaceStub(ROUTE, "problem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(e.message ?: e.toString())}\"\nreturn-object v0") }
+            null
+        }
+        if (segments != null) {
+            try {
+                hookRouteStyle(segments)
+            } catch (e: Exception) {
+                logger.warning("Blitzer.de: no own route colours: $e")
+                runCatching { replaceStub(ROUTE, "paintProblem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(e.message ?: e.toString())}\"\nreturn-object v0") }
+            }
+        } else {
+            runCatching { replaceStub(ROUTE, "paintProblem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"styled segments not found\"\nreturn-object v0") }
         }
 
         // Following the map: best effort. When Maps' camera position cannot be found, Blitzer.de still

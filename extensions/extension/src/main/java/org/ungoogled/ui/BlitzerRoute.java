@@ -7,14 +7,20 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 /**
  * The last metres before a camera, coloured on Maps' own route line. Maps draws its route from a renderable
- * polyline whose road stretches carry the traffic colours (slower traffic orange, jams red), each a start and a
- * length in metres along the line. The patch hands every such polyline to [stretches] as it is built; for a
- * driving route this adds a stretch of the colour chosen over the 100 to 300 m before each camera on it --
- * drawn by Maps itself, so it lies on the road in every view. Maps' own traffic stays as it is: where it
- * already colours the line, nothing is added.
+ * polyline: road stretches carry the traffic colours (slower traffic orange, jams red) and styled segments a
+ * style of their own, each from a start for a length in metres along the line. The patch hands each polyline,
+ * as it is built, to [stretches] and [segments]; for a driving route they add the 100 to 300 m before every
+ * camera on it -- drawn by Maps itself, so it lies on the road in every view:
+ *
+ *  - in orange or red as a road stretch of slower traffic or a jam (where Maps shows traffic itself, its own
+ *    colour stays);
+ *  - in any other colour (purple by default) as a styled segment of our own style id: Maps asks its style table
+ *    for that id ([styleId], [paint]) and gets a route style of that colour, made the way Maps makes the
+ *    coloured lines of transit routes.
  *
  * The polyline is built when Maps gets a route or new traffic for it; cameras loaded later show on the next
  * build.
@@ -22,8 +28,10 @@ import java.util.Map;
 public final class BlitzerRoute {
     private BlitzerRoute() {}
 
-    /** Marks the stretches we add (a bit Maps' message does not use), so a rebuilt line drops them first. */
+    /** Marks the road stretches we add (a bit Maps' message does not use), so a rebuilt line drops them first. */
     static final int MARK = 1 << 29;
+    /** Our style id: the styled segments we add carry it, and Maps' style table answers it with [paint]. */
+    static final int MARKER = 1_999_999_001;
     /** How far from the line a camera may be and still count as on it. */
     private static final double MATCH_M = 40;
     /** Shorter pieces are left out. */
@@ -32,13 +40,26 @@ public final class BlitzerRoute {
     /** Maps measures its line with this earth radius, in metres (and rounds the running sums). */
     private static final double EARTH = 6_367_000.0;
 
+    /** The colours of [BlitzerDe.ROUTE_COLOUR] (index 1 on); 0 for the traffic colours. */
+    static final int[] COLOURS = {0, 0xFF9C27B0, 0xFFE91E63, 0xFF00BCD4, 0xFFFFC107, 0, 0};
+    static final int ORANGE = 5, RED = 6;
+    /** The line's width by zoom (as Maps' transit lines are made), times the width chosen. */
+    private static final int[] ZOOMS = {0, 4, 8, 16};
+    private static final int[] FILL = {4, 6, 9, 14}, EDGE = {6, 8, 12, 18};
+    static final float[] WIDTHS = {0.7f, 1f, 1.4f};
+
     // ---- rewritten by the patch ---------------------------------------------------------------
 
     /** Whether the route line hook is in. */
     static boolean hooked() { return false; }
 
-    /** The polyline's road stretches (a List). */
-    static Object list(Object renderable) { return null; }
+    /** Whether our own colours (styled segments, style id, style table) are in too. */
+    static boolean paintable() { return false; }
+
+    /** Why the route line hook is not in (or our own colours), as the patch found it; null when it is. */
+    static String problem() { return null; }
+
+    static String paintProblem() { return null; }
 
     /** The polyline's line. */
     static Object line(Object renderable) { return null; }
@@ -65,47 +86,137 @@ public final class BlitzerRoute {
 
     static int jam() { return 2; }
 
-    // ---- the hook --------------------------------------------------------------------------------
+    /** A new styled segment from [start] for [length] metres in style [style]. */
+    static Object segment(int start, int length, int style) { return null; }
+
+    /** A styled segment's style, or -1. */
+    static int segmentStyle(Object segment) { return -1; }
+
+    /** A new style id of Maps' kind, numbered MARKER. */
+    static Object newMarker() { return null; }
+
+    /** A route style of Maps' kind: lines of [fill] edged in [edge], [fillWidths] and [edgeWidths] by [zooms]. */
+    static Object build(int edge, int fill, int[] fillWidths, int[] edgeWidths, int[] zooms) { return null; }
+
+    /** Maps' style table [table] makes a style of [proto]. */
+    static Object register(Object table, Object proto) { return null; }
+
+    // ---- the hooks -------------------------------------------------------------------------------
 
     /**
-     * From the patched polyline constructor, on any thread: its road stretches with ours, or null to keep
-     * Maps' own as they are.
+     * From the patched polyline constructor, on any thread: its road stretches [list] with ours (orange or
+     * red), or [list] as it is.
      */
-    public static List<Object> stretches(Object renderable) {
+    public static List<Object> stretches(List<Object> list, Object renderable) {
         try {
-            return compute(renderable);
+            List<Object> out = addStretches(list, renderable);
+            return out != null ? out : list;
         } catch (Throwable t) {
             BlitzerDe.log("route colour: " + t);
+            return list;
+        }
+    }
+
+    /** From the patched polyline constructor: its styled segments [list] with ours (own colours), or [list]. */
+    public static List<Object> segments(List<Object> list, Object renderable) {
+        try {
+            List<Object> out = addSegments(list, renderable);
+            return out != null ? out : list;
+        } catch (Throwable t) {
+            BlitzerDe.log("route colour: " + t);
+            return list;
+        }
+    }
+
+    private static volatile Object marker;
+    private static volatile boolean broken;
+
+    /** From the patched segment-to-style-id lookup: our style id for our segments, else null (Maps' own). */
+    public static Object styleId(Object segment) {
+        try {
+            if (segment == null || segmentStyle(segment) != MARKER) return null;
+            Object m = marker;
+            if (m == null) marker = m = newMarker();
+            return m;
+        } catch (Throwable t) {
+            BlitzerDe.log("route colour id: " + t);
             return null;
         }
     }
 
+    private static final Map<Object, Map<Integer, Object>> PAINTS = new WeakHashMap<>();
+
+    /** From the patched style table, asked for our style id: a route style in the colour chosen, made once a table. */
+    public static Object paint(Object table) {
+        // Its own lock: Maps' style table calls in here, the polyline builds take the class's.
+        synchronized (PAINTS) {
+            return paintLocked(table);
+        }
+    }
+
+    private static Object paintLocked(Object table) {
+        try {
+            int colour = colour(), width = BlitzerDe.ROUTE_WIDTH;
+            if (colour == 0) colour = COLOURS[1];
+            int key = colour * 31 + width;
+            Map<Integer, Object> made = PAINTS.get(table);
+            if (made == null) PAINTS.put(table, made = new HashMap<>());
+            Object style = made.get(key);
+            if (style != null) return style;
+            float k = WIDTHS[Math.max(0, Math.min(WIDTHS.length - 1, width))];
+            int[] fill = new int[FILL.length], edge = new int[EDGE.length];
+            for (int i = 0; i < fill.length; i++) {
+                fill[i] = Math.max(1, Math.round(FILL[i] * k));
+                edge[i] = Math.max(fill[i] + 1, Math.round(EDGE[i] * k));
+            }
+            Object proto = build(darker(colour), colour, fill, edge, ZOOMS.clone());
+            style = proto == null ? null : register(table, proto);
+            if (style == null) throw new IllegalStateException("no style");
+            made.put(key, style);
+            BlitzerDe.log("route colour: style " + Integer.toHexString(colour) + " made");
+            return style;
+        } catch (Throwable t) {
+            // Without a style our segments would draw as nothing: none from now on.
+            broken = true;
+            BlitzerDe.log("route colour style: " + t);
+            return null;
+        }
+    }
+
+    private static int darker(int colour) {
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(colour, hsv);
+        hsv[2] *= 0.62f;
+        return android.graphics.Color.HSVToColor(0xFF, hsv);
+    }
+
+    /** The own colour chosen, or 0 for the traffic colours (orange, red) and off. */
+    private static int colour() {
+        int c = BlitzerDe.ROUTE_COLOUR;
+        return c > 0 && c < COLOURS.length ? COLOURS[c] : 0;
+    }
+
+    /** Whether our own colour is drawn now: chosen, the hooks in, nothing broken. */
+    private static boolean painting() {
+        return colour() != 0 && paintable() && !broken;
+    }
+
+    // ---- what to add ---------------------------------------------------------------------------
+
     private static final List<String> DRIVING = Arrays.asList("DRIVE", "TWO_WHEELER");
     private static int lastAdded = -1;
 
-    private static synchronized List<Object> compute(Object renderable) {
-        Object raw = list(renderable);
-        if (!(raw instanceof List)) return null;
-        List<?> in = (List<?>) raw;
+    private static synchronized List<Object> addStretches(List<Object> in, Object renderable) {
+        if (in == null) return null;
         List<Object> theirs = new ArrayList<>(in.size());
         for (Object s : in) if (s == null || (bits(s) & MARK) == 0) theirs.add(s);
         boolean hadOurs = theirs.size() != in.size();
         List<Object> keep = hadOurs ? Collections.unmodifiableList(theirs) : null;
-        int length = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
-        if (BlitzerDe.ROUTE_COLOUR == 0 || length <= 0 || !active()) return keep;
-        Object mode = mode(renderable);
-        if (!(mode instanceof Enum) || !DRIVING.contains(((Enum<?>) mode).name())) return keep;
-        Line line = lineOf(line(renderable));
-        if (line == null || line.cams.length == 0) return keep;
-        // [camera - length, camera] for each camera on the line, merged where they meet.
-        List<int[]> ranges = new ArrayList<>();
-        for (int at : line.cams) {
-            int from = Math.max(0, at - length), to = Math.min(line.total, at);
-            if (to - from < MIN_PIECE_M) continue;
-            int[] last = ranges.isEmpty() ? null : ranges.get(ranges.size() - 1);
-            if (last != null && from <= last[1]) last[1] = Math.max(last[1], to);
-            else ranges.add(new int[]{from, to});
-        }
+        // Orange or red; an own colour that cannot be drawn falls back to orange.
+        int choice = BlitzerDe.ROUTE_COLOUR;
+        if (choice == 0 || (choice != ORANGE && choice != RED && painting())) return keep;
+        List<int[]> ranges = ranges(renderable);
+        if (ranges == null) return keep;
         // Maps' own traffic wins: only where the line is not coloured already (stretches never overlap).
         for (Object s : theirs) {
             if (s == null || style(s) == 0) continue;
@@ -121,7 +232,7 @@ public final class BlitzerRoute {
             }
             ranges = cut;
         }
-        int style = BlitzerDe.ROUTE_COLOUR == 2 ? jam() : slower();
+        int style = choice == RED ? jam() : slower();
         List<Object> out = new ArrayList<>(theirs);
         int added = 0;
         for (int[] r : ranges) {
@@ -130,11 +241,55 @@ public final class BlitzerRoute {
             out.add(s);
             added++;
         }
-        if (added != lastAdded) {
-            lastAdded = added;
-            BlitzerDe.log("route colour: " + added + " stretches, " + line.cams.length + " cameras on " + (line.total / 1000) + " km");
-        }
+        logAdded(added, "stretches");
         return added == 0 ? keep : Collections.unmodifiableList(out);
+    }
+
+    private static synchronized List<Object> addSegments(List<Object> in, Object renderable) {
+        if (in == null) return null;
+        List<Object> theirs = new ArrayList<>(in.size());
+        for (Object s : in) if (s == null || segmentStyle(s) != MARKER) theirs.add(s);
+        boolean hadOurs = theirs.size() != in.size();
+        List<Object> keep = hadOurs ? Collections.unmodifiableList(theirs) : null;
+        if (!painting()) return keep;
+        List<int[]> ranges = ranges(renderable);
+        if (ranges == null) return keep;
+        // Our colour wins here: the last metres before a camera are what this is for.
+        List<Object> out = new ArrayList<>(theirs);
+        int added = 0;
+        for (int[] r : ranges) {
+            Object s = segment(r[0], r[1] - r[0], MARKER);
+            if (s == null) break;
+            out.add(s);
+            added++;
+        }
+        logAdded(added, "segments");
+        return added == 0 ? keep : Collections.unmodifiableList(out);
+    }
+
+    private static void logAdded(int added, String what) {
+        if (added == lastAdded) return;
+        lastAdded = added;
+        BlitzerDe.log("route colour: " + added + " " + what);
+    }
+
+    /** [camera - length, camera] for each camera on a driving route's line, merged where they meet; or null. */
+    private static List<int[]> ranges(Object renderable) {
+        int length = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
+        if (length <= 0 || !active()) return null;
+        Object mode = mode(renderable);
+        if (!(mode instanceof Enum) || !DRIVING.contains(((Enum<?>) mode).name())) return null;
+        Line line = lineOf(line(renderable));
+        if (line == null || line.cams.length == 0) return null;
+        List<int[]> ranges = new ArrayList<>();
+        for (int at : line.cams) {
+            int from = Math.max(0, at - length), to = Math.min(line.total, at);
+            if (to - from < MIN_PIECE_M) continue;
+            int[] last = ranges.isEmpty() ? null : ranges.get(ranges.size() - 1);
+            if (last != null && from <= last[1]) last[1] = Math.max(last[1], to);
+            else ranges.add(new int[]{from, to});
+        }
+        return ranges.isEmpty() ? null : ranges;
     }
 
     /** As for the badge: warnings on, not muted, not in a country chosen to stay silent. */

@@ -24,10 +24,8 @@ import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * Blitzer.de on Maps' screen, drawn by us so it shows whatever Maps draws:
@@ -39,9 +37,10 @@ import java.util.Map;
  *  - the badge at the top right, "🚨 1,4 km (50)": the next camera on the route and the metres to it, from up to
  *    5 km ahead; over the last 100 to 300 m it turns orange (or the colour chosen) with a bar filling up to the
  *    camera, and the screen's edges glow in that colour until it is passed;
- *  - the Blitzer button on the map, "📷 12 · 🛣 3": cameras in view (or around you) and on your route; its menu
- *    shows or hides the pins, mutes the warnings, lists the route's cameras, reports, opens the settings;
- *  - the overview (beta): cameras as counted bubbles when zoomed out, where Maps hides its place pins.
+ *  - the Blitzer button at the top right, "📷 12 · 🚨 2 · 🛣 3": fixed and mobile cameras in view (or around
+ *    you) and on your route; a tap shows or hides the pins, 🔍 (once the map looks somewhere not loaded) loads
+ *    there, a long press mutes the warnings, lists the route's cameras, reports, opens the settings;
+ *  - the badge and the button move where a finger drags them, and stay there.
  */
 final class BlitzerBanner {
     private BlitzerBanner() {}
@@ -50,8 +49,8 @@ final class BlitzerBanner {
 
     private static WeakReference<Activity> host = new WeakReference<>(null);
     private static WeakReference<LinearLayout> card = new WeakReference<>(null);
-    private static WeakReference<TextView> chip = new WeakReference<>(null);
-    private static WeakReference<Overview> overview = new WeakReference<>(null);
+    private static WeakReference<LinearLayout> chip = new WeakReference<>(null);
+    private static TextView chipMain, chipSearch;
     private static WeakReference<LinearLayout> badge = new WeakReference<>(null);
     private static WeakReference<Glow> edge = new WeakReference<>(null);
     private static TextView icon, distance, title, sub, speed;
@@ -77,7 +76,7 @@ final class BlitzerBanner {
         }
     }
 
-    /** A setting changed: the card is built again next time, the button and the overview now. */
+    /** A setting changed: the card and the badge are built again next time, the button now. */
     static void settingsChanged() {
         BlitzerDe.MAIN.post(() -> {
             removeAll();
@@ -89,11 +88,9 @@ final class BlitzerBanner {
     private static long lastChipUpdate;
     private static boolean chipQueued;
 
-    /** New data or a moved map: the button's counts (at most every 1.5 s) and the overview. */
+    /** New data or a moved map: the button's counts, at most every 1.5 s. */
     static void dataChanged() {
         BlitzerDe.MAIN.post(() -> {
-            Overview o = overview.get();
-            if (o != null) o.invalidate();
             if (chipQueued || chip.get() == null) return;
             long wait = Math.max(0, 1500 - (SystemClock.uptimeMillis() - lastChipUpdate));
             chipQueued = true;
@@ -200,7 +197,7 @@ final class BlitzerBanner {
             } else {
                 int top = Math.round(dm.heightPixels * (BlitzerDe.CARD_POS == 1 ? 0.42f : 0.27f));
                 // Below the badge when both are at the top.
-                if (BlitzerDe.CARD_POS == 0 && BlitzerDe.BADGE && BlitzerDe.BADGE_POS == 0) top = Math.max(top, badgeTop(dm) + dp(a, 64));
+                if (BlitzerDe.CARD_POS == 0 && BlitzerDe.BADGE && BlitzerDe.BADGE_POS == 0 && BlitzerDe.BADGE_X < 0) top = Math.max(top, badgeTop(dm) + dp(a, 64));
                 lp.topMargin = top;
             }
             decor.addView(c, lp);
@@ -305,6 +302,8 @@ final class BlitzerBanner {
             b.setAlpha(0f);
             b.setVisibility(View.VISIBLE);
             b.animate().alpha(1f).setDuration(200).start();
+            final LinearLayout shown = b;
+            b.post(() -> keepOnScreen(shown));
         }
     }
 
@@ -334,16 +333,18 @@ final class BlitzerBanner {
             b.setBackground(bg);
             b.setPadding(dp(a, 10), dp(a, 6), dp(a, 10), dp(a, 6));
             b.setElevation(dp(a, 6));
+            boolean vertical = BlitzerDe.BADGE_VERTICAL;
             LinearLayout row = new LinearLayout(a);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            badgeIcon = text(a, 18, false, 0xFFFFFFFF);
+            row.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+            row.setGravity(vertical ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+            badgeIcon = text(a, vertical ? 22 : 18, false, 0xFFFFFFFF);
             row.addView(badgeIcon);
             badgeDistance = text(a, 18, true, 0xFFFFFFFF);
             badgeDistance.setGravity(Gravity.CENTER);
             badgeDistance.setMinWidth(dp(a, 64));   // the badge keeps its width as the metres count down
             LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            dl.leftMargin = dp(a, 4);
+            if (vertical) dl.topMargin = dp(a, 2);
+            else dl.leftMargin = dp(a, 4);
             row.addView(badgeDistance, dl);
             // The limit as a round sign: white, red ring.
             badgeLimit = text(a, 11, true, 0xFF202124);
@@ -355,7 +356,8 @@ final class BlitzerBanner {
             sign.setStroke(dp(a, 3), 0xFFEA4335);
             badgeLimit.setBackground(sign);
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(dp(a, 28), dp(a, 28));
-            ll.leftMargin = dp(a, 6);
+            if (vertical) ll.topMargin = dp(a, 4);
+            else ll.leftMargin = dp(a, 6);
             row.addView(badgeLimit, ll);
             b.addView(row);
             // The bar of the last stretch: fills up to the camera.
@@ -377,11 +379,14 @@ final class BlitzerBanner {
             badgeBar = bar;
             badgeFill = fill;
             b.setOnClickListener(v -> badgeMenu(a, v));
+            draggable(a, b, BlitzerDe.KEY_BADGE_X, BlitzerDe.KEY_BADGE_Y);
             b.setVisibility(View.GONE);
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
-            lp.rightMargin = dp(a, 12);
-            lp.topMargin = badgeTop(dm);
+            if (!placeMoved(lp, dm, BlitzerDe.BADGE_X, BlitzerDe.BADGE_Y)) {
+                lp.rightMargin = dp(a, 12);
+                lp.topMargin = badgeTop(dm);
+            }
             decor.addView(b, lp);
             badge = new WeakReference<>(b);
             return b;
@@ -521,7 +526,7 @@ final class BlitzerBanner {
         }
     }
 
-    // ---- the Blitzer button and the overview, on Maps' own screen ----------------------------
+    // ---- the Blitzer button, on Maps' own screen --------------------------------------------
 
     private static boolean isMaps(Activity a) {
         return a != null && MAPS_ACTIVITY.equals(a.getClass().getName());
@@ -537,32 +542,51 @@ final class BlitzerBanner {
         try {
             ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
             DisplayMetrics dm = a.getResources().getDisplayMetrics();
-            if (BlitzerDe.OVERLAY && overview.get() == null) {
-                Overview o = new Overview(a);
-                decor.addView(o, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-                overview = new WeakReference<>(o);
-            }
             if (BlitzerDe.CHIP && chip.get() == null) {
-                TextView c = new TextView(a);
-                c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-                c.setTextColor(0xFFFFFFFF);
-                c.setTypeface(Typeface.DEFAULT_BOLD);
-                c.setSingleLine(true);
+                boolean vertical = BlitzerDe.CHIP_VERTICAL;
+                LinearLayout c = new LinearLayout(a);
+                c.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                c.setGravity(Gravity.CENTER);
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(0xE6202124);
                 bg.setCornerRadius(dp(a, 18));
                 bg.setStroke(dp(a, 1), 0xFF5F6368);
                 c.setBackground(bg);
-                c.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
                 c.setElevation(dp(a, 6));
-                c.setContentDescription("Blitzer.de");
-                c.setOnClickListener(v -> chipMenu(a, v));
+                TextView main = text(a, 14, true, 0xFFFFFFFF);
+                main.setSingleLine(!vertical);
+                main.setEllipsize(null);
+                main.setGravity(Gravity.CENTER);
+                main.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
+                main.setContentDescription("Blitzer.de");
+                main.setOnClickListener(v -> toggleCameras(a));
+                main.setOnLongClickListener(v -> {
+                    chipMenu(a, v);
+                    return true;
+                });
+                TextView search = text(a, 14, true, 0xFF8AB4F8);
+                search.setText(vertical ? "🔍" : "🔍 " + BlitzerDe.t("Hier", "Here"));
+                search.setGravity(Gravity.CENTER);
+                search.setPadding(dp(a, vertical ? 12 : 4), dp(a, vertical ? 4 : 8), dp(a, 12), dp(a, 8));
+                search.setContentDescription(BlitzerDe.t("In diesem Gebiet nach Blitzern suchen", "Search this area for cameras"));
+                search.setOnClickListener(v -> searchHere(a));
+                search.setVisibility(View.GONE);
+                c.addView(main);
+                c.addView(search);
+                draggable(a, main, c, BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
+                draggable(a, search, c, BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
+                // Top right: under the search bar and Maps' layers button, above the badge's place.
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-                lp.leftMargin = dp(a, 10);
-                lp.topMargin = Math.round(dm.heightPixels * new float[]{0.18f, 0.55f, 0.70f}[BlitzerDe.CHIP_POS]);
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+                if (!placeMoved(lp, dm, BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y)) {
+                    lp.rightMargin = dp(a, 10);
+                    lp.topMargin = Math.round(dm.heightPixels * new float[]{0.29f, 0.50f, 0.66f}[BlitzerDe.CHIP_POS]);
+                }
                 decor.addView(c, lp);
+                c.post(() -> keepOnScreen(c));
                 chip = new WeakReference<>(c);
+                chipMain = main;
+                chipSearch = search;
                 updateChip();
             }
         } catch (Throwable t) {
@@ -571,36 +595,59 @@ final class BlitzerBanner {
     }
 
     private static void updateChip() {
-        TextView c = chip.get();
-        if (c == null) return;
+        LinearLayout box = chip.get();
+        TextView c = chipMain;
+        if (box == null || c == null) return;
+        if (chipSearch != null) chipSearch.setVisibility(BlitzerDe.searchable() ? View.VISIBLE : View.GONE);
         if (!BlitzerDe.MAP) {
             c.setText("📷 " + BlitzerDe.t("aus", "off"));
+            c.setTextColor(0xFF9AA0A6);
             return;
         }
+        c.setTextColor(0xFFFFFFFF);
         int[] n = BlitzerDe.counts();
         boolean inView = n[0] >= 0;
-        String text;
+        List<String> parts = new java.util.ArrayList<>();
         if (BlitzerDe.BY_KIND) {
-            text = "📷 " + (inView ? n[0] : n[1]);
+            parts.add("📷 " + (inView ? n[0] : n[1]));
         } else {
             // Fixed and mobile apart, with their own symbols: "📷 8 · 🚨 3".
             int all = inView ? n[0] : n[1], fixed = inView ? n[3] : n[4];
-            text = BlitzerDe.EMOJI_FIXED + " " + fixed + " · " + BlitzerDe.EMOJI_MOBILE + " " + (all - fixed);
+            parts.add(BlitzerDe.EMOJI_FIXED + " " + fixed);
+            parts.add(BlitzerDe.EMOJI_MOBILE + " " + (all - fixed));
         }
-        if (n[2] > 0) text += " · 🛣️ " + n[2];
+        if (n[2] > 0) parts.add("🛣️ " + n[2]);
         int[] alts = BlitzerDe.alternativeCounts;
         if (alts != null && alts.length > 1 && !SpeedCameras.navigatingNow()) {
             StringBuilder b = new StringBuilder();
             for (int i = 0; i < alts.length; i++) b.append(i == 0 ? "" : "/").append(alts[i]);
-            text += " · " + BlitzerDe.t("Routen ", "routes ") + b;
+            parts.add(BlitzerDe.t("Routen ", "routes ") + b);
         }
-        if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) text += " · 🔇";
-        c.setText(text);
+        if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) parts.add("🔇");
+        c.setText(android.text.TextUtils.join(BlitzerDe.CHIP_VERTICAL ? "\n" : " · ", parts));
+    }
+
+    /** The button's tap: the pins shown or hidden. */
+    private static void toggleCameras(Activity a) {
+        boolean show = !BlitzerDe.MAP;
+        BlitzerDe.set(a, BlitzerDe.KEY_MAP, show);
+        android.widget.Toast.makeText(a, show ? BlitzerDe.t("Blitzer eingeblendet", "Cameras shown") : BlitzerDe.t("Blitzer ausgeblendet", "Cameras hidden"),
+                android.widget.Toast.LENGTH_SHORT).show();
+        dataChanged();
+    }
+
+    /** The button's 🔍: Blitzer.de loads where the map looks. */
+    private static void searchHere(Activity a) {
+        boolean ok = BlitzerDe.searchHere();
+        android.widget.Toast.makeText(a, ok ? BlitzerDe.t("Suche Blitzer in diesem Gebiet …", "Searching this area for cameras …")
+                : BlitzerDe.t("Wo die Karte hinschaut, ist nicht bekannt", "Where the map looks is not known"), android.widget.Toast.LENGTH_SHORT).show();
+        if (ok && chipSearch != null) chipSearch.setVisibility(View.GONE);
     }
 
     private static void chipMenu(Activity a, View anchor) {
         PopupMenu menu = new PopupMenu(a, anchor);
         Menu m = menu.getMenu();
+        m.add(0, 6, 0, BlitzerDe.t("In diesem Gebiet suchen", "Search this area"));
         m.add(0, 1, 0, BlitzerDe.MAP ? BlitzerDe.t("Blitzer auf der Karte ausblenden", "Hide cameras on the map")
                 : BlitzerDe.t("Blitzer auf der Karte zeigen", "Show cameras on the map"));
         boolean muted = BlitzerDe.MUTED_UNTIL > System.currentTimeMillis();
@@ -616,6 +663,7 @@ final class BlitzerBanner {
                 case 3: routeList(a); break;
                 case 4: report(a); break;
                 case 5: a.startActivity(Screens.intent(a, CustomizationActivity.class).putExtra(CustomizationActivity.EXTRA_PAGE, CustomizationActivity.PAGE_BLITZER)); break;
+                case 6: searchHere(a); break;
                 default: break;
             }
             dataChanged();
@@ -682,87 +730,119 @@ final class BlitzerBanner {
         }
     }
 
-    // ---- the overview (beta) ----------------------------------------------------------------
+    // ---- moving the badge and the button ---------------------------------------------------
 
     /**
-     * Cameras as counted bubbles when zoomed out (below zoom 12, where Maps hides its place pins), placed from
-     * Maps' camera position with the map's middle as its target -- so roughly, hence beta; flat maps only.
-     * Touches go through.
+     * [v] follows a finger once it moves (when moving is on) and remembers where it was left, as parts of the
+     * screen in [keyX] and [keyY]; a tap without moving is a click.
      */
-    static final class Overview extends View {
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG), label = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float density;
+    private static void draggable(Activity a, View v, String keyX, String keyY) {
+        draggable(a, v, v, keyX, keyY);
+    }
 
-        Overview(Context c) {
-            super(c);
-            density = c.getResources().getDisplayMetrics().density;
-            fill.setColor(0xE6202124);
-            ring.setStyle(Paint.Style.STROKE);
-            ring.setStrokeWidth(2 * density);
-            label.setColor(0xFFFFFFFF);
-            label.setTextAlign(Paint.Align.CENTER);
-            label.setTextSize(12 * density);
-            label.setTypeface(Typeface.DEFAULT_BOLD);
-            setClickable(false);
-            setFocusable(false);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            setWillNotDraw(false);
-        }
+    /** As above, with [handle] moving [target] (the button's parts move the button). */
+    private static void draggable(Activity a, View handle, View target, String keyX, String keyY) {
+        final int slop = android.view.ViewConfiguration.get(a).getScaledTouchSlop();
+        final long longPress = android.view.ViewConfiguration.getLongPressTimeout();
+        handle.setOnTouchListener(new View.OnTouchListener() {
+            private float downX, downY;
+            private int startX, startY;
+            private boolean moving, longDone;
+            private Runnable pending;
 
-        @Override
-        protected void onDraw(Canvas canvas) {
-            BlitzerDe.View v = BlitzerDe.currentView();
-            if (!BlitzerDe.OVERLAY || !BlitzerDe.MAP || v == null || v.zoom >= 12f) return;
-            if (!Float.isNaN(v.tilt) && v.tilt > 8f) return;
-            int w = getWidth(), h = getHeight();
-            if (w == 0 || h == 0) return;
-            double world = 256 * Math.pow(2, v.zoom) * density;
-            double cx = x(v.lng, world), cy = y(v.lat, world);
-            double rad = Float.isNaN(v.bearing) ? 0 : Math.toRadians(-v.bearing);
-            double cos = Math.cos(rad), sin = Math.sin(rad);
-            List<BlitzerDe.Cam> cams = BlitzerDe.inBox(v.lat - v.latSpan, v.lng - v.lngSpan, v.lat + v.latSpan, v.lng + v.lngSpan, 4000);
-            float cell = 56 * density;
-            Map<Long, int[]> cells = new HashMap<>();
-            Map<Long, float[]> where = new HashMap<>();
-            Map<Long, BlitzerDe.Cam> first = new HashMap<>();
-            for (BlitzerDe.Cam cam : cams) {
-                double dx = x(cam.lng, world) - cx, dy = y(cam.lat, world) - cy;
-                float px = (float) (w / 2.0 + dx * cos - dy * sin), py = (float) (h / 2.0 + dx * sin + dy * cos);
-                if (px < 0 || py < 0 || px > w || py > h) continue;
-                long key = ((long) (px / cell)) << 32 | (long) (py / cell);
-                int[] n = cells.get(key);
-                if (n == null) {
-                    cells.put(key, new int[]{1});
-                    where.put(key, new float[]{px, py});
-                    first.put(key, cam);
-                } else {
-                    n[0]++;
-                    float[] p = where.get(key);
-                    p[0] += (px - p[0]) / n[0];
-                    p[1] += (py - p[1]) / n[0];
+            @Override
+            public boolean onTouch(View view, android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        downX = e.getRawX();
+                        downY = e.getRawY();
+                        startX = target.getLeft();
+                        startY = target.getTop();
+                        moving = false;
+                        longDone = false;
+                        view.setPressed(true);
+                        if (view.isLongClickable()) {
+                            pending = () -> {
+                                if (moving) return;
+                                longDone = true;
+                                view.setPressed(false);
+                                view.performLongClick();
+                            };
+                            view.postDelayed(pending, longPress);
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                        if (!moving && !longDone && BlitzerDe.DRAG && Math.hypot(dx, dy) > slop) {
+                            moving = true;
+                            view.setPressed(false);
+                            if (pending != null) view.removeCallbacks(pending);
+                        }
+                        if (moving) moveTo(target, startX + Math.round(dx), startY + Math.round(dy));
+                        return true;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                        view.setPressed(false);
+                        if (pending != null) view.removeCallbacks(pending);
+                        if (longDone) return true;
+                        if (!moving) {
+                            view.performClick();
+                            return true;
+                        }
+                        View parent = (View) target.getParent();
+                        if (parent != null && parent.getWidth() > 0 && parent.getHeight() > 0) {
+                            float fx = target.getLeft() / (float) parent.getWidth(), fy = target.getTop() / (float) parent.getHeight();
+                            BlitzerDe.prefs(a).edit().putFloat(keyX, fx).putFloat(keyY, fy).apply();
+                            if (BlitzerDe.KEY_BADGE_X.equals(keyX)) {
+                                BlitzerDe.BADGE_X = fx;
+                                BlitzerDe.BADGE_Y = fy;
+                            } else {
+                                BlitzerDe.CHIP_X = fx;
+                                BlitzerDe.CHIP_Y = fy;
+                            }
+                        }
+                        return true;
+                    case android.view.MotionEvent.ACTION_CANCEL:
+                        view.setPressed(false);
+                        if (pending != null) view.removeCallbacks(pending);
+                        return true;
+                    default:
+                        return false;
                 }
             }
-            for (Map.Entry<Long, int[]> e : cells.entrySet()) {
-                float[] p = where.get(e.getKey());
-                BlitzerDe.Cam cam = first.get(e.getKey());
-                int n = e.getValue()[0];
-                float r = (n > 1 ? 15 : 12) * density;
-                ring.setColor(BlitzerWarn.color(cam));
-                canvas.drawCircle(p[0], p[1], r, fill);
-                canvas.drawCircle(p[0], p[1], r, ring);
-                String t = n > 1 ? String.valueOf(n) : BlitzerDe.emojiOf(cam);
-                canvas.drawText(t, p[0], p[1] + label.getTextSize() / 3, label);
-            }
-        }
+        });
+    }
 
-        private static double x(double lng, double world) {
-            return (lng + 180) / 360 * world;
-        }
+    /** A moved view's place: [fx],[fy] parts of the screen; false when it was never moved. */
+    private static boolean placeMoved(FrameLayout.LayoutParams lp, DisplayMetrics dm, float fx, float fy) {
+        if (fx < 0 || fy < 0) return false;
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.leftMargin = Math.round(fx * dm.widthPixels);
+        lp.topMargin = Math.round(fy * dm.heightPixels);
+        lp.rightMargin = 0;
+        return true;
+    }
 
-        private static double y(double lat, double world) {
-            double s = Math.sin(Math.toRadians(Math.max(-85, Math.min(85, lat))));
-            return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * world;
-        }
+    /** Puts [view] at [x],[y] in its parent, all of it on screen. */
+    private static void moveTo(View view, int x, int y) {
+        View parent = (View) view.getParent();
+        if (parent == null || !(view.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        int maxX = Math.max(0, parent.getWidth() - view.getWidth()), maxY = Math.max(0, parent.getHeight() - view.getHeight());
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
+        lp.leftMargin = Math.max(0, Math.min(maxX, x));
+        lp.topMargin = Math.max(0, Math.min(maxY, y));
+        lp.rightMargin = 0;
+        lp.bottomMargin = 0;
+        view.setLayoutParams(lp);
+    }
+
+    /** A moved view that would stick out past the screen's edge comes back in. */
+    private static void keepOnScreen(View view) {
+        if (!(view.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
+        if (lp.gravity != (Gravity.TOP | Gravity.LEFT)) return;
+        moveTo(view, lp.leftMargin, lp.topMargin);
     }
 
     // ---- helpers ----------------------------------------------------------------------------
@@ -772,8 +852,6 @@ final class BlitzerBanner {
         card = new WeakReference<>(null);
         remove(chip.get());
         chip = new WeakReference<>(null);
-        remove(overview.get());
-        overview = new WeakReference<>(null);
         remove(badge.get());
         badge = new WeakReference<>(null);
         remove(edge.get());
