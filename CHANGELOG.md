@@ -1,3 +1,9 @@
+## [1.6.1](https://github.com/tro123N/morphe-patches/compare/v1.6.0...v1.6.1) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **maps:** route colour hook found nothing (opcode names) ([fe8575e](https://github.com/tro123N/morphe-patches/commit/fe8575e2b8c172c12c7960ab7ae7d87c29e566e9))
+
 ## [1.6.0](https://github.com/tro123N/morphe-patches/compare/v1.5.0...v1.6.0) (2026-11-29)
 
 ### ✨ New Features
