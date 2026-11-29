@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T19:00:24",
-  "description": "## [1.4.0](https://github.com/tro123N/morphe-patches/compare/v1.3.0...v1.4.0) (2026-11-29)\n\n### ✨ New Features\n\n* **maps:** Blitzer.de badge with the distance, coloured last metres, unified symbols ([7a136c0](https://github.com/tro123N/morphe-patches/commit/7a136c0d5c05df9bf79ce56ab571f925e8d6ab19))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-11-29T19:59:17",
+  "description": "## [1.5.0](https://github.com/tro123N/morphe-patches/compare/v1.4.0...v1.5.0) (2026-11-29)\n\n### ✨ New Features\n\n* **maps:** colour the last metres before a camera on Maps' own route line ([f1e1841](https://github.com/tro123N/morphe-patches/commit/f1e1841c4d76abd48923667c07b27bd0bc1d4763))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.5.0/patches-1.5.0.mpp",
   "signature_download_url": "",
-  "version": "1.4.0"
+  "version": "1.5.0"
 }

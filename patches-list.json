@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "patches": [
     {
       "name": "120 refresh rate",
@@ -1241,7 +1241,7 @@
     },
     {
       "name": "Blitzer.de cameras",
-      "description": "Blitzer.de in Maps: live mobile speed traps, trailers, police checks, fixed cameras and hazards (tailback ends, accidents, obstacles ...) on the map -- around you, wherever you scroll, along your route and around places you open, also while navigating -- with warnings ahead (a card counting down, chime, voice, vibration, flashing edges), only-when-speeding, section control averages, routes around mobile traps, fixed cameras kept offline, a Blitzer button on the map and its own page and account sheet row with a switch for everything. Off until turned on there, because it downloads from blitzer.de's map.",
+      "description": "Blitzer.de in Maps: live mobile speed traps, trailers, police checks, fixed cameras and hazards (tailback ends, accidents, obstacles ...) on the map -- around you, wherever you scroll, along your route and around places you open, also while navigating -- with warnings ahead (a card counting down, chime, voice, vibration, flashing edges), only-when-speeding, section control averages, routes around mobile traps, fixed cameras kept offline, a badge with the metres to the next camera, the last metres before it coloured on Maps' own route line, a Blitzer button on the map and its own page and account sheet row with a switch for everything. Off until turned on there, because it downloads from blitzer.de's map.",
       "default": true,
       "category": null,
       "dependencies": [

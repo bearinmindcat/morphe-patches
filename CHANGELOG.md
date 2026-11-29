@@ -1,3 +1,9 @@
+## [1.5.0](https://github.com/tro123N/morphe-patches/compare/v1.4.0...v1.5.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** colour the last metres before a camera on Maps' own route line ([f1e1841](https://github.com/tro123N/morphe-patches/commit/f1e1841c4d76abd48923667c07b27bd0bc1d4763))
+
 ## [1.4.0](https://github.com/tro123N/morphe-patches/compare/v1.3.0...v1.4.0) (2026-11-29)
 
 ### ✨ New Features
