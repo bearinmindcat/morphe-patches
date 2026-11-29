@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "patches": [
     {
       "name": "120 refresh rate",
@@ -1241,7 +1241,7 @@
     },
     {
       "name": "Blitzer.de cameras",
-      "description": "Puts live mobile speed traps, police checks and (optionally) fixed cameras from Blitzer.de on the map, and chimes and shows a note when one is coming up ahead, while navigating or just driving with Maps open. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads the cameras near you from Blitzer.de's server (Atudo), over the same area as the speed cameras, every 10 minutes.",
+      "description": "Puts live mobile speed traps, police checks and (optionally) fixed cameras from Blitzer.de on the map, and chimes and shows a note when one is coming up ahead, while navigating or just driving with Maps open. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads the cameras near you from blitzer.de's live map, over the same area as the speed cameras, every 10 minutes.",
       "default": true,
       "category": null,
       "dependencies": [

@@ -1,3 +1,9 @@
+## [1.0.2](https://github.com/tro123N/morphe-patches/compare/v1.0.1...v1.0.2) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **maps:** Blitzer.de reads blitzer.de's new map API ([25452ba](https://github.com/tro123N/morphe-patches/commit/25452ba2a9044c687e8541e5011f900a6a0cabee))
+
 ## [1.0.1](https://github.com/tro123N/morphe-patches/compare/v1.0.0...v1.0.1) (2026-11-29)
 
 ### 🐛 Bug Fixes
