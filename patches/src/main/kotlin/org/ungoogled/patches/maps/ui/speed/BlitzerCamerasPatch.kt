@@ -599,12 +599,16 @@ private fun BytecodePatchContext.hookRouteColour(): Segments? {
 
 /**
  * BlitzerRoute's own colours: Maps turns a styled segment's style into a style id (BlitzerRoute.styleId gives
- * ours for our segments) and asks its style table for that id (BlitzerRoute.paint answers ours with a route
- * style of the colour chosen, made by Maps' own builder of coloured transit lines). Stubs: the style id, the
- * builder and the table's maker.
+ * ours for our segments), and its route style lookup turns each piece's style id into a style: for ours,
+ * BlitzerRoute.resolve answers with a style of the colour chosen, made by Maps' own builder of coloured transit
+ * lines -- carrying its whole description when Maps' drawing engine draws the route (the engine knows only the
+ * style ids of Maps' server; a style id of ours drew as a gap), made by the style table when Maps' code does.
+ * That is how Maps draws its transit routes' coloured lines. Stubs: the style id and its number, the builder,
+ * the table's maker and the default style maker.
  */
 private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
     fun missing(what: String): Nothing = throw PatchException("$what not found")
+    val renderable = RenderablePolylineFingerprint.method.definingClass
 
     // Segment -> style id: the method taking a styled segment and returning a style id (a class built from an int).
     val idOf = run {
@@ -623,9 +627,12 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
     val idType = idOf.second.returnType
     val idCtor = classDefBy(idType).methods.singleOrNull { it.name == "<init>" && it.parameterNames() == listOf("I") } ?: missing("a style id's constructor")
     if (!isPublic(idCtor.accessFlags) || !isPublic(classDefBy(idType).accessFlags)) missing("public style ids")
+    val idNumber = classDefBy(idType).methods.firstOrNull {
+        it.name == "getNumber" && it.parameterTypes.isEmpty() && it.returnType == "I" && !isStatic(it.accessFlags) && isPublic(it.accessFlags)
+    } ?: missing("a style id's number")
 
     // The style table: createStyle makes a style of a style message; the table holds that maker and offers the
-    // same; its id lookup keeps the table and a LongSparseArray of styles by id.
+    // same (Maps' code draws with the table's styles).
     var create: Method? = null
     classDefForEach { cd ->
         if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
@@ -646,22 +653,6 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
     val tableClass = table ?: missing("the style table")
     val tableAdd = tableClass.methods.first { isPublic(it.accessFlags) && it.parameterNames() == listOf(proto) && it.returnType == made }
     if (!isPublic(tableClass.accessFlags) || !isPublic(classDefBy(proto).accessFlags)) missing("a public style table")
-    var registry: ClassDef? = null
-    classDefForEach { cd ->
-        if (cd.fields.any { !isStatic(it.accessFlags) && it.type == tableClass.type } &&
-            cd.fields.any { !isStatic(it.accessFlags) && it.type == "Landroid/util/LongSparseArray;" } &&
-            cd.methods.any { !isStatic(it.accessFlags) && it.parameterNames() == listOf("J") && it.returnType.startsWith("L") }
-        ) registry = cd
-    }
-    val registryClass = registry ?: missing("the style table's styles by id")
-    val tableField = registryClass.fields.first { !isStatic(it.accessFlags) && it.type == tableClass.type }
-    // Its lookup by id: the one the table's own lookup by id hands on to.
-    val lookupRef = tableClass.methods.firstNotNullOfOrNull { m ->
-        if (m.parameterNames() != listOf("J")) return@firstNotNullOfOrNull null
-        m.implementation?.instructions?.firstNotNullOfOrNull { i ->
-            i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_VIRTUAL && it.definingClass == registryClass.type && it.parameterNames() == listOf("J") }
-        }
-    } ?: missing("the style table's lookup by id")
 
     // Maps' maker of coloured lines: (I I I List layer String [I [I [I [I) -> style message; its layer POLYLINE.
     var builderRef: Method? = null
@@ -679,6 +670,55 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
         missing("public access to the maker of coloured lines")
     }
 
+    // Maps' default style maker: an abstract class keeping an instance of itself, which makes a style of a style
+    // description (one carrying it whole, for the drawing engine) or of a style id.
+    var factory: Pair<ClassDef, Method>? = null
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/") || !AccessFlags.ABSTRACT.isSet(cd.accessFlags) || AccessFlags.INTERFACE.isSet(cd.accessFlags)) return@classDefForEach
+        if (cd.fields.none { isStatic(it.accessFlags) && it.type == cd.type }) return@classDefForEach
+        val abstract = cd.methods.filter { !isStatic(it.accessFlags) && it.implementation == null && it.returnType == "Ljava/lang/Object;" }
+        val ofDescription = abstract.singleOrNull { it.parameterNames() == listOf(proto) } ?: return@classDefForEach
+        if (abstract.none { it.parameterNames() == listOf(idType) }) return@classDefForEach
+        if (factory != null) throw PatchException("more than one default style maker")
+        factory = cd to ofDescription
+    }
+    val (factoryClass, factoryMake) = factory ?: missing("Maps' default style maker")
+    val factoryField = factoryClass.fields.first { isStatic(it.accessFlags) && it.type == factoryClass.type }
+    if (!isPublic(factoryClass.accessFlags) || !isPublic(factoryField.accessFlags) || !isPublic(factoryMake.accessFlags)) {
+        missing("public access to Maps' default style maker")
+    }
+
+    // The route style lookup: (key, renderable polyline, boolean) -> style. It reads the key's style id and makes
+    // a style of it: an id-only one (a static maker taking the id) for the drawing engine, or the style table's
+    // (an interface taking the id) for Maps' code -- which, by an int of its own.
+    var lookupRef: Pair<String, Method>? = null
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+        for (m in cd.methods) {
+            val p = m.parameterNames()
+            if (isStatic(m.accessFlags) || p.size != 3 || p[1] != renderable || p[2] != "Z" || m.returnType != "Ljava/lang/Object;") continue
+            val c = m.implementation?.instructions ?: continue
+            if (c.none { i -> i.opcode == Opcode.IGET_OBJECT && i.fieldOf()?.let { it.definingClass == p[0] && it.type == idType } == true }) continue
+            if (c.none { i -> i.opcode == Opcode.INVOKE_INTERFACE && i.methodOf()?.parameterNames() == listOf(idType) }) continue
+            if (c.none { i -> i.opcode == Opcode.INVOKE_STATIC && i.methodOf()?.parameterNames() == listOf(idType) }) continue
+            if (lookupRef != null) throw PatchException("more than one route style lookup")
+            lookupRef = cd.type to m
+        }
+    }
+    val (lookupType, lookupMethod) = lookupRef ?: missing("the route style lookup")
+    val key = lookupMethod.parameterNames()[0]
+    val lookupCode = lookupMethod.implementation!!.instructions.toList()
+    val keyId = lookupCode.firstNotNullOfOrNull { i -> i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == key && it.type == idType } }
+        ?: missing("the route style key's style id")
+    val way = lookupCode.firstNotNullOfOrNull { i -> i.fieldOf()?.takeIf { i.opcode == Opcode.IGET && it.definingClass == lookupType && it.type == "I" } }
+        ?: missing("the route style lookup's way")
+    val tableAsk = lookupCode.indexOfFirst { i -> i.opcode == Opcode.INVOKE_INTERFACE && i.methodOf()?.parameterNames() == listOf(idType) }
+    val tableRead = lookupCode.getOrNull(tableAsk - 1)?.takeIf { it.opcode == Opcode.IGET_OBJECT }?.fieldOf()
+        ?: missing("the route style lookup's table")
+    val holderRead = lookupCode.firstNotNullOfOrNull { i ->
+        i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == lookupType && it.type == tableRead.definingClass }
+    } ?: missing("the route style lookup's table holder")
+
     // The stubs.
     replaceStub(
         ROUTE, "newMarker", listOf("I"), "Ljava/lang/Object;", 2,
@@ -688,27 +728,25 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
             return-object v0
         """,
     )
-    // A style's number: the style's own int getter (the one without arguments).
-    val styleType = lookupRef.returnType
-    val numberOf = classDefBy(styleType).methods.singleOrNull { it.returnType == "I" && it.parameterTypes.isEmpty() && it.name != "hashCode" }
-        ?: missing("a style's number")
-    val styleIsInterface = AccessFlags.INTERFACE.isSet(classDefBy(styleType).accessFlags)
     replaceStub(
-        ROUTE, "styleNumber", listOf("Ljava/lang/Object;"), "I", 1,
+        ROUTE, "idNumber", listOf("Ljava/lang/Object;"), "I", 1,
         """
-            check-cast p0, $styleType
-            ${if (styleIsInterface) "invoke-interface" else "invoke-virtual"} { p0 }, $styleType->${numberOf.name}()I
+            check-cast p0, $idType
+            invoke-virtual { p0 }, $idType->${idNumber.name}()I
             move-result p0
             return p0
         """,
     )
-    // The style table, from the traffic styles' setup (the style id class's method taking the table).
-    val tableTypes = (listOf(tableClass.type) + tableClass.interfaces.map { it.toString() }).toSet()
-    val setupRef = classDefBy(idOf.first).methods.singleOrNull { !isStatic(it.accessFlags) && it.implementation != null && it.parameterNames().size == 1 && it.parameterNames()[0] in tableTypes }
-        ?: missing("the traffic styles' setup")
-    val setup = mutableClassDefBy(idOf.first).methods.single { it.name == setupRef.name && it.parameterNames() == setupRef.parameterNames() }
-    val setupSelf = setup.implementation!!.registerCount - 2
-    setup.addInstructionsAtLabel(0, "invoke-static/range { v${setupSelf + 1} .. v${setupSelf + 1} }, $ROUTE->table(Ljava/lang/Object;)V")
+    replaceStub(
+        ROUTE, "inline", listOf("Ljava/lang/Object;"), "Ljava/lang/Object;", 2,
+        """
+            sget-object v0, ${factoryClass.type}->${factoryField.name}:${factoryClass.type}
+            check-cast p0, $proto
+            invoke-virtual { v0, p0 }, ${factoryClass.type}->${factoryMake.name}($proto)Ljava/lang/Object;
+            move-result-object v0
+            return-object v0
+        """,
+    )
     replaceStub(
         ROUTE, "register", listOf("Ljava/lang/Object;", "Ljava/lang/Object;"), "Ljava/lang/Object;", 3,
         """
@@ -764,31 +802,38 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
         ExternalLabel("blitzer_original", idCode.instructions.first()),
     )
 
-    // The table asked for our id: our style.
-    val lookup = mutableClassDefBy(registryClass.type).methods.single { it.name == lookupRef.name && it.parameterNames() == listOf("J") && it.returnType == lookupRef.returnType }
-    val lookupCode = lookup.implementation!!
-    val lookupSelf = lookupCode.registerCount - 3
-    if (lookupSelf < 3) missing("registers for the style table hook")
+    // The route style lookup asked for a piece of ours: our style, before Maps makes one of the id. Its two free
+    // registers (this, key, polyline, boolean after them); the key's style id read first, then the way and the
+    // table, as the lookup itself reads them.
+    val lookup = mutableClassDefBy(lookupType).methods.single {
+        it.name == lookupMethod.name && it.parameterNames() == lookupMethod.parameterNames() && it.returnType == lookupMethod.returnType
+    }
+    val lookupImpl = lookup.implementation!!
+    val lookupSelf = lookupImpl.registerCount - 4
+    if (lookupSelf < 2 || lookupSelf + 1 > 15) missing("registers for the route style hook")
     lookup.addInstructionsWithLabels(
         0,
         """
-            sget-wide v0, $ROUTE->STYLE_ID:J
-            cmp-long v2, v${lookupSelf + 1}, v0
-            if-nez v2, :blitzer_original
-            iget-object v0, v$lookupSelf, ${registryClass.type}->${tableField.name}:${tableField.type}
-            invoke-static { v0 }, $ROUTE->paint(Ljava/lang/Object;)Ljava/lang/Object;
+            iget-object v0, v${lookupSelf + 1}, $key->${keyId.name}:$idType
+            invoke-static { v0 }, $ROUTE->ours(Ljava/lang/Object;)Z
+            move-result v0
+            if-eqz v0, :blitzer_original
+            iget v0, v$lookupSelf, $lookupType->${way.name}:I
+            iget-object v1, v$lookupSelf, $lookupType->${holderRead.name}:${holderRead.type}
+            iget-object v1, v1, ${tableRead.definingClass}->${tableRead.name}:${tableRead.type}
+            invoke-static { v0, v1 }, $ROUTE->resolve(ILjava/lang/Object;)Ljava/lang/Object;
             move-result-object v0
             if-eqz v0, :blitzer_original
-            check-cast v0, ${lookupRef.returnType}
             return-object v0
         """,
-        ExternalLabel("blitzer_original", lookupCode.instructions.first()),
+        ExternalLabel("blitzer_original", lookupImpl.instructions.first()),
     )
 
     replaceStub(ROUTE, "paintable", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
     logger.info(
-        "Blitzer.de: own route colours through ${idOf.first}->${idOf.second.name} (id $idType), table ${tableClass.type}->${tableAdd.name}, " +
-            "styles by id ${registryClass.type}->${lookupRef.name}, lines ${lineMaker.definingClass}->${lineMaker.name} on $layer.$polylineLayer",
+        "Blitzer.de: own route colours through ${idOf.first}->${idOf.second.name} (id $idType), lookup $lookupType->${lookupMethod.name} " +
+            "(way ${way.name}, table ${holderRead.name}.${tableRead.name}), engine ${factoryClass.type}->${factoryMake.name}, " +
+            "table ${tableClass.type}->${tableAdd.name}, lines ${lineMaker.definingClass}->${lineMaker.name} on $layer.$polylineLayer",
     )
 }
 

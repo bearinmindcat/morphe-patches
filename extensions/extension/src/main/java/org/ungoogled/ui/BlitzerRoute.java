@@ -18,9 +18,11 @@ import java.util.WeakHashMap;
  *
  *  - in orange or red as a road stretch of slower traffic or a jam (where Maps shows traffic itself, its own
  *    colour stays);
- *  - in any other colour (purple by default) as a styled segment of our own style id: Maps asks its style table
- *    for that id ([styleId], [paint]) and gets a route style of that colour, made the way Maps makes the
- *    coloured lines of transit routes.
+ *  - in any other colour (purple by default) as a styled segment of our own style id ([styleId]). Maps' route
+ *    style lookup turns each piece's style id into a style; for ours, [resolve] gives a style of that colour,
+ *    made the way Maps makes the coloured lines of transit routes: carrying its whole description when Maps'
+ *    drawing engine draws the route (the engine knows only the style ids of Maps' server: a style id of ours
+ *    drew as a gap), made by the style table when Maps' own code does.
  *
  * The polyline is built when Maps gets a route or new traffic for it; cameras loaded later show on the next
  * build.
@@ -95,27 +97,17 @@ public final class BlitzerRoute {
     /** A new style id of Maps' kind, numbered [number]. */
     static Object newMarker(int number) { return null; }
 
-    /** A style's number in Maps' style table. */
-    static int styleNumber(Object style) { return -1; }
+    /** A style id's number (Maps' "unknown" id throws). */
+    static int idNumber(Object id) { return -1; }
 
-    /**
-     * The number of our style in Maps' style table: our segments carry it, so whatever draws the route --
-     * Maps' code or its drawing engine, which goes by number -- finds our style. -1 until it is made.
-     */
-    public static volatile long STYLE_ID = -1;
-    private static volatile Object table;
-    private static volatile int markerNumber = -1;
-
-    /** From the patched traffic styles' setup: Maps' style table, where our style is made. */
-    public static void table(Object t) {
-        if (t != null) table = t;
-    }
-
-    /** A route style of Maps' kind: lines of [fill] edged in [edge], [fillWidths] and [edgeWidths] by [zooms]. */
+    /** A route style description of Maps' kind: lines of [fill] edged in [edge], [fillWidths] and [edgeWidths] by [zooms]. */
     static Object build(int edge, int fill, int[] fillWidths, int[] edgeWidths, int[] zooms) { return null; }
 
-    /** Maps' style table [table] makes a style of [proto]. */
+    /** Maps' style table [table] makes a style of the description [proto] (for Maps' own drawing code). */
     static Object register(Object table, Object proto) { return null; }
+
+    /** A style carrying the description [proto] whole, from Maps' default style maker (for Maps' drawing engine). */
+    static Object inline(Object proto) { return null; }
 
     // ---- the hooks -------------------------------------------------------------------------------
 
@@ -150,18 +142,9 @@ public final class BlitzerRoute {
     /** From the patched segment-to-style-id lookup: our style id for our segments, else null (Maps' own). */
     public static Object styleId(Object segment) {
         try {
-            if (segment == null || segmentStyle(segment) != MARKER) return null;
-            Object t = table;
-            Object style = t == null ? null : paint(t);
-            if (style == null) return null;
-            int number = styleNumber(style);
-            if (number < 0) return null;
-            STYLE_ID = number;
+            if (segment == null || segmentStyle(segment) != MARKER || !painting()) return null;
             Object m = marker;
-            if (m == null || markerNumber != number) {
-                marker = m = newMarker(number);
-                markerNumber = number;
-            }
+            if (m == null) marker = m = newMarker(MARKER);
             return m;
         } catch (Throwable t) {
             BlitzerDe.log("route colour id: " + t);
@@ -169,43 +152,102 @@ public final class BlitzerRoute {
         }
     }
 
-    private static final Map<Object, Map<Integer, Object>> PAINTS = new WeakHashMap<>();
-
-    /** From the patched style table, asked for our style id: a route style in the colour chosen, made once a table. */
-    public static Object paint(Object table) {
-        // Its own lock: Maps' style table calls in here, the polyline builds take the class's.
-        synchronized (PAINTS) {
-            return paintLocked(table);
+    /** From the patched route style lookup, with a piece's style id: whether it is ours. */
+    public static boolean ours(Object id) {
+        try {
+            Object m = marker;   // none made: no pieces of ours
+            return m != null && id != null && (id == m || idNumber(id) == MARKER);
+        } catch (Throwable t) {
+            return false;   // Maps' "unknown" id has no number
         }
     }
 
-    private static Object paintLocked(Object table) {
-        try {
-            int colour = colour(), width = BlitzerDe.ROUTE_WIDTH;
-            if (colour == 0) colour = COLOURS[1];
-            int key = colour * 31 + width;
-            Map<Integer, Object> made = PAINTS.get(table);
-            if (made == null) PAINTS.put(table, made = new HashMap<>());
-            Object style = made.get(key);
-            if (style != null) return style;
-            float k = WIDTHS[Math.max(0, Math.min(WIDTHS.length - 1, width))];
-            int[] fill = new int[FILL.length], edge = new int[EDGE.length];
-            for (int i = 0; i < fill.length; i++) {
-                fill[i] = Math.max(1, Math.round(FILL[i] * k));
-                edge[i] = Math.max(fill[i] + 1, Math.round(EDGE[i] * k));
-            }
-            Object proto = build(darker(colour), colour, fill, edge, ZOOMS.clone());
-            style = proto == null ? null : register(table, proto);
-            if (style == null) throw new IllegalStateException("no style");
-            made.put(key, style);
-            BlitzerDe.log("route colour: style " + Integer.toHexString(colour) + " made");
-            return style;
-        } catch (Throwable t) {
-            // Without a style our segments would draw as nothing: none from now on.
+    private static volatile int lastWay = -1;
+
+    /**
+     * From the patched route style lookup, for a piece of ours: its style. Maps draws a route one of two ways
+     * ([way]): through its drawing engine (0), which knows only the style ids of Maps' server and styles that
+     * carry their whole description -- ours then carries it, as Maps' transit lines do; or through its own code,
+     * which asks the style table [table] -- ours made there. Null when no style can be made.
+     */
+    public static Object resolve(int way, Object table) {
+        Object style = way == 0 ? engineStyle() : table == null ? null : paint(table);
+        if (style == null) {
+            // A piece without a style draws as a gap: no pieces of ours from the next build on.
             broken = true;
-            BlitzerDe.log("route colour style: " + t);
-            return null;
+        } else if (way != lastWay) {
+            lastWay = way;
+            BlitzerDe.log("route colour: drawn by " + (way == 0 ? "the engine" : "Maps' code"));
         }
+        return style;
+    }
+
+    private static final Map<Object, Map<Integer, Object>> PAINTS = new WeakHashMap<>();
+    private static final Map<Integer, Object> ENGINE = new HashMap<>();
+
+    /** Our style for Maps' drawing engine, in the colour and width chosen: carrying its description, made once. */
+    private static Object engineStyle() {
+        synchronized (PAINTS) {
+            try {
+                int key = styleKey();
+                Object style = ENGINE.get(key);
+                if (style != null) return style;
+                Object proto = description();
+                style = proto == null ? null : inline(proto);
+                if (style == null) throw new IllegalStateException("no style");
+                ENGINE.put(key, style);
+                BlitzerDe.log("route colour: engine style " + Integer.toHexString(chosen()) + " made");
+                return style;
+            } catch (Throwable t) {
+                BlitzerDe.log("route colour engine style: " + t);
+                return null;
+            }
+        }
+    }
+
+    /** Our style from Maps' style table [table], in the colour and width chosen: made once a table. */
+    public static Object paint(Object table) {
+        // Its own lock: Maps' style table calls in here, the polyline builds take the class's.
+        synchronized (PAINTS) {
+            try {
+                int key = styleKey();
+                Map<Integer, Object> made = PAINTS.get(table);
+                if (made == null) PAINTS.put(table, made = new HashMap<>());
+                Object style = made.get(key);
+                if (style != null) return style;
+                Object proto = description();
+                style = proto == null ? null : register(table, proto);
+                if (style == null) throw new IllegalStateException("no style");
+                made.put(key, style);
+                BlitzerDe.log("route colour: style " + Integer.toHexString(chosen()) + " made");
+                return style;
+            } catch (Throwable t) {
+                BlitzerDe.log("route colour style: " + t);
+                return null;
+            }
+        }
+    }
+
+    /** The colour drawn: the own colour chosen (purple when the choice is orange, red or off). */
+    private static int chosen() {
+        int colour = colour();
+        return colour != 0 ? colour : COLOURS[1];
+    }
+
+    private static int styleKey() {
+        return chosen() * 31 + BlitzerDe.ROUTE_WIDTH;
+    }
+
+    /** Our line's description: the colour chosen, edged a little darker, as wide as chosen. */
+    private static Object description() {
+        int colour = chosen();
+        float k = WIDTHS[Math.max(0, Math.min(WIDTHS.length - 1, BlitzerDe.ROUTE_WIDTH))];
+        int[] fill = new int[FILL.length], edge = new int[EDGE.length];
+        for (int i = 0; i < fill.length; i++) {
+            fill[i] = Math.max(1, Math.round(FILL[i] * k));
+            edge[i] = Math.max(fill[i] + 1, Math.round(EDGE[i] * k));
+        }
+        return build(darker(colour), colour, fill, edge, ZOOMS.clone());
     }
 
     private static int darker(int colour) {
@@ -223,7 +265,7 @@ public final class BlitzerRoute {
 
     /** Whether our own colour is drawn now: chosen, the hooks in, nothing broken. */
     private static boolean painting() {
-        return colour() != 0 && paintable() && !broken && table != null;
+        return colour() != 0 && paintable() && !broken;
     }
 
     // ---- what to add ---------------------------------------------------------------------------
