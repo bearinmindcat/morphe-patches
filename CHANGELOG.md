@@ -1,3 +1,9 @@
+## [1.9.0](https://github.com/tro123N/morphe-patches/compare/v1.8.1...v1.9.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de as in its app - everything, zoomed out too, live ([bc8247d](https://github.com/tro123N/morphe-patches/commit/bc8247df145ef5e8070ae94d734425bee2a4e383))
+
 ## [1.8.1](https://github.com/tro123N/morphe-patches/compare/v1.8.0...v1.8.1) (2026-11-29)
 
 ### 🐛 Bug Fixes

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T22:35:42",
-  "description": "## [1.8.1](https://github.com/tro123N/morphe-patches/compare/v1.8.0...v1.8.1) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **maps:** own route colour drew a gap before the camera ([f57e928](https://github.com/tro123N/morphe-patches/commit/f57e9283477093e7ae0abcc8223762fbc12e6ddb))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.8.1/patches-1.8.1.mpp",
+  "created_at": "2026-11-29T23:35:07",
+  "description": "## [1.9.0](https://github.com/tro123N/morphe-patches/compare/v1.8.1...v1.9.0) (2026-11-29)\n\n### ✨ New Features\n\n* **maps:** Blitzer.de as in its app - everything, zoomed out too, live ([bc8247d](https://github.com/tro123N/morphe-patches/commit/bc8247df145ef5e8070ae94d734425bee2a4e383))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.9.0/patches-1.9.0.mpp",
   "signature_download_url": "",
-  "version": "1.8.1"
+  "version": "1.9.0"
 }
