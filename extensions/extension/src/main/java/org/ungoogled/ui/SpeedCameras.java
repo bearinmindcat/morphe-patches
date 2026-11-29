@@ -101,19 +101,13 @@ public final class SpeedCameras {
     /** Pins drawn at most, nearest first: plate readers run to thousands in a city. */
     private static final int MAX_CAMERA_PINS = 600, MAX_FLOCK_PINS = 1500, MAX_BLITZER_PINS = 800;
     /**
-     * Blitzer.de's live map (Atudo), the same request blitzer.de's web map makes. Mobile traps come and
-     * go within hours, so a Blitzer.de square is kept ten minutes, not a week. z=18 asks for single
-     * cameras, not clusters.
+     * Blitzer.de's live map, the same request www.blitzer.de/karte makes (since October 2026; the old
+     * cdn2.atudo.net servers are gone). Mobile traps come and go within hours, so a Blitzer.de square
+     * is kept ten minutes, not a week. z=18 asks for single cameras; a cluster that still comes back
+     * is asked for again in quarters.
      */
-    private static final String ATUDO = "https://cdn2.atudo.net/api/4.0/pois.php";
-    /** Tried in turn when one fails; the first that answers is used from then on. */
-    private static final String[] ATUDO_URLS = {
-            ATUDO,
-            "https://cdn3.atudo.net/api/4.0/pois.php",
-            "https://cdn2.atudo.net/api/4.1/pois.php",
-            "https://cdn2.atudo.net/api/3.0/pois.php",
-    };
-    private static volatile int atudoWorking = 0;
+    private static final String BLITZER_API = "https://www.blitzer.de/karte/api/markers";
+    private static final String BLITZER_REFERER = "https://www.blitzer.de/karte/";
     private static final String ATUDO_MOBILE = "0,1,2,3,4,5,6";
     private static final String ATUDO_FIXED = "ts,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
     private static final long BLITZER_TTL = 10 * 60 * 1000L;
@@ -1049,15 +1043,16 @@ public final class SpeedCameras {
      * as the OpenStreetMap downloads: 30 seconds, then 1, 2, 4 ... up to 30 minutes.
      */
     private static void fillBlitzer(Context c, Layer layer, List<Long> remaining, long y0, long y1, long x0, long x1) {
-        layer.asking = host(ATUDO);
+        layer.asking = host(BLITZER_API);
         String types = BLITZER_FIXED ? ATUDO_MOBILE + "," + ATUDO_FIXED : ATUDO_MOBILE;
         int total = 0;
         try {
-            for (long by = y0; by <= y1; by += 4) {
-                for (long bx = x0; bx <= x1; bx += 4) {
-                    long ey = Math.min(y1, by + 3), ex = Math.min(x1, bx + 3);
+            for (long by = y0; by <= y1; by += 2) {
+                for (long bx = x0; bx <= x1; bx += 2) {
+                    long ey = Math.min(y1, by + 1), ex = Math.min(x1, bx + 1);
                     double s = by * TILE - 90, n = (ey + 1) * TILE - 90, w = bx * TILE - 180, e = (ex + 1) * TILE - 180;
-                    List<Camera> cams = askAtudo(layer, "?type=" + types + "&z=18&box=" + bbox(s, w, n, e));
+                    List<Camera> cams = new ArrayList<>();
+                    askBlitzer(layer, types, s, w, n, e, 0, cams);
                     total += cams.size();
                     Map<Long, JSONArray> saved = new HashMap<>();
                     Map<Long, List<Camera>> split = new HashMap<>();
@@ -1067,7 +1062,9 @@ public final class SpeedCameras {
                             split.put(y << 32 | x, new ArrayList<>());
                         }
                     }
+                    java.util.Set<Long> seen = new java.util.HashSet<>();
                     for (Camera cam : cams) {
+                        if (!seen.add(cam.id)) continue;   // on the edge of two quarters
                         long key = tile(cam.lat, cam.lng);
                         if (!split.containsKey(key)) continue;
                         split.get(key).add(cam);
@@ -1088,7 +1085,7 @@ public final class SpeedCameras {
             layer.retryAt = 0;
             layer.asking = null;
             layer.lastError = null;
-            android.util.Log.i("UA", layer.name + ": " + total + " from " + ATUDO_URLS[atudoWorking]);
+            android.util.Log.i("UA", layer.name + ": " + total + " from " + BLITZER_API);
             changed();
         } catch (Throwable t) {
             android.util.Log.w("UA", layer.name + ": " + t);
@@ -1104,38 +1101,44 @@ public final class SpeedCameras {
     }
 
     /**
-     * One block from the first Atudo address that answers with cameras' JSON, starting with the one
-     * that worked last; every failure is collected so the status line can say what went wrong.
+     * The cameras in [s],[w] .. [n],[e] into [out]. A cluster in the answer (a busy area) asks again
+     * for its quarter of the box, at most three levels down. A failure is kept for the status line.
      */
-    private static List<Camera> askAtudo(Layer layer, String query) throws Exception {
-        StringBuilder errors = new StringBuilder();
-        for (int i = 0; i < ATUDO_URLS.length; i++) {
-            int k = (atudoWorking + i) % ATUDO_URLS.length;
-            String url = ATUDO_URLS[k];
-            layer.asking = host(url);
-            try {
-                String body = get(url + query, 30000).trim();
-                List<Camera> cams;
-                if (body.startsWith("[")) {
-                    cams = parseBlitzer(new JSONObject("{\"pois\":" + body + "}"));
-                } else if (body.startsWith("{")) {
-                    JSONObject root = new JSONObject(body);
-                    if (root.optJSONArray("pois") == null) throw new java.io.IOException("no pois in answer: " + snippet(body));
-                    cams = parseBlitzer(root);
-                } else {
-                    throw new java.io.IOException("not JSON: " + snippet(body));
-                }
-                atudoWorking = k;
-                return cams;
-            } catch (Exception e) {
-                String why = e.getClass().getSimpleName() + ": " + e.getMessage();
-                android.util.Log.w("UA", layer.name + ": " + url + " -> " + why);
-                if (errors.length() > 0) errors.append(" | ");
-                errors.append(url.replaceAll("https://([^/]+)/api/([^/]+)/.*", "$1 v$2")).append(": ").append(why);
-            }
+    private static void askBlitzer(Layer layer, String types, double s, double w, double n, double e, int depth, List<Camera> out) throws Exception {
+        String url = BLITZER_API + "?type=" + types + "&z=18&box=" + bbox(s, w, n, e);
+        JSONObject root;
+        try {
+            String body = get(url, 30000).trim();
+            if (!body.startsWith("{")) throw new java.io.IOException("not JSON: " + snippet(body));
+            root = new JSONObject(body);
+            // An empty box answers "pois": null.
+            if (root.optJSONArray("pois") == null && !body.contains("\"pois\"")) throw new java.io.IOException("no pois in answer: " + snippet(body));
+        } catch (Exception ex) {
+            String why = ex.getClass().getSimpleName() + ": " + ex.getMessage();
+            android.util.Log.w("UA", layer.name + ": " + url + " -> " + why);
+            layer.lastError = why.length() > 300 ? why.substring(0, 300) + "..." : why;
+            throw ex;
         }
-        layer.lastError = errors.length() > 300 ? errors.substring(0, 300) + "..." : errors.toString();
-        throw new java.io.IOException(layer.lastError);
+        if (depth >= 3 || !hasCluster(root)) {
+            out.addAll(parseBlitzer(root));
+            return;
+        }
+        // the quarters bring this box's single cameras again, along with what the clusters hid
+        double mLat = (s + n) / 2, mLng = (w + e) / 2;
+        askBlitzer(layer, types, s, w, mLat, mLng, depth + 1, out);
+        askBlitzer(layer, types, s, mLng, mLat, e, depth + 1, out);
+        askBlitzer(layer, types, mLat, w, n, mLng, depth + 1, out);
+        askBlitzer(layer, types, mLat, mLng, n, e, depth + 1, out);
+    }
+
+    private static boolean hasCluster(JSONObject root) {
+        JSONArray pois = root.optJSONArray("pois");
+        if (pois == null) return false;
+        for (int i = 0; i < pois.length(); i++) {
+            JSONObject p = pois.optJSONObject(i);
+            if (p != null && "cluster".equals(p.optString("type", ""))) return true;
+        }
+        return false;
     }
 
     private static String snippet(String body) {
@@ -1182,16 +1185,19 @@ public final class SpeedCameras {
         return out;
     }
 
-    /** Atudo's type codes as our kinds; -1 for what is not a camera or check (hazards, traffic jams, ...). */
+    /**
+     * Blitzer.de's type codes as our kinds; -1 for what is not a camera or check (hazards, archive, ...).
+     * Below 100: reported (mobile) controls; "ts": trailers; 101 ... 117: fixed cameras.
+     */
     private static int blitzerKind(String type) {
         switch (type) {
-            case "0": case "1": case "5": case "6": return MOBILE;
-            case "2": return CHECK;
-            case "3": return RED_LIGHT;
-            case "4": return AVERAGE;
+            case "2": case "11": case "110": case "111": return RED_LIGHT;
+            case "12": case "112": case "113": return AVERAGE;
+            case "4": case "5": case "117": return CHECK;
             case "ts": return SEMI;
+            case "0": case "1": case "3": case "6": case "7": return MOBILE;
         }
-        if (type.matches("1[01]\\d")) return SPEED;   // 101 ... 117: fixed cameras
+        if (type.matches("1(0[1-9]|1[0-7])")) return SPEED;
         return -1;
     }
 
@@ -1203,8 +1209,7 @@ public final class SpeedCameras {
             http.setRequestMethod("GET");
             http.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
             http.setRequestProperty("Accept", "application/json, text/plain, */*");
-            http.setRequestProperty("Referer", "https://www.blitzer.de/");
-            http.setRequestProperty("Origin", "https://www.blitzer.de");
+            http.setRequestProperty("Referer", BLITZER_REFERER);
             int code = http.getResponseCode();
             if (code != 200) {
                 String body = "";

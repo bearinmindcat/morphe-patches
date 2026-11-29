@@ -465,7 +465,7 @@ public final class CustomizationActivity extends Activity {
                 Switch blitzer = new Switch(this);
                 blitzer.setChecked(SpeedCameras.blitzerEnabled(this));
                 body.addView(toggleRow("Blitzer.de cameras", "Live mobile speed traps and police checks from Blitzer.de, "
-                        + "with alerts ahead. Downloads the ones near you from Blitzer.de's server (Atudo) every 10 minutes", blitzer));
+                        + "with alerts ahead. Downloads the ones near you from blitzer.de's live map every 10 minutes", blitzer));
                 Switch blitzerMap = new Switch(this);
                 blitzerMap.setChecked(SpeedCameras.blitzerOnMap(this));
                 blitzerMap.setEnabled(blitzer.isChecked());

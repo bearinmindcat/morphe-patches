@@ -10,7 +10,7 @@ val blitzerCamerasPatch = bytecodePatch(
     description = "Puts live mobile speed traps, police checks and (optionally) fixed cameras from Blitzer.de on the " +
         "map, and chimes and shows a note when one is coming up ahead, while navigating or just driving with Maps " +
         "open. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads " +
-        "the cameras near you from Blitzer.de's server (Atudo), over the same area as the speed cameras, every 10 minutes.",
+        "the cameras near you from blitzer.de's live map, over the same area as the speed cameras, every 10 minutes.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_MAPS)
