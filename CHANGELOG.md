@@ -1,3 +1,9 @@
+## [1.4.0](https://github.com/tro123N/morphe-patches/compare/v1.3.0...v1.4.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de badge with the distance, coloured last metres, unified symbols ([7a136c0](https://github.com/tro123N/morphe-patches/commit/7a136c0d5c05df9bf79ce56ab571f925e8d6ab19))
+
 ## [1.3.0](https://github.com/tro123N/morphe-patches/compare/v1.2.0...v1.3.0) (2026-11-29)
 
 ### ✨ New Features
