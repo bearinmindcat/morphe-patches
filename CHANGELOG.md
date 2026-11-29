@@ -1,3 +1,9 @@
+## [1.6.0](https://github.com/tro123N/morphe-patches/compare/v1.5.0...v1.6.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** purple route before cameras, Blitzer button top right, tidier settings ([77a8978](https://github.com/tro123N/morphe-patches/commit/77a89787b6e6397f2cef40ea31b359875fc73862))
+
 ## [1.5.0](https://github.com/tro123N/morphe-patches/compare/v1.4.0...v1.5.0) (2026-11-29)
 
 ### ✨ New Features
