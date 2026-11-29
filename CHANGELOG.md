@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/tro123N/morphe-patches/compare/v1.0.2...v1.1.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de follows the map, refreshes every 5 minutes, adds filters ([f43b969](https://github.com/tro123N/morphe-patches/commit/f43b96986736cfa4acbb2c67133329d5a2c49ea7))
+
 ## [1.0.2](https://github.com/tro123N/morphe-patches/compare/v1.0.1...v1.0.2) (2026-11-29)
 
 ### 🐛 Bug Fixes
