@@ -1,3 +1,9 @@
+## [1.8.1](https://github.com/tro123N/morphe-patches/compare/v1.8.0...v1.8.1) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **maps:** own route colour drew a gap before the camera ([f57e928](https://github.com/tro123N/morphe-patches/commit/f57e9283477093e7ae0abcc8223762fbc12e6ddb))
+
 ## [1.8.0](https://github.com/tro123N/morphe-patches/compare/v1.7.1...v1.8.0) (2026-11-29)
 
 ### ✨ New Features
