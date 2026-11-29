@@ -1,3 +1,10 @@
+## [1.2.0](https://github.com/tro123N/morphe-patches/compare/v1.1.0...v1.2.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de pins at searched places, screen edge flash ([8a5bd1c](https://github.com/tro123N/morphe-patches/commit/8a5bd1cbeadd0c96c3cc007aa3df3251991d5822))
+* **maps:** Blitzer.de warns ahead on the route with a countdown card ([5194524](https://github.com/tro123N/morphe-patches/commit/51945247c3a690fb62ebfb95e30366b685c77e81))
+
 ## [1.1.0](https://github.com/tro123N/morphe-patches/compare/v1.0.2...v1.1.0) (2026-11-29)
 
 ### ✨ New Features

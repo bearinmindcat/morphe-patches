@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "patches": [
     {
       "name": "120 refresh rate",
@@ -1241,7 +1241,7 @@
     },
     {
       "name": "Blitzer.de cameras",
-      "description": "Puts Blitzer.de's live mobile speed traps, trailers, police checks and fixed cameras on the map -- around you, wherever you scroll the map to, along your route and around places you open, also while navigating and searching -- and chimes and shows a note when one is coming up ahead. Refreshed every 5 minutes while Maps is open (2 to 15, your choice), with filters for each kind. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads them from blitzer.de's map.",
+      "description": "Puts Blitzer.de's live mobile speed traps, trailers, police checks and fixed cameras on the map -- around you, wherever you scroll the map to, along your route and around places you open, also while navigating -- and warns ahead with a chime and a card counting down the distance, on your route from 200 m to 1 km before (or by speed). Refreshed every 5 minutes while Maps is open (2 to 15, your choice), with filters for each kind. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads them from blitzer.de's map.",
       "default": true,
       "category": null,
       "dependencies": [
