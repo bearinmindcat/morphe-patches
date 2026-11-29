@@ -1,3 +1,9 @@
+## [1.3.0](https://github.com/tro123N/morphe-patches/compare/v1.2.0...v1.3.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de gets its own page and everything of the Blitzer.de app ([1be0d64](https://github.com/tro123N/morphe-patches/commit/1be0d64b463d6d80b8d469e429ed1c5826061816))
+
 ## [1.2.0](https://github.com/tro123N/morphe-patches/compare/v1.1.0...v1.2.0) (2026-11-29)
 
 ### ✨ New Features
