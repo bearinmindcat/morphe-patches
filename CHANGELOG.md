@@ -1,3 +1,9 @@
+## [1.7.1](https://github.com/tro123N/morphe-patches/compare/v1.7.0...v1.7.1) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **maps:** own route colours drew a gap; button symbol clipped ([e79a048](https://github.com/tro123N/morphe-patches/commit/e79a04880e06a02d2075b379d38fcee406465f3c))
+
 ## [1.7.0](https://github.com/tro123N/morphe-patches/compare/v1.6.1...v1.7.0) (2026-11-29)
 
 ### ✨ New Features
