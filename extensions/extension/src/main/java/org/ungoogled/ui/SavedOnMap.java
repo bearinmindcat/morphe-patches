@@ -126,7 +126,8 @@ public final class SavedOnMap {
     /** Whether a warning pin may be drawn: Waze alerts or cameras turned on for the map. */
     private static boolean pinsOnRoute() {
         return (Shapes.wazeAlertsPatched() && WazeAlerts.MAP)
-                || (Shapes.speedCamerasPatched() && (SpeedCameras.MAP || SpeedCameras.FLOCK_MAP));
+                || (Shapes.speedCamerasPatched() && (SpeedCameras.MAP || SpeedCameras.FLOCK_MAP))
+                || (Shapes.blitzerCamerasPatched() && BlitzerDe.MAP);
     }
 
     /** From the generator's redraw: the list to draw again -- its own places, not a route's pins only. */

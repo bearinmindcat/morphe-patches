@@ -227,6 +227,13 @@ public final class SavedPlaces {
      */
     public static void placeShown(Object ftid, Object latLng) {
         try {
+            if (latLng != null && BlitzerDe.ON) {
+                // A search result or tapped place: Blitzer.de's cameras around it.
+                SavedStore.Place here = place(null, ftid, latLng);
+                if (here != null) BlitzerDe.lookAt(here.lat, here.lng);
+            }
+        } catch (Throwable ignored) {}
+        try {
             if (ftid == null || latLng == null) return;
             Context c = Shapes.appContext();
             if (c == null) return;

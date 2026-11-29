@@ -251,6 +251,12 @@ public final class Steer {
             if (response == null) return;
             int[] n = counts(request);
             int trips = tripCount(response);
+            if (BlitzerDe.ON) {
+                // Blitzer.de's cameras along the whole route, Flock avoidance on or not.
+                double[] drive = null;
+                for (int i = 0; i < trips && drive == null; i++) if (tripMode(response, i) == 0) drive = polyline(response, i);
+                if (drive != null && drive.length >= 4) BlitzerDe.route(drive);
+            }
             if (debug()) android.util.Log.d("UA", "avoid flock: answer with " + trips + " trips to a request with "
                     + (n == null ? "?" : n[0] + " waypoints, " + n[1] + " pass-through points"));
             if (!on() || n == null || n[0] != 2) {           // off, no trip, or one with stops

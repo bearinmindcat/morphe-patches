@@ -461,28 +461,7 @@ public final class CustomizationActivity extends Activity {
                 flockMap.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setFlockOnMap(this, on));
                 flockAlert.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setFlockAlert(this, on));
             }
-            if (Shapes.blitzerCamerasPatched()) {
-                Switch blitzer = new Switch(this);
-                blitzer.setChecked(SpeedCameras.blitzerEnabled(this));
-                body.addView(toggleRow("Blitzer.de cameras", "Live mobile speed traps and police checks from Blitzer.de, "
-                        + "with alerts ahead. Downloads the ones near you from blitzer.de's live map every 10 minutes", blitzer));
-                Switch blitzerMap = new Switch(this);
-                blitzerMap.setChecked(SpeedCameras.blitzerOnMap(this));
-                blitzerMap.setEnabled(blitzer.isChecked());
-                body.addView(toggleRow("Blitzer.de cameras on the map", null, blitzerMap));
-                Switch blitzerFixed = new Switch(this);
-                blitzerFixed.setChecked(SpeedCameras.blitzerFixed(this));
-                blitzerFixed.setEnabled(blitzer.isChecked());
-                body.addView(toggleRow("Fixed cameras from Blitzer.de too", "Off: mobile traps only", blitzerFixed));
-                // all read live, so no restart
-                blitzer.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
-                    SpeedCameras.setBlitzerEnabled(this, on);
-                    blitzerMap.setEnabled(on);
-                    blitzerFixed.setEnabled(on);
-                });
-                blitzerMap.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setBlitzerOnMap(this, on));
-                blitzerFixed.setOnCheckedChangeListener((CompoundButton b, boolean on) -> SpeedCameras.setBlitzerFixed(this, on));
-            }
+            if (Shapes.blitzerCamerasPatched()) blitzerRows(body);
             // How much of the map around you is downloaded and drawn; read live, so no restart.
             LinearLayout areaRow = rowBase("Camera download area", SpeedCameras.AREA_LABELS[SpeedCameras.area(this)]);
             TextView areaSub = (TextView) ((LinearLayout) areaRow.getChildAt(0)).getChildAt(1);
@@ -592,8 +571,65 @@ public final class CustomizationActivity extends Activity {
     private String cameraStatus() {
         String out = "Speed cameras: " + SpeedCameras.status(false);
         if (Shapes.flockCamerasPatched()) out += "\nFlock cameras: " + SpeedCameras.status(true);
-        if (Shapes.blitzerCamerasPatched()) out += "\nBlitzer.de: " + SpeedCameras.blitzerStatus();
+        if (Shapes.blitzerCamerasPatched()) out += "\nBlitzer.de: " + BlitzerDe.status();
         return out;
+    }
+
+    /** Blitzer.de's switches: on, pins, warnings, follow the map, which kinds, only confirmed, how often. All read live. */
+    private void blitzerRows(LinearLayout body) {
+        Switch on = new Switch(this);
+        on.setChecked(BlitzerDe.enabled(this));
+        body.addView(toggleRow("Blitzer.de cameras", "Live mobile speed traps, trailers, police checks and fixed cameras from "
+                + "blitzer.de's map: around you, wherever you scroll the map, along your route and around places you open", on));
+        Switch map = new Switch(this);
+        map.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_MAP));
+        body.addView(toggleRow("Blitzer.de on the map", "Also while navigating and searching", map));
+        Switch alert = new Switch(this);
+        alert.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_ALERT));
+        body.addView(toggleRow("Warn me ahead", "A chime and a note when one is coming up on the road you drive", alert));
+        Switch follow = new Switch(this);
+        follow.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_FOLLOW));
+        body.addView(toggleRow("Follow the map", "Loads the cameras wherever you scroll the map to, from about city zoom; "
+                + "zoomed further out, what is loaded stays shown", follow));
+        LinearLayout kinds = rowBase("Show and warn about", BlitzerDe.showSummary(BlitzerDe.show(this)));
+        TextView kindsSub = (TextView) ((LinearLayout) kinds.getChildAt(0)).getChildAt(1);
+        kinds.setOnClickListener(v -> {
+            if (!on.isChecked()) return;
+            chooseMany("Show and warn about", BlitzerDe.SHOW_LABELS, BlitzerDe.show(this), mask -> {
+                BlitzerDe.setShow(this, mask);
+                kindsSub.setText(BlitzerDe.showSummary(mask));
+            });
+        });
+        body.addView(kinds);
+        Switch confirmed = new Switch(this);
+        confirmed.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_CONFIRMED));
+        body.addView(toggleRow("Only confirmed reports", "Hides mobile traps no other driver has confirmed yet", confirmed));
+        LinearLayout every = rowBase("Refresh Blitzer.de", BlitzerDe.INTERVAL_LABELS[BlitzerDe.interval(this)]);
+        TextView everySub = (TextView) ((LinearLayout) every.getChildAt(0)).getChildAt(1);
+        every.setOnClickListener(v -> {
+            if (!on.isChecked()) return;
+            choose("Refresh Blitzer.de", BlitzerDe.INTERVAL_LABELS, BlitzerDe.interval(this), which -> {
+                BlitzerDe.setInterval(this, which);
+                everySub.setText(BlitzerDe.INTERVAL_LABELS[which]);
+            });
+        });
+        body.addView(every);
+        Switch[] rest = {map, alert, follow, confirmed};
+        View[] rows = {kinds, every};
+        Runnable enable = () -> {
+            boolean b = on.isChecked();
+            for (Switch sw : rest) sw.setEnabled(b);
+            for (View r : rows) r.setAlpha(b ? 1f : 0.5f);
+        };
+        enable.run();
+        on.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+            BlitzerDe.set(this, BlitzerDe.KEY_ON, checked);
+            enable.run();
+        });
+        map.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_MAP, checked));
+        alert.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_ALERT, checked));
+        follow.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_FOLLOW, checked));
+        confirmed.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_CONFIRMED, checked));
     }
 
     /** Runs [update] every second while this screen is open. */
