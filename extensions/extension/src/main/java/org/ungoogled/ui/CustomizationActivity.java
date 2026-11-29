@@ -773,11 +773,26 @@ public final class CustomizationActivity extends Activity {
         blitzerChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position des Abzeichens", "Badge position"), BlitzerDe.badgePositionLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_BADGE_LIMIT, BlitzerDe.t("Tempolimit im Abzeichen", "Limit on the badge"),
                 BlitzerDe.t("Als rundes Schild neben den Metern", "As a round sign beside the metres"));
-        blitzerChoice(body, BlitzerDe.KEY_STRETCH, BlitzerDe.t("Farbe auf den letzten Metern", "Colour over the last metres"), BlitzerDe.stretchLabels(), 2);
-        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe", "Colour"), BlitzerDe.stretchColorLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_STRETCH, BlitzerDe.t("Letzte Meter vor dem Blitzer", "Last metres before a camera"), BlitzerDe.stretchLabels(), 2);
+        if (BlitzerRoute.hooked()) {
+            blitzerChoice(body, BlitzerDe.KEY_ROUTE_COLOUR, BlitzerDe.t("Route einfärben", "Colour the route"), BlitzerDe.routeColourLabels(), 1);
+            TextView routeNote = new TextView(this);
+            routeNote.setText(BlitzerDe.t("Maps färbt seine Route auf den letzten Metern vor jedem Blitzer wie Verkehr ein. Stau und langsamer Verkehr von Maps bleiben, wie sie sind. "
+                            + "Später geladene Blitzer erscheinen, sobald Maps die Route neu zeichnet (neue Route oder neue Verkehrsdaten).",
+                    "Maps colours its route over the last metres before each camera like traffic. Its own jams and slow traffic stay as they are. "
+                            + "Cameras loaded later show once Maps draws the route again (a new route or new traffic)."));
+            routeNote.setTextColor(summary());
+            routeNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            routeNote.setPadding(dp(20), 0, dp(20), dp(8));
+            body.addView(routeNote);
+        } else {
+            body.addView(rowBase(BlitzerDe.t("Route einfärben", "Colour the route"),
+                    BlitzerDe.t("Nicht verfügbar: Maps' Routenlinie wurde in dieser Version nicht gefunden", "Not available: Maps' route line was not found in this version")));
+        }
+        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe von Abzeichen und Rand", "Colour of badge and edges"), BlitzerDe.stretchColorLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_GLOW, BlitzerDe.t("Bildschirmrand leuchtet", "Screen edges glow"),
-                BlitzerDe.t("Auf den letzten Metern leuchtet der Rand in dieser Farbe, bis du vorbei bist; die Route bleibt frei. Die Route selbst kann Maps nicht umfärben",
-                        "Over the last metres the edges glow in this colour until you pass; the route stays clear. Maps' own route line cannot be recoloured"));
+                BlitzerDe.t("Auf den letzten Metern leuchtet der Rand in dieser Farbe, bis du vorbei bist; die Route in der Mitte bleibt frei",
+                        "Over the last metres the edges glow in this colour until you pass; the route in the middle stays clear"));
         blitzerSwitch(body, BlitzerDe.KEY_BADGE_FREE, BlitzerDe.t("Auch ohne Route", "Without a route too"),
                 BlitzerDe.t("Abzeichen und Leuchten auch ohne Navigation, auf der Straße, auf der du fährst (ab dem Warnabstand)",
                         "Badge and glow without navigation too, on the road you drive (from the warning distance)"));

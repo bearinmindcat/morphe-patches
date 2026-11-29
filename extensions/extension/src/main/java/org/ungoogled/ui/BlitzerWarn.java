@@ -478,7 +478,7 @@ final class BlitzerWarn {
         });
     }
 
-    private static boolean countryMuted() {
+    static boolean countryMuted() {
         String cc = country;
         return cc != null && BlitzerDe.COUNTRIES.contains(cc);
     }

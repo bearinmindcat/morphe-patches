@@ -82,7 +82,8 @@ public final class BlitzerDe {
             KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german", KEY_SYMBOLS = "blitzer_symbols",
             KEY_BADGE = "blitzer_badge", KEY_BADGE_RANGE = "blitzer_badge_range", KEY_BADGE_POS = "blitzer_badge_pos",
             KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
-            KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card";
+            KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
+            KEY_ROUTE_COLOUR = "blitzer_route_colour";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -169,6 +170,10 @@ public final class BlitzerDe {
         return new String[]{t("Aus", "Off"), t("Letzte 100 m", "Last 100 m"), t("Letzte 200 m", "Last 200 m"), t("Letzte 300 m", "Last 300 m")};
     }
 
+    static String[] routeColourLabels() {
+        return new String[]{t("Aus", "Off"), t("Orange (wie langsamer Verkehr)", "Orange (like slower traffic)"), t("Rot (wie Stau)", "Red (like a jam)")};
+    }
+
     static String[] stretchColorLabels() {
         return new String[]{"Orange", t("Rot", "Red"), t("Gelb", "Yellow"), t("Lila", "Purple")};
     }
@@ -232,7 +237,10 @@ public final class BlitzerDe {
             SECTION, BACKGROUND, SERVICE, CHIP, OVERLAY, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
-            CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR;
+            CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
+            ROUTE_COLOUR = 1;
+    /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
+    static volatile int DATA;
     static volatile String EMOJI_FIXED = SYMBOL_FIXED, EMOJI_MOBILE = SYMBOL_MOBILE;
     static volatile long TTL = 5 * 60_000L, MUTED_UNTIL;
     static volatile Set<String> COUNTRIES = Collections.emptySet();
@@ -359,6 +367,7 @@ public final class BlitzerDe {
         BADGE_POS = choice(c, KEY_BADGE_POS, BADGE_TOP.length, 0);
         STRETCH = choice(c, KEY_STRETCH, STRETCH_METRES.length, 2);
         STRETCH_COLOR = choice(c, KEY_STRETCH_COLOR, STRETCH_COLORS.length, 0);
+        ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, 3, 1);
         EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);
         EMOJI_MOBILE = symbol(p, KEY_EMOJI + "mobile", SYMBOL_MOBILE);
         MUTED_UNTIL = p.getLong(KEY_MUTED_UNTIL, 0);
@@ -1487,6 +1496,22 @@ public final class BlitzerDe {
         return out;
     }
 
+    /** For BlitzerRoute: the cameras warned about (not hazards, not muted) loaded within the box. */
+    static List<Cam> routeCameras(double s, double w, double n, double e) {
+        List<Cam> out = new ArrayList<>();
+        long a = tile(s, w), b = tile(n, e);
+        if (((b >>> 32) - (a >>> 32) + 1) * ((b & 0xffffffffL) - (a & 0xffffffffL) + 1) > 20_000) return out;
+        for (long y = a >>> 32; y <= b >>> 32; y++) {
+            for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
+                for (Cam cam : merged(y << 32 | x)) {
+                    if (cam.hazard() || cam.lat < s || cam.lat > n || cam.lng < w || cam.lng > e) continue;
+                    if (warnable(cam) && !BlitzerWarn.muted(cam)) out.add(cam);
+                }
+            }
+        }
+        return out;
+    }
+
     /** For BlitzerBanner's overview: the shown cameras within the box. */
     static List<Cam> inBox(double s, double w, double n, double e, int max) {
         List<Cam> out = new ArrayList<>();
@@ -1595,6 +1620,7 @@ public final class BlitzerDe {
     private static volatile boolean redrawQueued;
 
     static void redraw() {
+        DATA++;
         BlitzerBanner.dataChanged();
         if (!MAP && drawn == 0) return;
         long now = SystemClock.uptimeMillis();
