@@ -1,0 +1,449 @@
+package org.ungoogled.ui;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.location.Location;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Blitzer.de's warnings, at every GPS fix (main thread): the next camera or hazard on your route within the
+ * warning distance -- measured along the route -- or, without a route, on the line you are driving along.
+ * A card counts the distance down (BlitzerBanner); the first warning of each camera chimes, speaks, vibrates
+ * and flashes the screen's edges as chosen; a second one can follow close to it. Section control shows your
+ * average speed until its end. Muted cameras, "mute for an hour" and the countries chosen stay silent.
+ */
+final class BlitzerWarn {
+    private BlitzerWarn() {}
+
+    private static Location prevFix;
+    private static volatile boolean moving;
+    private static volatile long movedAt;
+    private static double progress = -1;
+    private static BlitzerDe.Route progressOn;
+    private static final Map<Long, Long> warned = new HashMap<>();
+    private static final Set<Long> secondDone = new HashSet<>();
+    private static BlitzerDe.Cam lastCam;
+    private static double lastMetres = Double.MAX_VALUE;
+    private static float speedKmh;
+
+    /** Moving faster than walking in the last two minutes (for the data saver and the background service). */
+    static boolean moving() {
+        return moving && SystemClock.elapsedRealtime() - movedAt < 120_000L;
+    }
+
+    static long movedAt() {
+        return movedAt;
+    }
+
+    /** Where on [r] you are, in metres from its start, or -1. */
+    static double progressOn(BlitzerDe.Route r) {
+        return progressOn == r ? progress : -1;
+    }
+
+    static void gps(Location l) {
+        try {
+            warn(l);
+        } catch (Throwable t) {
+            BlitzerDe.log("warning: " + t);
+        }
+    }
+
+    private static final class Hit {
+        final BlitzerDe.Cam cam;
+        final double metres;
+        final boolean onRoute;
+
+        Hit(BlitzerDe.Cam cam, double metres, boolean onRoute) {
+            this.cam = cam; this.metres = metres; this.onRoute = onRoute;
+        }
+    }
+
+    private static void warn(Location l) {
+        // Speed and heading: the fix's own, or worked out from the last fix 8 m or more away.
+        float speed = l.hasSpeed() ? l.getSpeed() : 0f;
+        boolean bearingGood = l.hasBearing() && speed >= 2f && (!l.hasBearingAccuracy() || l.getBearingAccuracyDegrees() <= 25f);
+        float heading = bearingGood ? l.getBearing() : Float.NaN;
+        if (prevFix == null) {
+            prevFix = l;
+        } else {
+            float moved = prevFix.distanceTo(l);
+            if (moved >= 8f) {
+                long dt = l.getElapsedRealtimeNanos() - prevFix.getElapsedRealtimeNanos();
+                if (speed < 0.5f && dt > 0) speed = moved / (dt / 1e9f);
+                if (Float.isNaN(heading)) heading = prevFix.bearingTo(l);
+                prevFix = l;
+            }
+        }
+        speedKmh = speed * 3.6f;
+        if (speed >= 3f) {
+            moving = true;
+            movedAt = SystemClock.elapsedRealtime();
+        }
+        section(l);
+        if (!BlitzerDe.ALERT || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) {
+            clear();
+            return;
+        }
+        country(l);
+        if (countryMuted() || (speed < 3f && !SpeedCameras.navigatingNow())) {   // about 11 km/h: walking, or parked
+            clear();
+            return;
+        }
+        double reach = BlitzerDe.WARN_METRES[BlitzerDe.WARN] > 0 ? BlitzerDe.WARN_METRES[BlitzerDe.WARN] : Math.max(300, Math.min(1200, speed * 25.0));
+        Hit hit = routeHit(l, reach);
+        if (hit == null && !Float.isNaN(heading)) hit = headingHit(l, heading, reach);
+        // The camera warned about last is behind you now.
+        if (lastCam != null && (hit == null || hit.cam.id != lastCam.id) && lastMetres < 80) passed(lastCam);
+        if (hit == null) {
+            lastCam = null;
+            lastMetres = Double.MAX_VALUE;
+            sectionOrClear();
+            return;
+        }
+        BlitzerDe.Cam cam = hit.cam;
+        lastCam = cam;
+        lastMetres = hit.metres;
+        // Only when speeding: under the limit (plus the tolerance), no card and no sound.
+        int tolerance = BlitzerDe.SPEEDING_TOLERANCE[BlitzerDe.SPEEDING];
+        if (tolerance >= 0 && !cam.hazard() && cam.vmax > 0 && speedKmh <= cam.vmax + tolerance) {
+            sectionOrClear();
+            return;
+        }
+        String icon = BlitzerDe.emojiOf(cam), what = BlitzerDe.title(cam);
+        StringBuilder more = new StringBuilder(hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
+        if (cam.reported > 0 && cam.group != BlitzerDe.G_FIXED) more.append(" · ").append(BlitzerDe.ago(cam.reported));
+        String speedLine = null;
+        boolean tooFast = false;
+        if (BlitzerDe.SPEED_CARD && !cam.hazard()) {
+            speedLine = BlitzerDe.t("Du: ", "You: ") + Math.round(speedKmh) + " km/h";
+            tooFast = cam.vmax > 0 && speedKmh > cam.vmax;
+        }
+        int color = color(cam);
+        BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color);
+        Ahead.report(Ahead.BLITZER, icon, what, hit.metres);
+        String distance = Ahead.distance(hit.metres, PowerSaving.miles());
+        if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(icon + " " + what, distance + " · " + more);
+        long now = SystemClock.elapsedRealtime();
+        Long at = warned.get(cam.id);
+        if (at == null || now - at > 5 * 60_000L) {
+            warned.put(cam.id, now);
+            secondDone.remove(cam.id);
+            if (warned.size() > 200) warned.values().removeIf(t -> now - t > 10 * 60_000L);
+            BlitzerDe.log("ahead: " + what + ", " + Math.round(hit.metres) + " m" + (hit.onRoute ? " on the route" : ""));
+            if (BlitzerDe.CHIME) Chime.camera();
+            if (BlitzerDe.VOICE) BlitzerVoice.say(announcement(cam, hit.metres));
+            if (BlitzerDe.VIBRATE) BlitzerVoice.vibrate(false);
+            if (BlitzerDe.FLASH) BlitzerBanner.flash(color);
+            count("warn", cam);
+        } else if (BlitzerDe.SECOND > 0 && !cam.hazard() && hit.metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND] && secondDone.add(cam.id)) {
+            if (BlitzerDe.CHIME) Chime.camera();
+            if (BlitzerDe.VOICE) BlitzerVoice.say(BlitzerDe.t("Noch ", "") + spoken(hit.metres) + BlitzerDe.t("", " to go"));
+            if (BlitzerDe.VIBRATE) BlitzerVoice.vibrate(true);
+        }
+    }
+
+    /** Red for what moves (mobile traps, trailers, police), amber for fixed cameras, blue for hazards. */
+    static int color(BlitzerDe.Cam cam) {
+        if (cam.hazard()) return 0xFF4285F4;
+        return cam.group == BlitzerDe.G_MOBILE || cam.group == BlitzerDe.G_TRAILER || cam.group == BlitzerDe.G_POLICE ? 0xFFEA4335 : 0xFFFBBC04;
+    }
+
+    /** Main thread: nothing ahead (any more). */
+    static void clear() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            BlitzerDe.MAIN.post(BlitzerWarn::clear);
+            return;
+        }
+        BlitzerBanner.hide();
+        Ahead.none(Ahead.BLITZER);
+        BlitzerVoice.cancel();
+    }
+
+    private static void sectionOrClear() {
+        if (!showSection()) clear();
+    }
+
+    /** "Mobiler Blitzer in 400 Metern, Tempo 50" */
+    private static String announcement(BlitzerDe.Cam cam, double metres) {
+        String limit = cam.vmax > 0 && !cam.hazard() ? BlitzerDe.t(", Tempo " + cam.vmax, ", limit " + cam.vmax) : "";
+        return BlitzerDe.nameOf(cam) + BlitzerDe.t(" in ", " in ") + spoken(metres) + limit;
+    }
+
+    private static String spoken(double metres) {
+        if (metres >= 1000) {
+            String km = String.format(Locale.GERMANY, "%.1f", metres / 1000).replace(",0", "");
+            return BlitzerDe.t(km + " Kilometern", km.replace(',', '.') + " kilometres");
+        }
+        long m = Math.max(50, Math.round(metres / 50) * 50);
+        return BlitzerDe.t(m + " Metern", m + " metres");
+    }
+
+    /** The next camera or hazard on the route within reach ahead along it, while you are on the route. */
+    private static Hit routeHit(Location l, double reach) {
+        BlitzerDe.Route r = BlitzerDe.ROUTE;
+        if (r == null || System.currentTimeMillis() - BlitzerDe.routeAt > 3 * 3600_000L || r.along.isEmpty()) return null;
+        if (progressOn != r) {
+            progressOn = r;
+            progress = -1;
+        }
+        List<Integer> near = r.segments.get(BlitzerDe.tile(l.getLatitude(), l.getLongitude()));
+        if (near == null) return null;
+        double here = -1, bestScore = Double.MAX_VALUE;
+        for (int i : near) {
+            double[] p = BlitzerDe.onSegment(l.getLatitude(), l.getLongitude(), r.line, r.cum, i);
+            if (p[0] > 60) continue;
+            // Where the route passes the same spot twice, the part nearest the last progress.
+            double score = progress < 0 ? p[0] : p[0] + Math.abs(p[1] - progress) * 0.5;
+            if (score < bestScore) {
+                bestScore = score;
+                here = p[1];
+            }
+        }
+        if (here < 0) return null;   // off the route: the heading decides
+        progress = here;
+        BlitzerDe.Cam best = null;
+        double bestAhead = Double.MAX_VALUE;
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            double ahead = e.getValue() - here;
+            if (ahead <= 5 || ahead >= bestAhead) continue;
+            BlitzerDe.Cam cam = r.cams.get(e.getKey());
+            if (cam == null || !BlitzerDe.warnable(cam) || muted(cam) || ahead > reachFor(cam, reach)) continue;
+            best = cam;
+            bestAhead = ahead;
+        }
+        return best == null ? null : new Hit(best, bestAhead, true);
+    }
+
+    /** Without a route: the nearest camera or hazard within reach on the line you are driving along. */
+    private static Hit headingHit(Location l, float heading, double reach) {
+        float[] result = new float[2];
+        BlitzerDe.Cam best = null;
+        double bestD = Double.MAX_VALUE;
+        for (BlitzerDe.Cam cam : BlitzerDe.near(l.getLatitude(), l.getLongitude())) {
+            if (!BlitzerDe.warnable(cam) || muted(cam)) continue;
+            Location.distanceBetween(l.getLatitude(), l.getLongitude(), cam.lat, cam.lng, result);
+            double d = result[0];
+            if (d > reachFor(cam, reach) || d < 10 || d >= bestD) continue;
+            double off = Math.abs(((result[1] - heading) % 360 + 540) % 360 - 180);
+            if (off > 45 || d * Math.sin(Math.toRadians(off)) > 70) continue;   // behind, or beside the road
+            best = cam;
+            bestD = d;
+        }
+        return best == null ? null : new Hit(best, bestD, false);
+    }
+
+    /** A tailback end is announced earlier, a hazard at least 600 m ahead. */
+    private static double reachFor(BlitzerDe.Cam cam, double reach) {
+        if (!cam.hazard()) return reach;
+        return cam.group == 100 ? Math.max(reach, 1500) : Math.max(reach, 600);
+    }
+
+    // ---- section control: your average speed until its end -----------------------------------
+
+    private static boolean sectionOn;
+    private static long sectionStart;
+    private static double sectionDone, sectionLength;
+    private static int sectionLimit;
+    private static Location sectionLast;
+
+    private static void startSection(BlitzerDe.Cam cam) {
+        sectionOn = true;
+        sectionStart = SystemClock.elapsedRealtime();
+        sectionDone = 0;
+        sectionLimit = cam.vmax;
+        sectionLast = null;
+        sectionLength = 0;
+        // Its end: the next section control on the route, within 25 km.
+        BlitzerDe.Route r = BlitzerDe.ROUTE;
+        Double from = r == null ? null : r.along.get(cam.id);
+        if (r != null && from != null) {
+            double best = Double.MAX_VALUE;
+            for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+                BlitzerDe.Cam c = r.cams.get(e.getKey());
+                double d = e.getValue() - from;
+                if (c != null && c.group == BlitzerDe.G_SECTION && c.id != cam.id && d > 200 && d < 25_000 && d < best) best = d;
+            }
+            if (best < Double.MAX_VALUE) sectionLength = best;
+        }
+        BlitzerDe.log("section control from here" + (sectionLength > 0 ? ", " + Math.round(sectionLength) + " m" : ""));
+    }
+
+    private static void section(Location l) {
+        if (!sectionOn) return;
+        if (sectionLast != null) sectionDone += sectionLast.distanceTo(l);
+        sectionLast = l;
+        long ms = SystemClock.elapsedRealtime() - sectionStart;
+        boolean done = sectionLength > 0 ? sectionDone >= sectionLength + 50 : sectionDone > 15_000 || ms > 20 * 60_000L;
+        if (done) {
+            sectionOn = false;
+            String avg = Math.round(average()) + " km/h";
+            BlitzerDe.log("section control done, average " + avg);
+            Context c = Shapes.appContext();
+            if (c != null) android.widget.Toast.makeText(c, BlitzerDe.t("Abschnittskontrolle vorbei · Ø ", "Section control over · average ") + avg,
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static double average() {
+        double s = (SystemClock.elapsedRealtime() - sectionStart) / 1000.0;
+        return s > 3 ? sectionDone / s * 3.6 : speedKmh;
+    }
+
+    /** The section control card, while one runs and nothing else is ahead. */
+    private static boolean showSection() {
+        if (!sectionOn || !BlitzerDe.SECTION) return false;
+        double avg = average();
+        String title = BlitzerDe.t("Abschnittskontrolle · Ø ", "Section control · average ") + Math.round(avg) + " km/h";
+        String more = (sectionLimit > 0 ? BlitzerDe.t("Limit ", "Limit ") + sectionLimit + " km/h" : BlitzerDe.t("Limit unbekannt", "Limit unknown"))
+                + (sectionLength > 0 ? BlitzerDe.t(" · noch ", " · ") + Ahead.distance(Math.max(0, sectionLength - sectionDone), PowerSaving.miles())
+                + BlitzerDe.t("", " to go") : "");
+        boolean tooFast = sectionLimit > 0 && avg > sectionLimit;
+        BlitzerBanner.show(-1, BlitzerDe.EMOJI[BlitzerDe.G_SECTION], title, more, null, tooFast,
+                sectionLength > 0 ? Math.max(0, sectionLength - sectionDone) : sectionDone, tooFast ? 0xFFEA4335 : 0xFF34A853);
+        return true;
+    }
+
+    // ---- passing, statistics -----------------------------------------------------------------
+
+    private static void passed(BlitzerDe.Cam cam) {
+        lastCam = null;
+        lastMetres = Double.MAX_VALUE;
+        count("pass", cam);
+        if (!cam.hazard() && cam.vmax > 0 && speedKmh > cam.vmax) count("fast", cam);
+        if (cam.group == BlitzerDe.G_SECTION && BlitzerDe.SECTION && !sectionOn) startSection(cam);
+    }
+
+    /** Today's and all-time counts: "warn", "pass", "fast". */
+    private static void count(String what, BlitzerDe.Cam cam) {
+        Context c = Shapes.appContext();
+        if (c == null || cam.hazard()) return;
+        SharedPreferences p = BlitzerDe.prefs(c);
+        String today = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+        SharedPreferences.Editor e = p.edit();
+        if (!today.equals(p.getString("blitzer_stats_day", ""))) {
+            e.putString("blitzer_stats_day", today).putInt("blitzer_stats_warn_today", 0).putInt("blitzer_stats_pass_today", 0).putInt("blitzer_stats_fast_today", 0);
+            e.apply();
+            e = p.edit();
+        }
+        e.putInt("blitzer_stats_" + what + "_today", p.getInt("blitzer_stats_" + what + "_today", 0) + 1)
+                .putInt("blitzer_stats_" + what + "_total", p.getInt("blitzer_stats_" + what + "_total", 0) + 1).apply();
+    }
+
+    static String stats(Context c) {
+        SharedPreferences p = BlitzerDe.prefs(c);
+        String today = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+        boolean isToday = today.equals(p.getString("blitzer_stats_day", ""));
+        int w = isToday ? p.getInt("blitzer_stats_warn_today", 0) : 0, ps = isToday ? p.getInt("blitzer_stats_pass_today", 0) : 0,
+                f = isToday ? p.getInt("blitzer_stats_fast_today", 0) : 0;
+        return BlitzerDe.t("Heute: ", "Today: ") + w + BlitzerDe.t(" Warnungen, ", " warnings, ") + ps + BlitzerDe.t(" Blitzer passiert", " cameras passed")
+                + (f > 0 ? BlitzerDe.t(", " + f + "× zu schnell", ", " + f + "× too fast") : "")
+                + BlitzerDe.t("\nInsgesamt: ", "\nAll time: ") + p.getInt("blitzer_stats_warn_total", 0) + BlitzerDe.t(" Warnungen, ", " warnings, ")
+                + p.getInt("blitzer_stats_pass_total", 0) + BlitzerDe.t(" passiert", " passed");
+    }
+
+    static void resetStats(Context c) {
+        SharedPreferences.Editor e = BlitzerDe.prefs(c).edit();
+        for (String k : new String[]{"warn", "pass", "fast"}) e.remove("blitzer_stats_" + k + "_today").remove("blitzer_stats_" + k + "_total");
+        e.apply();
+    }
+
+    // ---- muting ------------------------------------------------------------------------------
+
+    private static String muteKey(double lat, double lng) {
+        return String.format(Locale.ROOT, "%.4f,%.4f", lat, lng);
+    }
+
+    static boolean muted(BlitzerDe.Cam cam) {
+        for (String k : BlitzerDe.MUTED) {
+            int comma = k.indexOf(',');
+            if (comma < 0) continue;
+            try {
+                double lat = Double.parseDouble(k.substring(0, comma)), lng = Double.parseDouble(k.substring(comma + 1));
+                if (Math.abs(lat - cam.lat) < 0.001 && BlitzerDe.metres(lat, lng, cam.lat, cam.lng) <= 60) return true;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return false;
+    }
+
+    /** This camera (or one within 60 m of it) never warns again. */
+    static void mute(Context c, BlitzerDe.Cam cam) {
+        Set<String> set = BlitzerDe.stringSet(c, BlitzerDe.KEY_MUTED);
+        set.add(muteKey(cam.lat, cam.lng));
+        BlitzerDe.setStringSet(c, BlitzerDe.KEY_MUTED, set);
+        BlitzerDe.log("muted " + BlitzerDe.title(cam));
+        clear();
+    }
+
+    /** No warnings for [minutes]; 0 = on again. */
+    static void muteAll(Context c, int minutes) {
+        BlitzerDe.prefs(c).edit().putLong(BlitzerDe.KEY_MUTED_UNTIL, minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0).commit();
+        BlitzerDe.settingsChanged(c);
+        if (minutes > 0) clear();
+    }
+
+    /** The camera on the card now, for its menu. */
+    static BlitzerDe.Cam current() {
+        return lastCam;
+    }
+
+    // ---- countries without warnings ---------------------------------------------------------
+
+    private static volatile String country;
+    private static volatile long countryTile = Long.MIN_VALUE;
+    private static volatile boolean countryBusy;
+    private static final ExecutorService GEO = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "ua-blitzer-geo");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** Which country you are in, from Android's geocoder, once a square (about 25 km). */
+    private static void country(Location l) {
+        if (BlitzerDe.COUNTRIES.isEmpty() || countryBusy) return;
+        long key = BlitzerDe.tile(l.getLatitude(), l.getLongitude());
+        if (key == countryTile) return;
+        Context c = Shapes.appContext();
+        if (c == null || !android.location.Geocoder.isPresent()) return;
+        countryBusy = true;
+        double lat = l.getLatitude(), lng = l.getLongitude();
+        GEO.execute(() -> {
+            try {
+                List<android.location.Address> a = new android.location.Geocoder(c, Locale.ROOT).getFromLocation(lat, lng, 1);
+                if (a != null && !a.isEmpty() && a.get(0).getCountryCode() != null) {
+                    country = a.get(0).getCountryCode().toUpperCase(Locale.ROOT);
+                    countryTile = key;
+                }
+            } catch (Throwable t) {
+                BlitzerDe.log("country: " + t);
+                countryTile = key;   // no geocoder answer: asked again in the next square
+            } finally {
+                countryBusy = false;
+            }
+        });
+    }
+
+    private static boolean countryMuted() {
+        String cc = country;
+        return cc != null && BlitzerDe.COUNTRIES.contains(cc);
+    }
+
+    static String countryNote() {
+        if (BlitzerDe.COUNTRIES.isEmpty()) return null;
+        String cc = country;
+        if (cc == null) return BlitzerDe.t("Land noch unbekannt", "country not known yet");
+        return countryMuted() ? BlitzerDe.t("stumm in ", "muted in ") + cc : null;
+    }
+}

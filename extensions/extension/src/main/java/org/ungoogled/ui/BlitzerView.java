@@ -36,8 +36,9 @@ public final class BlitzerView {
     }
 
     /**
-     * Rewritten by the patch: per hooked class, in slot order and separated by "|", the class,
-     * its zoom field and its target field -- "Lbjow;,q,a". Null while no class was hooked.
+     * Rewritten by the patch: per hooked class, in slot order and separated by "|", the class, its
+     * zoom field, its target field, its bearing field and its tilt field (the last two may be empty)
+     * -- "Lbjow;,q,a,r,s". Null while no class was hooked.
      */
     static String fields() {
         return null;

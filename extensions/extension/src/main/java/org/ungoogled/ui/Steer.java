@@ -124,7 +124,22 @@ public final class Steer {
     }
 
     private static boolean on() {
-        return Shapes.flockAvoidPatched() && SpeedCameras.FLOCK_AVOID;
+        return Shapes.flockAvoidPatched() && (SpeedCameras.FLOCK_AVOID || BlitzerDe.AVOID);
+    }
+
+    /** What to steer around on [google]: Flock cameras when they are avoided, Blitzer.de's when they are (BlitzerDe). */
+    private static List<SpeedCameras.Camera> obstacles(double[] google) throws Exception {
+        List<SpeedCameras.Camera> out = null;
+        if (SpeedCameras.FLOCK_AVOID) {
+            List<SpeedCameras.Camera> flock = SpeedCameras.flocksAlong(google);
+            if (flock != null) out = new ArrayList<>(flock);
+        }
+        List<SpeedCameras.Camera> blitzer = BlitzerDe.avoidAlong(google);
+        if (blitzer != null) {
+            if (out == null) out = new ArrayList<>();
+            out.addAll(blitzer);
+        }
+        return out;
     }
 
     // ---- hooks -------------------------------------------------------------------------------
@@ -252,10 +267,14 @@ public final class Steer {
             int[] n = counts(request);
             int trips = tripCount(response);
             if (BlitzerDe.ON) {
-                // Blitzer.de's cameras along the whole route, Flock avoidance on or not.
-                double[] drive = null;
-                for (int i = 0; i < trips && drive == null; i++) if (tripMode(response, i) == 0) drive = polyline(response, i);
-                if (drive != null && drive.length >= 4) BlitzerDe.route(drive);
+                // Blitzer.de's cameras along every driving route of the answer (the first is the one shown).
+                List<double[]> drives = new ArrayList<>();
+                for (int i = 0; i < trips && drives.size() < 4; i++) {
+                    if (tripMode(response, i) != 0) continue;
+                    double[] d = polyline(response, i);
+                    if (d != null && d.length >= 4) drives.add(d);
+                }
+                if (!drives.isEmpty()) BlitzerDe.routes(drives);
             }
             if (debug()) android.util.Log.d("UA", "avoid flock: answer with " + trips + " trips to a request with "
                     + (n == null ? "?" : n[0] + " waypoints, " + n[1] + " pass-through points"));
@@ -272,7 +291,7 @@ public final class Steer {
                 // give the trip up and ask for Google's own route again.
                 Trip t = current;
                 if (n[1] > 0 && t != null) {
-                    WORK.execute(() -> giveUp(t, "Couldn't steer around the Flock cameras on this route"));
+                    WORK.execute(() -> giveUp(t, "Couldn't steer around the " + plural() + " on this route"));
                 }
                 return;
             }
@@ -323,16 +342,16 @@ public final class Steer {
                 armed = null;
                 declined.add(key);
                 current = null;
-                tellOnce(key + "#declined", "Couldn't steer around the Flock cameras on this route");
+                tellOnce(key + "#declined", "Couldn't steer around the " + plural() + " on this route");
             }
             return;
         }
-        List<SpeedCameras.Camera> cams = SpeedCameras.flocksAlong(google);
+        List<SpeedCameras.Camera> cams = obstacles(google);
         if (cams == null) return;
         List<SpeedCameras.Camera> hits = onRoute(google, cams);
         android.util.Log.i("UA", "avoid flock: Google's route " + key + " passes " + hits.size() + " Flock cameras");
         if (hits.isEmpty()) {
-            tellOnce(key, "No Flock cameras on this route");
+            tellOnce(key, "No " + plural() + " on this route");
             return;
         }
         if (SpeedCameras.navigatingNow()) {
@@ -368,7 +387,7 @@ public final class Steer {
     private static void checkSteered(double[] google) throws Exception {
         Trip t = current;
         if (t == null || !t.key.equals(tripKey(google))) return;
-        List<SpeedCameras.Camera> cams = SpeedCameras.flocksAlong(google);
+        List<SpeedCameras.Camera> cams = obstacles(google);
         if (cams == null) return;
         List<SpeedCameras.Camera> hits = onRoute(google, cams);
         android.util.Log.i("UA", "avoid flock: steered route passes " + hits.size() + " Flock cameras (round " + t.rounds + ", was " + t.before + ")");
@@ -377,11 +396,11 @@ public final class Steer {
         android.util.Log.i("UA", String.format(Locale.ROOT, "avoid flock: steered route %.1f km, plain %.1f km",
                 steeredLength / 1000, t.plainLength / 1000));
         if (t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
-            giveUp(t, "Avoiding the Flock cameras on this route would make it too long");
+            giveUp(t, "Avoiding the " + plural() + " on this route would make it too long");
             return;
         }
         if (hits.size() >= t.before && lastRound) {
-            giveUp(t, "Couldn't steer around the Flock cameras on this route");
+            giveUp(t, "Couldn't steer around the " + plural() + " on this route");
             return;
         }
         String extra = t.plainLength > 0 ? " (" + extra(steeredLength - t.plainLength) + ")" : "";
@@ -689,8 +708,14 @@ public final class Steer {
         }
     }
 
+    /** "Flock cameras", "speed cameras" or "cameras": what is avoided. */
+    private static String plural() {
+        return count(2).substring(2);
+    }
+
     private static String count(int n) {
-        return n == 1 ? "1 Flock camera" : n + " Flock cameras";
+        String what = !BlitzerDe.AVOID ? "Flock camera" : SpeedCameras.FLOCK_AVOID ? "camera" : "speed camera";
+        return n == 1 ? "1 " + what : n + " " + what + "s";
     }
 
     /** A note, once per [key]: Maps refreshes its directions now and then, and each refresh comes back here. */

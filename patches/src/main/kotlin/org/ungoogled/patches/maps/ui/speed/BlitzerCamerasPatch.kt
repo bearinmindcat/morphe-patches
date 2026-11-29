@@ -5,6 +5,9 @@ import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.resource.ResourceType
+import app.morphe.patcher.resource.hasResourceId
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.ClassDef
@@ -17,21 +20,40 @@ import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction3rc
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import org.ungoogled.patches.maps.ui.customization.accountSheet
+import org.ungoogled.patches.maps.ui.mapsId
 import org.ungoogled.patches.maps.ui.markPatched
 import org.ungoogled.patches.shared.Constants.COMPATIBILITY_MAPS
+import org.w3c.dom.Element
 import java.util.logging.Logger
 
 /** org.ungoogled.ui.BlitzerView: where Maps' map is looking, for Blitzer.de. */
 private const val VIEW = "Lorg/ungoogled/ui/BlitzerView;"
+/** The account sheet row's listener: opens the Blitzer.de page with the sheet left open behind it. */
+private const val OPEN_BLITZER = "Lorg/ungoogled/ui/CustomizationActivity\$OpenBlitzer;"
 private const val SLOTS = 3
 /** What the camera position class was called in the Maps builds this bundle was made with. */
 private const val KNOWN_CAMERA = "Lbjow;"
 private val ZOOM_MIN = java.lang.Float.floatToRawIntBits(2.0f)
 private val ZOOM_MAX = java.lang.Float.floatToRawIntBits(21.0f)
+private val FULL_TURN = java.lang.Float.floatToRawIntBits(360.0f)
+private val TILT_MAX = java.lang.Float.floatToRawIntBits(90.0f)
+/** Icons for the account sheet row, the first Maps has: a speedometer, a camera, a police badge ... a car. */
+private val ROW_ICONS = listOf(
+    "gs_speed_vd_theme_24", "gs_speed_camera_vd_theme_24", "gs_photo_camera_vd_theme_24", "gs_local_police_vd_theme_24",
+    "gs_warning_vd_theme_24", "gs_directions_car_vd_theme_24",
+)
 private val logger = Logger.getLogger("BlitzerCamerasPatch")
 
 /** A class shaped like Maps' camera position: the constructor that clamps its zoom, and the fields BlitzerDe reads. */
-private class CameraShape(val type: String, val ctor: Method, val zoomField: String, val objectFields: List<String>) {
+private class CameraShape(
+    val type: String,
+    val ctor: Method,
+    val zoomField: String,
+    val bearingField: String,
+    val tiltField: String,
+    val objectFields: List<String>,
+) {
     var targetField = ""
     var score = 0
 }
@@ -50,11 +72,18 @@ private fun hasZoomLimits(method: Method): Boolean {
 
 private fun isStatic(flags: Int) = AccessFlags.STATIC.isSet(flags)
 
+/** The float field of [classDef] that [insn] stores into, if it does. */
+private fun ownFloat(insn: Instruction, classDef: ClassDef): String? {
+    val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference ?: return null
+    return ref.takeIf { insn.opcode == Opcode.IPUT && it.definingClass == classDef.type && it.type == "F" }?.name
+}
+
 /**
  * Maps' camera position, found by its shape because R8 renames it every build: three or more float
  * fields (zoom, tilt, bearing) and an object one (the target), and a constructor that clamps the zoom
  * to [2, 21], itself or through a static float helper in [clamps]. The zoom field is the first float
- * the constructor stores after that.
+ * the constructor stores after that; the bearing the first after a 360 (its wrap-around), the tilt the
+ * first after a 90 (its limit), when there are such.
  */
 private fun cameraShape(classDef: ClassDef, clamps: Set<String>): CameraShape? {
     if (classDef.type.startsWith("Lorg/ungoogled/")) return null
@@ -72,10 +101,14 @@ private fun cameraShape(classDef: ClassDef, clamps: Set<String>): CameraShape? {
             }
         }
         if (clampAt < 0) continue
-        val zoom = code.drop(clampAt).firstNotNullOfOrNull { insn ->
-            val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
-            ref?.takeIf { insn.opcode == Opcode.IPUT && it.definingClass == classDef.type && it.type == "F" }?.name
-        } ?: continue
+        val zoom = code.drop(clampAt).firstNotNullOfOrNull { ownFloat(it, classDef) } ?: continue
+        fun floatAfter(bits: Int, vararg not: String): String {
+            val at = code.indexOfFirst { isFloat(it, bits) }
+            if (at < 0) return ""
+            return code.drop(at).firstNotNullOfOrNull { insn -> ownFloat(insn, classDef)?.takeIf { it !in not } } ?: ""
+        }
+        val bearing = floatAfter(FULL_TURN, zoom)
+        val tilt = floatAfter(TILT_MAX, zoom, bearing)
         val objects = code.mapNotNull { insn ->
             val ref = (insn as? ReferenceInstruction)?.reference as? FieldReference
             ref?.takeIf {
@@ -83,7 +116,7 @@ private fun cameraShape(classDef: ClassDef, clamps: Set<String>): CameraShape? {
                     it.type.startsWith("L") && !it.type.startsWith("Ljava/")
             }
         }.distinctBy { it.name }.map { "${it.name}:${it.type}" }
-        return CameraShape(classDef.type, ctor, zoom, objects)
+        return CameraShape(classDef.type, ctor, zoom, bearing, tilt, objects)
     }
     return null
 }
@@ -104,6 +137,7 @@ private fun BytecodePatchContext.rate(shape: CameraShape) {
     var score = 0
     if (shape.type == KNOWN_CAMERA) score += 4
     if (shape.zoomField == "q") score += 2
+    if (shape.bearingField.isNotEmpty()) score += 1
     val objects = shape.objectFields.map { it.substringBefore(':') to it.substringAfter(':') }
     val latLng = objects.firstOrNull { printsLatLng(it.second) }
     val point = objects.firstOrNull { looksLikePoint(it.second) }
@@ -142,12 +176,12 @@ private fun BytecodePatchContext.hookCamera(shape: CameraShape, slot: Int) {
 @Suppress("unused")
 val blitzerCamerasPatch = bytecodePatch(
     name = "Blitzer.de cameras",
-    description = "Puts Blitzer.de's live mobile speed traps, trailers, police checks and fixed cameras on the map -- " +
-        "around you, wherever you scroll the map to, along your route and around places you open, also while " +
-        "navigating -- and warns ahead with a chime and a card counting down the distance, on your route from " +
-        "200 m to 1 km before (or by speed). Refreshed every 5 minutes while Maps is open (2 to 15, your choice), " +
-        "with filters for each kind. Off until turned on in Waze & external data source, a row on the account " +
-        "sheet, because it downloads them from blitzer.de's map.",
+    description = "Blitzer.de in Maps: live mobile speed traps, trailers, police checks, fixed cameras and hazards " +
+        "(tailback ends, accidents, obstacles ...) on the map -- around you, wherever you scroll, along your route " +
+        "and around places you open, also while navigating -- with warnings ahead (a card counting down, chime, " +
+        "voice, vibration, flashing edges), only-when-speeding, section control averages, routes around mobile " +
+        "traps, fixed cameras kept offline, a Blitzer button on the map and its own page and account sheet row " +
+        "with a switch for everything. Off until turned on there, because it downloads from blitzer.de's map.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_MAPS)
@@ -176,14 +210,16 @@ val blitzerCamerasPatch = bytecodePatch(
             val chosen = shapes.sortedByDescending { it.score }.take(SLOTS)
             logger.info(
                 "Blitzer.de: ${clamps.size} zoom clamps; camera candidates " +
-                    shapes.sortedByDescending { it.score }.joinToString { "${it.type} (zoom ${it.zoomField}, target ${it.targetField}, score ${it.score})" },
+                    shapes.sortedByDescending { it.score }.joinToString {
+                        "${it.type} (zoom ${it.zoomField}, target ${it.targetField}, bearing ${it.bearingField}, tilt ${it.tiltField}, score ${it.score})"
+                    },
             )
             if (chosen.isEmpty()) {
                 logger.warning("Blitzer.de: map camera not found; not following the map")
                 return@execute
             }
             chosen.forEachIndexed { slot, shape -> hookCamera(shape, slot) }
-            val spec = chosen.joinToString("|") { "${it.type},${it.zoomField},${it.targetField}" }
+            val spec = chosen.joinToString("|") { "${it.type},${it.zoomField},${it.targetField},${it.bearingField},${it.tiltField}" }
             val fields = mutableClassDefBy(VIEW).methods.single { it.name == "fields" && it.parameterTypes.isEmpty() }
             if (fields.implementation!!.instructions.first().opcode != Opcode.CONST_4) {
                 throw PatchException("BlitzerView.fields() no longer starts with const/4 v0, 0x0")
@@ -194,4 +230,68 @@ val blitzerCamerasPatch = bytecodePatch(
             logger.warning("Blitzer.de: not following the map: $e")
         }
     }
+
+    // A "Blitzer.de" row on the account sheet, under Waze & external data source, opening its page.
+    // In finalize, after the other rows of ours are in place (see wazeFeaturesRowPatch).
+    finalize {
+        try {
+            val icon = ROW_ICONS.firstOrNull { hasResourceId(ResourceType.DRAWABLE, it) }
+                ?: throw PatchException("none of the row icons is in Maps")
+            accountSheet().apply {
+                addRowBuilder("uaBlitzerRow", "Blitzer.de", mapsId(ResourceType.DRAWABLE, icon), OPEN_BLITZER, listenerTakesContext = true)
+                placeRow("uaBlitzerRow", after = listOf("uaWazeRow", "uaPowerRow", "uaCustomizationRow"))
+            }
+        } catch (e: Exception) {
+            logger.warning("Blitzer.de: no account sheet row: $e")
+        }
+    }
+}
+
+/** Declares the Quick Settings tile and the background warnings' service, with the permissions they need. */
+private val blitzerManifestPatch = resourcePatch(description = "Declares Blitzer.de's Quick Settings tile and background service.") {
+    execute {
+        document("AndroidManifest.xml").use { manifest ->
+            val root = manifest.documentElement
+            val application = manifest.getElementsByTagName("application").item(0) as Element
+            val permissions = manifest.getElementsByTagName("uses-permission")
+            val have = (0 until permissions.length).map { (permissions.item(it) as Element).getAttribute("android:name") }.toSet()
+            for (p in listOf("android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_LOCATION", "android.permission.VIBRATE")) {
+                if (p in have) continue
+                val e = manifest.createElement("uses-permission")
+                e.setAttribute("android:name", p)
+                root.insertBefore(e, application)
+            }
+            val tile = manifest.createElement("service")
+            tile.setAttribute("android:name", "org.ungoogled.ui.BlitzerTile")
+            tile.setAttribute("android:exported", "true")
+            tile.setAttribute("android:label", "Blitzer")
+            tile.setAttribute("android:icon", "@android:drawable/ic_menu_camera")
+            tile.setAttribute("android:permission", "android.permission.BIND_QUICK_SETTINGS_TILE")
+            val filter = manifest.createElement("intent-filter")
+            val action = manifest.createElement("action")
+            action.setAttribute("android:name", "android.service.quicksettings.action.QS_TILE")
+            filter.appendChild(action)
+            tile.appendChild(filter)
+            application.appendChild(tile)
+            val service = manifest.createElement("service")
+            service.setAttribute("android:name", "org.ungoogled.ui.BlitzerService")
+            service.setAttribute("android:exported", "false")
+            service.setAttribute("android:foregroundServiceType", "location")
+            application.appendChild(service)
+        }
+    }
+}
+
+@Suppress("unused")
+val blitzerExtrasPatch = bytecodePatch(
+    name = "Blitzer.de tile and background warnings",
+    description = "Adds a \"Blitzer\" tile to Quick Settings, which shows or hides Blitzer.de's cameras on the map with one " +
+        "tap, and lets Blitzer.de keep warning in the background after you leave Maps (switched on on its page). " +
+        "Separate from Blitzer.de cameras, so it can be left out.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_MAPS)
+    dependsOn(blitzerCamerasPatch, blitzerManifestPatch)
+
+    execute { }
 }

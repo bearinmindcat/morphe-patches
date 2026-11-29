@@ -287,6 +287,16 @@ public final class SpeedCameras {
     }
 
     /** Maps is open or navigating (for BlitzerDe: its refresh timer and map view). */
+    /** Activities of Maps on the screen now (for BlitzerDe: the background service starts when the last one goes). */
+    static int resumedCount() {
+        return resumed;
+    }
+
+    /** Listens again (for BlitzerService: on, the location keeps coming while Maps is away). */
+    static void relisten() {
+        MAIN.post(SpeedCameras::listen);
+    }
+
     static boolean foreground() {
         return resumed > 0 || navigating;
     }
@@ -328,7 +338,7 @@ public final class SpeedCameras {
     private static void listen() {
         Context c = Shapes.appContext();
         if (c == null) return;
-        boolean want = active() && (resumed > 0 || navigating);
+        boolean want = active() && (resumed > 0 || navigating || BlitzerService.running);
         if (want == listening) return;
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) return;
@@ -466,7 +476,8 @@ public final class SpeedCameras {
     /** The cameras around [lat],[lng] that may alert: speed cameras when on, plate readers when their alert is. */
     private static List<Camera> alertable(double lat, double lng) {
         List<Camera> out = new ArrayList<>();
-        if (ON) out.addAll(near(CAMERAS, lat, lng, 1));
+        // A camera Blitzer.de has too (BlitzerDe merging) warns there, not twice.
+        if (ON) for (Camera cam : near(CAMERAS, lat, lng, 1)) if (!BlitzerDe.covers(cam.lat, cam.lng)) out.add(cam);
         if (FLOCK_ALERT) out.addAll(near(FLOCKS, lat, lng, 1));
         return out;
     }
@@ -530,6 +541,7 @@ public final class SpeedCameras {
         int added = 0;
         for (Camera cam : cams) {
             if (added >= max) break;
+            if (layer == CAMERAS && BlitzerDe.covers(cam.lat, cam.lng)) continue;   // Blitzer.de draws it
             Object list = lists.get(cam.kind);
             if (list == null && !lists.containsKey(cam.kind)) {
                 list = SavedOnMap.listInfo("ungoogled:cameras:" + cam.kind, "CUSTOM", listName(cam.kind), emoji(cam.kind));
