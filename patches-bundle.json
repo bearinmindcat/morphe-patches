@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T21:35:02",
-  "description": "## [1.7.1](https://github.com/tro123N/morphe-patches/compare/v1.7.0...v1.7.1) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **maps:** own route colours drew a gap; button symbol clipped ([e79a048](https://github.com/tro123N/morphe-patches/commit/e79a04880e06a02d2075b379d38fcee406465f3c))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.7.1/patches-1.7.1.mpp",
+  "created_at": "2026-11-29T21:49:10",
+  "description": "## [1.8.0](https://github.com/tro123N/morphe-patches/compare/v1.7.1...v1.8.0) (2026-11-29)\n\n### ✨ New Features\n\n* **maps:** camera pins visible further out, route ahead always fresh ([a0f4086](https://github.com/tro123N/morphe-patches/commit/a0f4086ce99a65d511823876d3ff701e242bc3ac))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.8.0/patches-1.8.0.mpp",
   "signature_download_url": "",
-  "version": "1.7.1"
+  "version": "1.8.0"
 }

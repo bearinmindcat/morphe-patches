@@ -1,3 +1,9 @@
+## [1.8.0](https://github.com/tro123N/morphe-patches/compare/v1.7.1...v1.8.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** camera pins visible further out, route ahead always fresh ([a0f4086](https://github.com/tro123N/morphe-patches/commit/a0f4086ce99a65d511823876d3ff701e242bc3ac))
+
 ## [1.7.1](https://github.com/tro123N/morphe-patches/compare/v1.7.0...v1.7.1) (2026-11-29)
 
 ### 🐛 Bug Fixes
