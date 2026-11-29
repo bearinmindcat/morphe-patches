@@ -106,6 +106,14 @@ public final class SpeedCameras {
      * cameras, not clusters.
      */
     private static final String ATUDO = "https://cdn2.atudo.net/api/4.0/pois.php";
+    /** Tried in turn when one fails; the first that answers is used from then on. */
+    private static final String[] ATUDO_URLS = {
+            ATUDO,
+            "https://cdn3.atudo.net/api/4.0/pois.php",
+            "https://cdn2.atudo.net/api/4.1/pois.php",
+            "https://cdn2.atudo.net/api/3.0/pois.php",
+    };
+    private static volatile int atudoWorking = 0;
     private static final String ATUDO_MOBILE = "0,1,2,3,4,5,6";
     private static final String ATUDO_FIXED = "ts,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
     private static final long BLITZER_TTL = 10 * 60 * 1000L;
@@ -167,6 +175,8 @@ public final class SpeedCameras {
         volatile long retryAt;
         /** The server being asked now, for the status line; null when none. */
         volatile String asking;
+        /** Why the last download failed, shown in the status line (Blitzer.de only); null after a success. */
+        volatile String lastError;
         int failures;
         final ExecutorService net;
         /** Tries again when [retryAt] comes, location or not. */
@@ -861,7 +871,8 @@ public final class SpeedCameras {
         if (wait > 0) {
             long s = (wait + 999) / 1000;
             String in = s < 60 ? s + " seconds" : (s + 59) / 60 + " minutes";
-            return count + " so far. The server did not answer; trying again in " + in + ", or tap to try now";
+            String why = layer.lastError != null ? " (" + layer.lastError + ")" : "";
+            return count + " so far. The server did not answer" + why + "; trying again in " + in + ", or tap to try now";
         }
         return count + " so far, downloading";
     }
@@ -1046,8 +1057,7 @@ public final class SpeedCameras {
                 for (long bx = x0; bx <= x1; bx += 4) {
                     long ey = Math.min(y1, by + 3), ex = Math.min(x1, bx + 3);
                     double s = by * TILE - 90, n = (ey + 1) * TILE - 90, w = bx * TILE - 180, e = (ex + 1) * TILE - 180;
-                    String url = ATUDO + "?type=" + types + "&z=18&box=" + bbox(s, w, n, e);
-                    List<Camera> cams = parseBlitzer(new JSONObject(get(url, 30000)));
+                    List<Camera> cams = askAtudo(layer, "?type=" + types + "&z=18&box=" + bbox(s, w, n, e));
                     total += cams.size();
                     Map<Long, JSONArray> saved = new HashMap<>();
                     Map<Long, List<Camera>> split = new HashMap<>();
@@ -1077,7 +1087,8 @@ public final class SpeedCameras {
             layer.failures = 0;
             layer.retryAt = 0;
             layer.asking = null;
-            android.util.Log.i("UA", layer.name + ": " + total + " from " + ATUDO);
+            layer.lastError = null;
+            android.util.Log.i("UA", layer.name + ": " + total + " from " + ATUDO_URLS[atudoWorking]);
             changed();
         } catch (Throwable t) {
             android.util.Log.w("UA", layer.name + ": " + t);
@@ -1090,6 +1101,46 @@ public final class SpeedCameras {
             for (long key : remaining) if (!layer.tiles.containsKey(key) && file(c, layer, key).isFile()) keep(layer, key, file(c, layer, key));
             changed();
         }
+    }
+
+    /**
+     * One block from the first Atudo address that answers with cameras' JSON, starting with the one
+     * that worked last; every failure is collected so the status line can say what went wrong.
+     */
+    private static List<Camera> askAtudo(Layer layer, String query) throws Exception {
+        StringBuilder errors = new StringBuilder();
+        for (int i = 0; i < ATUDO_URLS.length; i++) {
+            int k = (atudoWorking + i) % ATUDO_URLS.length;
+            String url = ATUDO_URLS[k];
+            layer.asking = host(url);
+            try {
+                String body = get(url + query, 30000).trim();
+                List<Camera> cams;
+                if (body.startsWith("[")) {
+                    cams = parseBlitzer(new JSONObject("{\"pois\":" + body + "}"));
+                } else if (body.startsWith("{")) {
+                    JSONObject root = new JSONObject(body);
+                    if (root.optJSONArray("pois") == null) throw new java.io.IOException("no pois in answer: " + snippet(body));
+                    cams = parseBlitzer(root);
+                } else {
+                    throw new java.io.IOException("not JSON: " + snippet(body));
+                }
+                atudoWorking = k;
+                return cams;
+            } catch (Exception e) {
+                String why = e.getClass().getSimpleName() + ": " + e.getMessage();
+                android.util.Log.w("UA", layer.name + ": " + url + " -> " + why);
+                if (errors.length() > 0) errors.append(" | ");
+                errors.append(url.replaceAll("https://([^/]+)/api/([^/]+)/.*", "$1 v$2")).append(": ").append(why);
+            }
+        }
+        layer.lastError = errors.length() > 300 ? errors.substring(0, 300) + "..." : errors.toString();
+        throw new java.io.IOException(layer.lastError);
+    }
+
+    private static String snippet(String body) {
+        String one = body.replaceAll("\\s+", " ");
+        return one.length() > 80 ? one.substring(0, 80) + "..." : one;
     }
 
     /**
@@ -1155,7 +1206,14 @@ public final class SpeedCameras {
             http.setRequestProperty("Referer", "https://www.blitzer.de/");
             http.setRequestProperty("Origin", "https://www.blitzer.de");
             int code = http.getResponseCode();
-            if (code != 200) throw new java.io.IOException("HTTP " + code);
+            if (code != 200) {
+                String body = "";
+                try {
+                    if (http.getErrorStream() != null) body = " " + snippet(text(http.getErrorStream()));
+                } catch (Exception ignored) {
+                }
+                throw new java.io.IOException("HTTP " + code + body);
+            }
             return text(http.getInputStream());
         } finally {
             http.disconnect();
