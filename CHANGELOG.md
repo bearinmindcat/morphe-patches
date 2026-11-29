@@ -1,3 +1,9 @@
+## [1.9.1](https://github.com/tro123N/morphe-patches/compare/v1.9.0...v1.9.1) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **maps:** Blitzer.de's grouped points - mobile cameras and closures load ([9640fff](https://github.com/tro123N/morphe-patches/commit/9640fff2cca86552c6f37580715428354c73ba43))
+
 ## [1.9.0](https://github.com/tro123N/morphe-patches/compare/v1.8.1...v1.9.0) (2026-11-29)
 
 ### ✨ New Features
