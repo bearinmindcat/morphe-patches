@@ -1,5 +1,6 @@
 package org.ungoogled.ui;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
@@ -71,6 +72,11 @@ public final class BlitzerDe {
     public static final String KEY_INTERVAL = "blitzer_cameras_interval";
     public static final String KEY_SHOW = "blitzer_cameras_show";
     public static final String KEY_CONFIRMED = "blitzer_cameras_confirmed";
+    public static final String KEY_WARN = "blitzer_cameras_warn";
+
+    /** How far ahead a camera is announced: by speed (25 s ahead, 300 m to 1.2 km), or a fixed distance. */
+    static final String[] WARN_LABELS = {"By speed: 300 m to 1.2 km ahead", "200 m ahead", "300 m ahead", "500 m ahead", "800 m ahead", "1 km ahead"};
+    private static final int[] WARN_METRES = {0, 200, 300, 500, 800, 1000};
 
     static final int[] INTERVAL_MINUTES = {2, 5, 10, 15};
     static final String[] INTERVAL_LABELS = {"Every 2 minutes", "Every 5 minutes", "Every 10 minutes", "Every 15 minutes"};
@@ -91,6 +97,7 @@ public final class BlitzerDe {
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY;
     static volatile int SHOW = SHOW_ALL;
     static volatile long TTL = 5 * 60_000L;
+    static volatile int WARN = 0;
 
     // ---- the server ----------------------------------------------------------------------------
 
@@ -140,7 +147,9 @@ public final class BlitzerDe {
 
     private static volatile boolean busy, budgetPause, cleaned;
     private static volatile long retryAt, lastSuccess;
-    private static volatile int failures, drawn;
+    private static volatile int failures, drawn, pinsPicked;
+    /** When Maps last asked for the pins (System.currentTimeMillis()); 0 = never since start. */
+    private static volatile long pinsAt;
     private static volatile String lastError, asking;
     /** Request times in the last BUDGET_WINDOW (network thread only). */
     private static final ArrayDeque<Long> SENT = new ArrayDeque<>();
@@ -151,8 +160,27 @@ public final class BlitzerDe {
     private static volatile long placeAt, routeAt;
     private static volatile List<Long> routeTiles = Collections.emptyList();
     private static volatile double[] routeLine;
-    /** Ids of the cameras within 300 m of the route. */
+    /** Ids of the cameras on the route (within ROUTE_MATCH_M of it). */
     private static volatile Set<Long> onRoute = Collections.emptySet();
+    private static final double ROUTE_MATCH_M = 80;
+
+    /** The route as the warnings use it, built whole on the network thread. */
+    private static final class Route {
+        final double[] line;
+        /** Metres from the start to each point (index = point, line index / 2). */
+        final double[] cum;
+        /** Square -> the first line index of each segment that passes within about 500 m of it. */
+        final Map<Long, List<Integer>> segments;
+        /** Camera id -> metres from the start, and the camera, for the cameras on the route. */
+        final Map<Long, Double> along;
+        final Map<Long, Cam> cams;
+
+        Route(double[] line, double[] cum, Map<Long, List<Integer>> segments, Map<Long, Double> along, Map<Long, Cam> cams) {
+            this.line = line; this.cum = cum; this.segments = segments; this.along = along; this.cams = cams;
+        }
+    }
+
+    private static volatile Route ROUTE;
 
     // ---- settings, read and written ---------------------------------------------------------------
 
@@ -180,6 +208,15 @@ public final class BlitzerDe {
 
     static void setInterval(Context c, int i) {
         prefs(c).edit().putInt(KEY_INTERVAL, Math.max(0, Math.min(INTERVAL_MINUTES.length - 1, i))).commit();
+        settingsChanged(c);
+    }
+
+    static int warn(Context c) {
+        return Math.max(0, Math.min(WARN_LABELS.length - 1, prefs(c).getInt(KEY_WARN, 0)));
+    }
+
+    static void setWarn(Context c, int i) {
+        prefs(c).edit().putInt(KEY_WARN, Math.max(0, Math.min(WARN_LABELS.length - 1, i))).commit();
         settingsChanged(c);
     }
 
@@ -216,6 +253,8 @@ public final class BlitzerDe {
         CONFIRMED_ONLY = p.getBoolean(KEY_CONFIRMED, false);
         SHOW = show(c);
         TTL = INTERVAL_MINUTES[interval(c)] * 60_000L;
+        WARN = warn(c);
+        if (!ALERT) clearWarning();
         if (!cleaned) {
             cleaned = true;
             // v1.0.x kept its squares here, in another format.
@@ -662,19 +701,24 @@ public final class BlitzerDe {
         }
     }
 
-    /** The route's segments by square (the first point's index of each), for rematchRoute; network thread. */
-    private static double[] indexedLine;
-    private static Map<Long, List<Integer>> segments = Collections.emptyMap();
-
-    /** Which loaded cameras lie within 300 m of the route (network thread). */
+    /** Which loaded cameras lie on the route, and how far along it (network thread). */
     private static void rematchRoute() {
         double[] line = routeLine;
         if (line == null || line.length < 4 || System.currentTimeMillis() - routeAt > ROUTE_KEEP) {
+            ROUTE = null;
             onRoute = Collections.emptySet();
             return;
         }
-        if (line != indexedLine) {
-            Map<Long, List<Integer>> index = new HashMap<>();
+        Route old = ROUTE;
+        double[] cum;
+        Map<Long, List<Integer>> index;
+        if (old != null && old.line == line) {
+            cum = old.cum;
+            index = old.segments;
+        } else {
+            cum = new double[line.length / 2];
+            for (int i = 2; i + 1 < line.length; i += 2) cum[i / 2] = cum[i / 2 - 1] + metres(line[i - 2], line[i - 1], line[i], line[i + 1]);
+            index = new HashMap<>();
             for (int i = 0; i + 3 < line.length; i += 2) {
                 double s = Math.min(line[i], line[i + 2]) - 0.005, n = Math.max(line[i], line[i + 2]) + 0.005;
                 double w = Math.min(line[i + 1], line[i + 3]) - 0.007, e = Math.max(line[i + 1], line[i + 3]) + 0.007;
@@ -687,32 +731,43 @@ public final class BlitzerDe {
                     }
                 }
             }
-            segments = index;
-            indexedLine = line;
         }
-        Set<Long> ids = new HashSet<>();
+        Map<Long, Double> along = new HashMap<>();
+        Map<Long, Cam> cams = new HashMap<>();
         for (long key : new HashSet<>(routeTiles)) {
             List<Cam> t = TILES.get(key);
-            List<Integer> near = segments.get(key);
+            List<Integer> near = index.get(key);
             if (t == null || near == null) continue;
-            for (Cam cam : t) if (nearLine(cam.lat, cam.lng, line, near, 300)) ids.add(cam.id);
+            for (Cam cam : t) {
+                double[] best = null;
+                for (int i : near) {
+                    double[] p = onSegment(cam.lat, cam.lng, line, cum, i);
+                    if (best == null || p[0] < best[0]) best = p;
+                }
+                if (best != null && best[0] <= ROUTE_MATCH_M) {
+                    along.put(cam.id, best[1]);
+                    cams.put(cam.id, cam);
+                }
+            }
         }
-        onRoute = ids;
+        ROUTE = new Route(line, cum, index, along, cams);
+        onRoute = Collections.unmodifiableSet(new HashSet<>(along.keySet()));
     }
 
-    private static boolean nearLine(double lat, double lng, double[] line, List<Integer> starts, double metres) {
+    /** {metres from [lat],[lng] to segment [i] of [line], metres along the route to the nearest point of it}. */
+    private static double[] onSegment(double lat, double lng, double[] line, double[] cum, int i) {
         double kx = Math.cos(Math.toRadians(lat)) * 111320, ky = 110540;
-        double reach = metres / ky * 3;
-        for (int i : starts) {
-            double aLat = line[i], aLng = line[i + 1], bLat = line[i + 2], bLng = line[i + 3];
-            if (Math.min(aLat, bLat) - reach > lat || Math.max(aLat, bLat) + reach < lat) continue;
-            double ax = (aLng - lng) * kx, ay = (aLat - lat) * ky, bx = (bLng - lng) * kx, by = (bLat - lat) * ky;
-            double dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
-            double t = len == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len));
-            double px = ax + t * dx, py = ay + t * dy;
-            if (px * px + py * py <= metres * metres) return true;
-        }
-        return false;
+        double ax = (line[i + 1] - lng) * kx, ay = (line[i] - lat) * ky, bx = (line[i + 3] - lng) * kx, by = (line[i + 2] - lat) * ky;
+        double dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+        double t = len == 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len));
+        double px = ax + t * dx, py = ay + t * dy;
+        return new double[]{Math.sqrt(px * px + py * py), cum[i / 2] + t * (cum[i / 2 + 1] - cum[i / 2])};
+    }
+
+    private static double metres(double lat1, double lng1, double lat2, double lng2) {
+        double kx = Math.cos(Math.toRadians((lat1 + lat2) / 2)) * 111320, ky = 110540;
+        double dx = (lng2 - lng1) * kx, dy = (lat2 - lat1) * ky;
+        return Math.sqrt(dx * dx + dy * dy);
     }
 
     // ---- the map ---------------------------------------------------------------------------------
@@ -732,6 +787,7 @@ public final class BlitzerDe {
 
     /** For SpeedCameras.mapItems: every camera along the route, then the nearest to where the map looks. */
     static void pins(List<Object> out) {
+        pinsAt = System.currentTimeMillis();
         if (!MAP) return;
         List<Cam> picked = new ArrayList<>();
         Set<Long> ids = new HashSet<>();
@@ -768,7 +824,8 @@ public final class BlitzerDe {
         }
         Map<Integer, Object> lists = new HashMap<>();
         int n = 0;
-        for (Cam cam : picked) {
+        List<Cam> chosen = picked;
+        for (Cam cam : chosen) {
             Object list = lists.get(cam.kind);
             if (list == null && !lists.containsKey(cam.kind)) {
                 list = SavedOnMap.listInfo("ungoogled:blitzer:" + cam.kind, "CUSTOM", "Blitzer.de · " + listName(cam.kind), SpeedCameras.emoji(cam.kind));
@@ -781,6 +838,7 @@ public final class BlitzerDe {
             }
         }
         drawn = n;
+        pinsPicked = chosen.size();
     }
 
     private static double sq(Cam c, double lat, double lng, double k) {
@@ -808,22 +866,153 @@ public final class BlitzerDe {
         }
     }
 
-    // ---- alerts ----------------------------------------------------------------------------------
+    // ---- warnings ------------------------------------------------------------------------------
 
-    /** For SpeedCameras.alertable: the shown cameras of the squares around [lat],[lng], when warnings are on. */
-    static List<SpeedCameras.Camera> alertable(double lat, double lng) {
-        List<SpeedCameras.Camera> out = new ArrayList<>();
-        if (!ALERT) return out;
+    private static Location prevFix;
+    private static double progress = -1;
+    private static Route progressOn;
+    private static final Map<Long, Long> warned = new HashMap<>();
+
+    /** From SpeedCameras.located (main thread): a GPS fix -- is a camera coming up? */
+    static void gps(Location l) {
+        if (!ON) return;
+        try {
+            warn(l);
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "blitzer.de: warning", t);
+        }
+    }
+
+    private static final class Hit {
+        final Cam cam;
+        final double metres;
+        final boolean onRoute;
+
+        Hit(Cam cam, double metres, boolean onRoute) {
+            this.cam = cam; this.metres = metres; this.onRoute = onRoute;
+        }
+    }
+
+    private static void warn(Location l) {
+        if (!ALERT) {
+            clearWarning();
+            return;
+        }
+        // Speed and heading: the fix's own, or worked out from the last fix 8 m or more away.
+        float speed = l.hasSpeed() ? l.getSpeed() : 0f;
+        boolean bearingGood = l.hasBearing() && speed >= 2f && (!l.hasBearingAccuracy() || l.getBearingAccuracyDegrees() <= 25f);
+        float heading = bearingGood ? l.getBearing() : Float.NaN;
+        if (prevFix == null) {
+            prevFix = l;
+        } else {
+            float moved = prevFix.distanceTo(l);
+            if (moved >= 8f) {
+                long dt = l.getElapsedRealtimeNanos() - prevFix.getElapsedRealtimeNanos();
+                if (speed < 0.5f && dt > 0) speed = moved / (dt / 1e9f);
+                if (Float.isNaN(heading)) heading = prevFix.bearingTo(l);
+                prevFix = l;
+            }
+        }
+        if (speed < 3f && !SpeedCameras.navigatingNow()) {   // about 11 km/h: walking, or parked
+            clearWarning();
+            return;
+        }
+        double reach = WARN_METRES[WARN] > 0 ? WARN_METRES[WARN] : Math.max(300, Math.min(1200, speed * 25.0));
+        Hit hit = routeHit(l, reach);
+        if (hit == null && !Float.isNaN(heading)) hit = headingHit(l, heading, reach);
+        if (hit == null) {
+            clearWarning();
+            return;
+        }
+        Cam cam = hit.cam;
+        String icon = SpeedCameras.emoji(cam.kind), what = title(cam);
+        StringBuilder more = new StringBuilder(hit.onRoute ? "On your route" : "Ahead");
+        if (cam.reported > 0 && cam.group != G_FIXED) more.append(" · reported ").append(ago(cam.reported));
+        boolean mobile = cam.group == G_MOBILE || cam.group == G_TRAILER || cam.group == G_POLICE;
+        BlitzerBanner.show(cam.id, icon, what, more.toString(), hit.metres, mobile);
+        Ahead.report(Ahead.BLITZER, icon, what, hit.metres);
+        long now = SystemClock.elapsedRealtime();
+        Long at = warned.get(cam.id);
+        if (at == null || now - at > 5 * 60_000L) {
+            warned.put(cam.id, now);
+            if (warned.size() > 200) warned.values().removeIf(t -> now - t > 10 * 60_000L);
+            android.util.Log.i("UA", "blitzer.de ahead: " + what + ", " + Math.round(hit.metres) + " m" + (hit.onRoute ? " on the route" : ""));
+            Chime.camera();
+        }
+    }
+
+    static void clearWarning() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN.post(BlitzerDe::clearWarning);
+            return;
+        }
+        BlitzerBanner.hide();
+        Ahead.none(Ahead.BLITZER);
+    }
+
+    /** The next camera on the route within [reach] metres ahead along it, while you are on the route. */
+    private static Hit routeHit(Location l, double reach) {
+        Route r = ROUTE;
+        if (r == null || System.currentTimeMillis() - routeAt > ROUTE_KEEP || r.along.isEmpty()) return null;
+        if (progressOn != r) {
+            progressOn = r;
+            progress = -1;
+        }
+        List<Integer> near = r.segments.get(tile(l.getLatitude(), l.getLongitude()));
+        if (near == null) return null;
+        double here = -1, bestScore = Double.MAX_VALUE;
+        for (int i : near) {
+            double[] p = onSegment(l.getLatitude(), l.getLongitude(), r.line, r.cum, i);
+            if (p[0] > 60) continue;
+            // Where the route passes the same spot twice, the part nearest the last progress.
+            double score = progress < 0 ? p[0] : p[0] + Math.abs(p[1] - progress) * 0.5;
+            if (score < bestScore) {
+                bestScore = score;
+                here = p[1];
+            }
+        }
+        if (here < 0) return null;   // off the route: the heading decides
+        progress = here;
+        Cam best = null;
+        double bestAhead = Double.MAX_VALUE;
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            double ahead = e.getValue() - here;
+            if (ahead <= 5 || ahead > reach || ahead >= bestAhead) continue;
+            Cam cam = r.cams.get(e.getKey());
+            if (cam == null || !shown(cam)) continue;
+            best = cam;
+            bestAhead = ahead;
+        }
+        return best == null ? null : new Hit(best, bestAhead, true);
+    }
+
+    /** Without a route: the nearest camera within [reach] on the line you are driving along. */
+    private static Hit headingHit(Location l, float heading, double reach) {
         Set<Long> keys = new LinkedHashSet<>();
-        ring(keys, lat, lng, 1);
+        ring(keys, l.getLatitude(), l.getLongitude(), 1);
+        float[] result = new float[2];
+        Cam best = null;
+        double bestD = Double.MAX_VALUE;
         for (long key : keys) {
             List<Cam> t = TILES.get(key);
             if (t == null) continue;
             for (Cam cam : t) {
-                if (shown(cam)) out.add(new SpeedCameras.Camera(cam.id, cam.lat, cam.lng, cam.kind, cam.vmax > 0 ? cam.vmax + " km/h" : ""));
+                if (!shown(cam)) continue;
+                Location.distanceBetween(l.getLatitude(), l.getLongitude(), cam.lat, cam.lng, result);
+                double d = result[0];
+                if (d > reach || d < 10 || d >= bestD) continue;
+                double off = Math.abs(((result[1] - heading) % 360 + 540) % 360 - 180);
+                if (off > 45 || d * Math.sin(Math.toRadians(off)) > 70) continue;   // behind, or beside the road
+                best = cam;
+                bestD = d;
             }
         }
-        return out;
+        return best == null ? null : new Hit(best, bestD, false);
+    }
+
+    /** From SpeedCameras' lifecycle: the screen the banner goes on. */
+    static void activity(Activity a, boolean resumed) {
+        BlitzerBanner.activity(a, resumed);
     }
 
     // ---- names -----------------------------------------------------------------------------------
@@ -966,20 +1155,32 @@ public final class BlitzerDe {
         StringBuilder b = new StringBuilder();
         if (loaded == 0 && focus() == null) b.append("Waiting for your location or the map");
         else b.append(loaded == 1 ? "1 camera" : loaded + " cameras").append(" loaded");
-        if (MAP && drawn > 0) b.append(", ").append(drawn).append(" on the map");
-        if (!onRoute.isEmpty() && now - routeAt < ROUTE_KEEP) b.append(", ").append(onRoute.size()).append(" on your route");
         if (lastSuccess > 0) b.append(" · updated ").append(clock(lastSuccess));
         if (asking != null) b.append(" · downloading from ").append(asking);
         long wait = retryAt - now;
         if (wait > 0) {
-            long s = (wait + 999) / 1000;
-            String in = s < 60 ? s + " seconds" : (s + 59) / 60 + " minutes";
+            long sec = (wait + 999) / 1000;
+            String in = sec < 60 ? sec + " seconds" : (sec + 59) / 60 + " minutes";
             if (budgetPause) b.append(" · pausing to stay under blitzer.de's request limit; again in ").append(in);
             else b.append(" · the server did not answer")
                     .append(lastError != null ? " (" + lastError + ")" : "")
                     .append("; trying again in ").append(in).append(", or tap to try now");
         }
-        if (FOLLOW) b.append("\nMap view: ").append(viewState);
+        b.append("\nPins: ");
+        if (!MAP) b.append("off");
+        else if (pinsAt == 0) b.append("Maps has not asked for its place pins yet; open the map once");
+        else {
+            b.append(drawn).append(" on the map");
+            if (pinsPicked > drawn) b.append(", ").append(pinsPicked - drawn).append(" not taken by Maps");
+            b.append(" (Maps shows its place pins from about town zoom in)");
+        }
+        b.append("\nWarnings: ");
+        if (!ALERT) b.append("off");
+        else {
+            b.append(WARN_LABELS[WARN]);
+            if (!onRoute.isEmpty() && now - routeAt < ROUTE_KEEP) b.append(" · ").append(onRoute.size()).append(" on your route");
+        }
+        if (FOLLOW) b.append("\nFollowing the map: ").append(viewState);
         return b.toString();
     }
 
@@ -1026,7 +1227,7 @@ public final class BlitzerDe {
     private static void readView() {
         String[][] sp = spec();
         if (sp == null) {
-            viewState = "not available in this Maps build (cameras load around you, your route and places you open)";
+            viewState = "not available in this Maps build, so they load around you, along your route and around places you open";
             return;
         }
         Context c = Shapes.appContext();
@@ -1055,7 +1256,7 @@ public final class BlitzerDe {
             return;
         }
         if (!any) viewState = "waiting for the map";
-        else if (unmatched && view == null) viewState = "waiting to match the map with your location (show your location on the map once)";
+        else if (unmatched && view == null) viewState = "waiting to match the map with your location (tap the my-location button once)";
     }
 
     private static void viewChanged(double lat, double lng, float zoom, long at) {

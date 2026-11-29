@@ -373,6 +373,7 @@ public final class SpeedCameras {
 
     private static void located(Location l) {
         moved(l);
+        BlitzerDe.gps(l);
         try {
             alert(l);
         } catch (Throwable t) {
@@ -404,7 +405,7 @@ public final class SpeedCameras {
     // ---- alerts ------------------------------------------------------------------------
 
     private static void alert(Location l) {
-        if (!ON && !FLOCK_ALERT && !BlitzerDe.ALERT) return;
+        if (!ON && !FLOCK_ALERT) return;
         // Speed and heading: the fix's own while it reports moving, else worked out from the last fix
         // 8 m or more away -- some receivers, and the emulator, report 0 for both. A bearing is used
         // only when it claims to be good to 20 degrees; the emulator's is 0 (north) give or take 30.
@@ -467,7 +468,6 @@ public final class SpeedCameras {
         List<Camera> out = new ArrayList<>();
         if (ON) out.addAll(near(CAMERAS, lat, lng, 1));
         if (FLOCK_ALERT) out.addAll(near(FLOCKS, lat, lng, 1));
-        out.addAll(BlitzerDe.alertable(lat, lng));
         return out;
     }
 
@@ -952,8 +952,8 @@ public final class SpeedCameras {
     // ---- Maps open or not --------------------------------------------------------------
 
     private static final class Lifecycle implements Application.ActivityLifecycleCallbacks {
-        @Override public void onActivityResumed(Activity a) { resumed++; listen(); BlitzerDe.foreground(); }
-        @Override public void onActivityPaused(Activity a) { resumed = Math.max(0, resumed - 1); listen(); BlitzerDe.foreground(); }
+        @Override public void onActivityResumed(Activity a) { resumed++; listen(); BlitzerDe.activity(a, true); BlitzerDe.foreground(); }
+        @Override public void onActivityPaused(Activity a) { resumed = Math.max(0, resumed - 1); listen(); BlitzerDe.activity(a, false); BlitzerDe.foreground(); }
         @Override public void onActivityCreated(Activity a, Bundle b) {}
         @Override public void onActivityStarted(Activity a) {}
         @Override public void onActivityStopped(Activity a) {}

@@ -20,13 +20,13 @@ import java.lang.ref.WeakReference;
 final class Ahead {
     private Ahead() {}
 
-    static final int WAZE = 0, CAMERAS = 1;
+    static final int WAZE = 0, CAMERAS = 1, BLITZER = 2;
     /** A report older than this is not shown: the alerts stopped looking, or the car stopped. */
     private static final long FRESH_MS = 10_000L;
 
-    private static final String[] emoji = new String[2], label = new String[2];
-    private static final double[] meters = new double[2];
-    private static final long[] at = new long[2];
+    private static final String[] emoji = new String[3], label = new String[3];
+    private static final double[] meters = new double[3];
+    private static final long[] at = new long[3];
 
     /** [source] sees [what] ahead at [distance] metres. */
     static synchronized void report(int source, String icon, String what, double distance) {
@@ -48,7 +48,7 @@ final class Ahead {
     static synchronized String text() {
         long now = SystemClock.elapsedRealtime();
         int pick = -1;
-        for (int s = 0; s < 2; s++) {
+        for (int s = 0; s < at.length; s++) {
             if (at[s] == 0 || now - at[s] > FRESH_MS) continue;
             if (pick < 0 || meters[s] < meters[pick]) pick = s;
         }

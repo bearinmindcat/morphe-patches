@@ -586,7 +586,18 @@ public final class CustomizationActivity extends Activity {
         body.addView(toggleRow("Blitzer.de on the map", "Also while navigating and searching", map));
         Switch alert = new Switch(this);
         alert.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_ALERT));
-        body.addView(toggleRow("Warn me ahead", "A chime and a note when one is coming up on the road you drive", alert));
+        body.addView(toggleRow("Warn me ahead", "A chime and a card with the distance counting down, on your route "
+                + "or the road you drive, in navigation or not", alert));
+        LinearLayout when = rowBase("Warn", BlitzerDe.WARN_LABELS[BlitzerDe.warn(this)]);
+        TextView whenSub = (TextView) ((LinearLayout) when.getChildAt(0)).getChildAt(1);
+        when.setOnClickListener(v -> {
+            if (!on.isChecked()) return;
+            choose("Warn", BlitzerDe.WARN_LABELS, BlitzerDe.warn(this), which -> {
+                BlitzerDe.setWarn(this, which);
+                whenSub.setText(BlitzerDe.WARN_LABELS[which]);
+            });
+        });
+        body.addView(when);
         Switch follow = new Switch(this);
         follow.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_FOLLOW));
         body.addView(toggleRow("Follow the map", "Loads the cameras wherever you scroll the map to, from about city zoom; "
@@ -615,7 +626,7 @@ public final class CustomizationActivity extends Activity {
         });
         body.addView(every);
         Switch[] rest = {map, alert, follow, confirmed};
-        View[] rows = {kinds, every};
+        View[] rows = {kinds, every, when};
         Runnable enable = () -> {
             boolean b = on.isChecked();
             for (Switch sw : rest) sw.setEnabled(b);
