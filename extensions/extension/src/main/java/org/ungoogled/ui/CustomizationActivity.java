@@ -716,7 +716,7 @@ public final class CustomizationActivity extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_ALERT, BlitzerDe.t("Warnen", "Warn"),
                 BlitzerDe.t("Warnkarte, Ton, Ansage, Abzeichen und Route einfärben", "Card, chime, voice, badge and route colour"));
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Blitzer-Knopf auf der Karte", "Blitzer button on the map"),
-                BlitzerDe.t("Oben rechts: Blitzer ein/aus, 🔍 hier suchen", "Top right: cameras on/off, 🔍 search here"));
+                BlitzerDe.t("Oben rechts: Blitzer ein/aus", "Top right: cameras on/off"));
 
         heading(body, BlitzerDe.t("Einstellungen", "Settings"));
         blitzerPageRow(body, PAGE_BLITZER_MAP, BlitzerDe.t("Was gezeigt wird, Symbole, Knopf", "What is shown, symbols, the button"));
@@ -761,12 +761,15 @@ public final class CustomizationActivity extends Activity {
                         "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
 
 
+        heading(body, BlitzerDe.t("In diesem Gebiet suchen", "Search this area"));
+        blitzerSwitch(body, BlitzerDe.KEY_SEARCH_BUTTON, BlitzerDe.t("Knopf „In diesem Gebiet suchen“", "Search this area button"),
+                BlitzerDe.t("Eigener Knopf oben in der Mitte, sobald du die Karte in ein Gebiet ohne geladene Blitzer schiebst; verschiebbar",
+                        "Its own button at the top middle once you move the map somewhere not loaded; can be moved"));
+
         heading(body, BlitzerDe.t("Blitzer-Knopf", "Blitzer button"));
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Blitzer-Knopf auf der Karte", "Blitzer button on the map"),
-                BlitzerDe.t("Oben rechts, auch in der Navigation: antippen blendet die Blitzer ein und aus, 🔍 sucht nach dem Verschieben der Karte "
-                                + "dort, lange drücken: stumm, Liste, melden, Einstellungen",
-                        "Top right, also while navigating: tap shows or hides the cameras, 🔍 searches where the map was moved to, "
-                                + "long press: mute, list, report, settings"));
+                BlitzerDe.t("Oben rechts, auch in der Navigation: antippen blendet die Blitzer ein und aus, lange drücken: stumm, Liste, melden, Einstellungen",
+                        "Top right, also while navigating: tap shows or hides the cameras, long press: mute, list, report, settings"));
         positionChoice(body, BlitzerDe.KEY_CHIP_POS, BlitzerDe.t("Position des Knopfs", "Button position"), BlitzerDe.positionLabels(), 1,
                 BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
         blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Ausrichtung des Knopfs", "Button orientation"), BlitzerDe.orientationLabels(), 0);
@@ -775,7 +778,8 @@ public final class CustomizationActivity extends Activity {
         blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
                 BlitzerDe.t("Knopf und Abzeichen wieder an ihre Standardstelle", "Button and badge back where they start"), () -> {
                     BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
-                            .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y).commit();
+                            .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
+                            .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y).commit();
                     BlitzerDe.settingsChanged(this);
                     android.widget.Toast.makeText(this, BlitzerDe.t("Zurückgesetzt", "Reset"), android.widget.Toast.LENGTH_SHORT).show();
                 });

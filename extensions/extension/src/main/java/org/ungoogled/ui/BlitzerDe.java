@@ -85,14 +85,15 @@ public final class BlitzerDe {
             KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
             KEY_ROUTE_COLOUR = "blitzer_route_colour", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
-            KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical";
+            KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
+            KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG};
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -247,13 +248,13 @@ public final class BlitzerDe {
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
-            BADGE_VERTICAL, CHIP_VERTICAL;
+            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
             ROUTE_COLOUR = 1, ROUTE_WIDTH = 1;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
-    static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1;
+    static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
     static volatile int DATA;
     static volatile String EMOJI_FIXED = SYMBOL_FIXED, EMOJI_MOBILE = SYMBOL_MOBILE;
@@ -390,6 +391,9 @@ public final class BlitzerDe {
         BADGE_Y = p.getFloat(KEY_BADGE_Y, -1);
         CHIP_X = p.getFloat(KEY_CHIP_X, -1);
         CHIP_Y = p.getFloat(KEY_CHIP_Y, -1);
+        SEARCH_X = p.getFloat(KEY_SEARCH_X, -1);
+        SEARCH_Y = p.getFloat(KEY_SEARCH_Y, -1);
+        SEARCH_BUTTON = ON && pref(c, KEY_SEARCH_BUTTON);
         EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);
         EMOJI_MOBILE = symbol(p, KEY_EMOJI + "mobile", SYMBOL_MOBILE);
         MUTED_UNTIL = p.getLong(KEY_MUTED_UNTIL, 0);

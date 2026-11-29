@@ -51,6 +51,7 @@ final class BlitzerBanner {
     private static WeakReference<LinearLayout> card = new WeakReference<>(null);
     private static WeakReference<LinearLayout> chip = new WeakReference<>(null);
     private static TextView chipMain, chipSearch;
+    private static WeakReference<TextView> searchButton = new WeakReference<>(null);
     private static WeakReference<LinearLayout> badge = new WeakReference<>(null);
     private static WeakReference<Glow> edge = new WeakReference<>(null);
     private static TextView icon, distance, title, sub, speed;
@@ -91,7 +92,7 @@ final class BlitzerBanner {
     /** New data or a moved map: the button's counts, at most every 1.5 s. */
     static void dataChanged() {
         BlitzerDe.MAIN.post(() -> {
-            if (chipQueued || chip.get() == null) return;
+            if (chipQueued || (chip.get() == null && searchButton.get() == null)) return;
             long wait = Math.max(0, 1500 - (SystemClock.uptimeMillis() - lastChipUpdate));
             chipQueued = true;
             BlitzerDe.MAIN.postDelayed(() -> {
@@ -564,17 +565,8 @@ final class BlitzerBanner {
                     chipMenu(a, v);
                     return true;
                 });
-                TextView search = text(a, 14, true, 0xFF8AB4F8);
-                search.setText(vertical ? "🔍" : "🔍 " + BlitzerDe.t("Hier", "Here"));
-                search.setGravity(Gravity.CENTER);
-                search.setPadding(dp(a, vertical ? 12 : 4), dp(a, vertical ? 4 : 8), dp(a, 12), dp(a, 8));
-                search.setContentDescription(BlitzerDe.t("In diesem Gebiet nach Blitzern suchen", "Search this area for cameras"));
-                search.setOnClickListener(v -> searchHere(a));
-                search.setVisibility(View.GONE);
                 c.addView(main);
-                c.addView(search);
                 draggable(a, main, c, BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
-                draggable(a, search, c, BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
                 // Top right: under the search bar and Maps' layers button, above the badge's place.
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
@@ -586,8 +578,27 @@ final class BlitzerBanner {
                 c.post(() -> keepOnScreen(c));
                 chip = new WeakReference<>(c);
                 chipMain = main;
-                chipSearch = search;
                 updateChip();
+            }
+            // Its own button, top middle like Maps' own: "🔍 In diesem Gebiet suchen", once the map looks
+            // somewhere not loaded.
+            if (BlitzerDe.SEARCH_BUTTON && searchButton.get() == null) {
+                TextView sb = text(a, 14, true, 0xFF1A73E8);
+                sb.setText("🔍 " + BlitzerDe.t("Blitzer in diesem Gebiet suchen", "Search this area for cameras"));
+                GradientDrawable sbg = new GradientDrawable();
+                sbg.setColor(0xFFFFFFFF);
+                sbg.setCornerRadius(dp(a, 20));
+                sb.setBackground(sbg);
+                sb.setElevation(dp(a, 6));
+                sb.setPadding(dp(a, 16), dp(a, 9), dp(a, 16), dp(a, 9));
+                sb.setOnClickListener(v -> searchHere(a));
+                sb.setVisibility(View.GONE);
+                draggable(a, sb, BlitzerDe.KEY_SEARCH_X, BlitzerDe.KEY_SEARCH_Y);
+                FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                if (!placeMoved(slp, dm, BlitzerDe.SEARCH_X, BlitzerDe.SEARCH_Y)) slp.topMargin = Math.round(dm.heightPixels * 0.16f);
+                decor.addView(sb, slp);
+                searchButton = new WeakReference<>(sb);
             }
         } catch (Throwable t) {
             BlitzerDe.log("map button: " + t);
@@ -595,10 +606,17 @@ final class BlitzerBanner {
     }
 
     private static void updateChip() {
+        TextView sb = searchButton.get();
+        if (sb != null) {
+            boolean show = BlitzerDe.searchable();
+            if (show != (sb.getVisibility() == View.VISIBLE)) {
+                sb.setVisibility(show ? View.VISIBLE : View.GONE);
+                if (show) sb.post(() -> keepOnScreen(sb));
+            }
+        }
         LinearLayout box = chip.get();
         TextView c = chipMain;
         if (box == null || c == null) return;
-        if (chipSearch != null) chipSearch.setVisibility(BlitzerDe.searchable() ? View.VISIBLE : View.GONE);
         if (!BlitzerDe.MAP) {
             c.setText("📷 " + BlitzerDe.t("aus", "off"));
             c.setTextColor(0xFF9AA0A6);
@@ -641,7 +659,8 @@ final class BlitzerBanner {
         boolean ok = BlitzerDe.searchHere();
         android.widget.Toast.makeText(a, ok ? BlitzerDe.t("Suche Blitzer in diesem Gebiet …", "Searching this area for cameras …")
                 : BlitzerDe.t("Wo die Karte hinschaut, ist nicht bekannt", "Where the map looks is not known"), android.widget.Toast.LENGTH_SHORT).show();
-        if (ok && chipSearch != null) chipSearch.setVisibility(View.GONE);
+        TextView sb = searchButton.get();
+        if (ok && sb != null) sb.setVisibility(View.GONE);
     }
 
     private static void chipMenu(Activity a, View anchor) {
@@ -796,6 +815,9 @@ final class BlitzerBanner {
                             if (BlitzerDe.KEY_BADGE_X.equals(keyX)) {
                                 BlitzerDe.BADGE_X = fx;
                                 BlitzerDe.BADGE_Y = fy;
+                            } else if (BlitzerDe.KEY_SEARCH_X.equals(keyX)) {
+                                BlitzerDe.SEARCH_X = fx;
+                                BlitzerDe.SEARCH_Y = fy;
                             } else {
                                 BlitzerDe.CHIP_X = fx;
                                 BlitzerDe.CHIP_Y = fy;
@@ -852,6 +874,8 @@ final class BlitzerBanner {
         card = new WeakReference<>(null);
         remove(chip.get());
         chip = new WeakReference<>(null);
+        remove(searchButton.get());
+        searchButton = new WeakReference<>(null);
         remove(badge.get());
         badge = new WeakReference<>(null);
         remove(edge.get());
