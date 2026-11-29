@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-29T21:16:29",
-  "description": "## [1.6.1](https://github.com/tro123N/morphe-patches/compare/v1.6.0...v1.6.1) (2026-11-29)\n\n### 🐛 Bug Fixes\n\n* **maps:** route colour hook found nothing (opcode names) ([fe8575e](https://github.com/tro123N/morphe-patches/commit/fe8575e2b8c172c12c7960ab7ae7d87c29e566e9))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.6.1/patches-1.6.1.mpp",
+  "created_at": "2026-11-29T21:25:39",
+  "description": "## [1.7.0](https://github.com/tro123N/morphe-patches/compare/v1.6.1...v1.7.0) (2026-11-29)\n\n### ✨ New Features\n\n* **maps:** \"search this area\" as its own button ([1762d11](https://github.com/tro123N/morphe-patches/commit/1762d1158d6ef485358dcdf119c6122d5b20a9e4))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.7.0/patches-1.7.0.mpp",
   "signature_download_url": "",
-  "version": "1.6.1"
+  "version": "1.7.0"
 }

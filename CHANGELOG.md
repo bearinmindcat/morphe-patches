@@ -1,3 +1,9 @@
+## [1.7.0](https://github.com/tro123N/morphe-patches/compare/v1.6.1...v1.7.0) (2026-11-29)
+
+### ✨ New Features
+
+* **maps:** "search this area" as its own button ([1762d11](https://github.com/tro123N/morphe-patches/commit/1762d1158d6ef485358dcdf119c6122d5b20a9e4))
+
 ## [1.6.1](https://github.com/tro123N/morphe-patches/compare/v1.6.0...v1.6.1) (2026-11-29)
 
 ### 🐛 Bug Fixes
