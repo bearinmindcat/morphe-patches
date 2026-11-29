@@ -1,3 +1,9 @@
+## [1.0.1](https://github.com/tro123N/morphe-patches/compare/v1.0.0...v1.0.1) (2026-11-29)
+
+### 🐛 Bug Fixes
+
+* **maps:** Blitzer.de tries several Atudo addresses and shows why a download failed ([c5be0e9](https://github.com/tro123N/morphe-patches/commit/c5be0e9cb1135c45c6326c21a38859fde62d4a27))
+
 ## 1.0.0 (2026-11-29)
 
 ### ⚠ BREAKING CHANGES
