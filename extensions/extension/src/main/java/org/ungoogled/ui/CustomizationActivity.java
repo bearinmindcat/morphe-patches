@@ -762,7 +762,7 @@ public final class CustomizationActivity extends Activity {
 
 
         if (BlitzerDe.pinZoomHooked()) {
-            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 2);
+            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 3);
         }
 
         heading(body, BlitzerDe.t("In diesem Gebiet suchen", "Search this area"));
@@ -937,6 +937,9 @@ public final class CustomizationActivity extends Activity {
     private void buildBlitzerMore(LinearLayout body) {
         heading(body, BlitzerDe.t("Daten und Sprache", "Data and language"));
         blitzerChoice(body, BlitzerDe.KEY_INTERVAL, BlitzerDe.t("Aktualisieren", "Refresh"), BlitzerDe.intervalLabels(), 1);
+        blitzerSwitch(body, BlitzerDe.KEY_LIVE, BlitzerDe.t("Live: jede Minute um dich und auf der Route", "Live: every minute around you and on the route"),
+                BlitzerDe.t("Neue mobile Blitzer und Gefahren erscheinen von selbst, ohne Zutun; der Rest der Karte wie oben eingestellt",
+                        "New mobile cameras and hazards show up by themselves; the rest of the map as set above"));
         blitzerSwitch(body, BlitzerDe.KEY_SAVER, BlitzerDe.t("Datensparmodus", "Data saver"),
                 BlitzerDe.t("Im Stand wird um dich nichts neu geladen; Karte, Suche und Route laden weiter",
                         "Standing still, nothing around you is reloaded; the map, searches and routes still load"));

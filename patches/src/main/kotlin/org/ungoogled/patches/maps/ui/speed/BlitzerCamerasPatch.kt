@@ -871,6 +871,24 @@ private fun BytecodePatchContext.hookPinZoom() {
         i.opcode == Opcode.INVOKE_VIRTUAL && i.methodOf()?.let { it.returnType == "Z" && it.parameterTypes.isEmpty() } == true
     }?.let { (it as FiveRegisterInstruction).registerC } ?: throw PatchException("the pin of the pin zoom not found")
     if (item > 15 || zoom > 15) throw PatchException("pin zoom registers out of reach")
+
+    // Maps hands the builder a copy of each pin (its visibility filter makes one: a new object, not equal to
+    // ours), but the copy keeps the position object the pin was made with. BlitzerDe knows its pins by that:
+    // the pin class's field of the type its factory takes as the position (feature id, position, title, text).
+    val itemType = code.subList(maxOf(0, at - 12), at).last { i ->
+        i.opcode == Opcode.INVOKE_VIRTUAL && i.methodOf()?.let { it.returnType == "Z" && it.parameterTypes.isEmpty() } == true
+    }.methodOf()!!.definingClass
+    val itemClass = classDefBy(itemType)
+    val factory = itemClass.methods.firstOrNull { m ->
+        val p = m.parameterNames()
+        isStatic(m.accessFlags) && p.size == 4 && p[2] == "Ljava/lang/String;" && p[3] == "Ljava/lang/String;" &&
+            classDefByOrNull(m.returnType)?.methods?.any { it.parameterTypes.isEmpty() && it.returnType == itemType } == true
+    } ?: throw PatchException("the pin's factory not found")
+    val positionType = factory.parameterNames()[1]
+    val position = itemClass.fields.singleOrNull { !isStatic(it.accessFlags) && it.type == positionType }
+        ?: throw PatchException("the pin's position not found")
+    if (!isPublic(itemClass.accessFlags) || !isPublic(position.accessFlags)) throw PatchException("the pin's position is not public")
+
     method.addInstructionsAtLabel(
         at,
         """
@@ -878,8 +896,65 @@ private fun BytecodePatchContext.hookPinZoom() {
             move-result v$zoom
         """,
     )
+    replaceStub(
+        "Lorg/ungoogled/ui/BlitzerDe;", "pinKey", listOf("Ljava/lang/Object;"), "Ljava/lang/Object;", 1,
+        """
+            check-cast p0, $itemType
+            iget-object p0, p0, $itemType->${position.name}:${position.type}
+            return-object p0
+        """,
+    )
     replaceStub("Lorg/ungoogled/ui/BlitzerDe;", "pinZoomHooked", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
-    logger.info("Blitzer.de: pin zoom through $owner->${ref.name}")
+    logger.info("Blitzer.de: pin zoom through $owner->${ref.name}, pins known by $itemType->${position.name}")
+
+    // Maps' cap on personal place labels per square of the map: zoomed out, a square holds many of our pins.
+    // Best effort; without it the pins still show, as many as the cap leaves.
+    try {
+        hookLabelCap(owner)
+    } catch (e: Exception) {
+        logger.warning("Blitzer.de: label cap kept: $e")
+    }
+}
+
+/**
+ * The personal place label generator's per-square cap: in its tile method, the builder's settings give an int
+ * (`iget-object vR, vX, BUILDER->f:C; invoke-virtual {vR}, C->m()I; move-result vN`) that ends its label loop.
+ * BlitzerDe.labelCap raises it by our pins, so Maps' own places keep their share.
+ */
+private fun BytecodePatchContext.hookLabelCap(builder: String) {
+    val sites = mutableListOf<Triple<String, Method, Int>>()
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+        for (m in cd.methods) {
+            val c = m.implementation?.instructions?.toList() ?: continue
+            if (c.none { i -> i.opcode == Opcode.CONST_STRING && ((i as ReferenceInstruction).reference as StringReference).string == "PersonalPlaceLabelGenerator.getPoisForTile" }) continue
+            for (k in 0 until c.size - 2) {
+                val read = c[k].fieldOf()?.takeIf { c[k].opcode == Opcode.IGET_OBJECT && it.definingClass == builder } ?: continue
+                val call = c[k + 1]
+                val callee = call.methodOf() ?: continue
+                if (call.opcode != Opcode.INVOKE_VIRTUAL || callee.definingClass != read.type || callee.returnType != "I" || callee.parameterTypes.isNotEmpty()) continue
+                if ((call as FiveRegisterInstruction).registerC != (c[k] as TwoRegisterInstruction).registerA) continue
+                if (c[k + 2].opcode != Opcode.MOVE_RESULT) continue
+                sites += Triple(cd.type, m, k + 3)
+            }
+        }
+    }
+    if (sites.isEmpty()) throw PatchException("the label cap not found")
+    // Later sites first, so the earlier indices stay right.
+    for ((type, ref, at) in sites.sortedByDescending { it.third }) {
+        val method = mutableClassDefBy(type).methods.single { it.name == ref.name && it.parameterNames() == ref.parameterNames() }
+        val code = method.implementation!!.instructions.toList()
+        val r = (code[at - 1] as OneRegisterInstruction).registerA
+        if (r > 15) throw PatchException("label cap register out of reach")
+        method.addInstructionsAtLabel(
+            at,
+            """
+                invoke-static { v$r }, Lorg/ungoogled/ui/BlitzerDe;->labelCap(I)I
+                move-result v$r
+            """,
+        )
+    }
+    logger.info("Blitzer.de: label cap raised at ${sites.size} places")
 }
 
 /** The names of an enum's constants, from its <clinit>. */

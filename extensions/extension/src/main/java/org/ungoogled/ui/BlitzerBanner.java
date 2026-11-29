@@ -620,11 +620,9 @@ final class BlitzerBanner {
         TextView c = chipMain;
         if (box == null || c == null) return;
         if (!BlitzerDe.MAP) {
-            c.setText("📷 " + BlitzerDe.t("aus", "off"));
-            c.setTextColor(0xFF9AA0A6);
+            setChip(c, "📷 " + BlitzerDe.t("aus", "off"), 0xFF9AA0A6);
             return;
         }
-        c.setTextColor(0xFFFFFFFF);
         int[] n = BlitzerDe.counts();
         boolean inView = n[0] >= 0;
         List<String> parts = new java.util.ArrayList<>();
@@ -636,6 +634,7 @@ final class BlitzerBanner {
             parts.add(BlitzerDe.EMOJI_FIXED + " " + fixed);
             parts.add(BlitzerDe.EMOJI_MOBILE + " " + (all - fixed));
         }
+        if (BlitzerDe.HAZARDS != 0 && n.length > 5 && n[5] > 0) parts.add("⚠️ " + n[5]);
         if (n[2] > 0) parts.add("🛣️ " + n[2]);
         int[] alts = BlitzerDe.alternativeCounts;
         if (alts != null && alts.length > 1 && !SpeedCameras.navigatingNow()) {
@@ -644,7 +643,21 @@ final class BlitzerBanner {
             parts.add(BlitzerDe.t("Routen ", "routes ") + b);
         }
         if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) parts.add("🔇");
-        c.setText(android.text.TextUtils.join(BlitzerDe.CHIP_VERTICAL ? "\n" : " · ", parts));
+        setChip(c, android.text.TextUtils.join(BlitzerDe.CHIP_VERTICAL ? "\n" : " · ", parts), 0xFFFFFFFF);
+    }
+
+    private static String chipText;
+    private static int chipColor;
+
+    /** The button's text and colour, only when they changed: a new text lays out the whole screen again. */
+    private static void setChip(TextView c, String text, int color) {
+        if (color != chipColor || c.getCurrentTextColor() != color) {
+            chipColor = color;
+            c.setTextColor(color);
+        }
+        if (text.equals(chipText) && text.contentEquals(c.getText())) return;
+        chipText = text;
+        c.setText(text);
     }
 
     /** The button's tap: the pins shown or hidden. */

@@ -34,6 +34,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -70,7 +71,7 @@ public final class BlitzerDe {
     public static final String KEY_ON = "blitzer_cameras", KEY_MAP = "blitzer_cameras_map", KEY_ALERT = "blitzer_cameras_alert",
             KEY_FOLLOW = "blitzer_cameras_follow", KEY_INTERVAL = "blitzer_cameras_interval", KEY_SHOW = "blitzer_cameras_show",
             KEY_WARN_KINDS = "blitzer_warn_kinds", KEY_CONFIRMED = "blitzer_cameras_confirmed", KEY_WARN = "blitzer_cameras_warn",
-            KEY_FLASH = "blitzer_cameras_flash", KEY_HAZARDS = "blitzer_hazards", KEY_HAZARD_WARN = "blitzer_hazards_warn",
+            KEY_FLASH = "blitzer_cameras_flash", KEY_HAZARDS = "blitzer_hazards2", KEY_HAZARD_WARN = "blitzer_hazards_warn",
             KEY_SPEEDING = "blitzer_speeding", KEY_SECOND = "blitzer_second", KEY_VOICE = "blitzer_voice", KEY_VOLUME = "blitzer_volume",
             KEY_CHIME = "blitzer_chime", KEY_VIBRATE = "blitzer_vibrate", KEY_SPEED_CARD = "blitzer_speed_card",
             KEY_SECTION = "blitzer_section", KEY_CARD_POS = "blitzer_card_pos", KEY_CARD_SIZE = "blitzer_card_size",
@@ -86,14 +87,14 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom2", KEY_LIVE = "blitzer_live", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON};
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -179,12 +180,13 @@ public final class BlitzerDe {
                 t("Orange (wie langsamer Verkehr)", "Orange (like slower traffic)"), t("Rot (wie Stau)", "Red (like a jam)")};
     }
 
-    /** From which zoom the pins show; Maps' own list pins start at 14 (city), 0 = always. */
+    /** From which zoom the pins show; Maps' own list pins start at 14 (city), Blitzer.de's app shows its own down to about 8; 0 = always. */
     static final int[] PIN_ZOOMS = {14, 12, 10, 8, 0};
 
     static String[] pinZoomLabels() {
         return new String[]{t("Ab Stadt-Zoom (wie Maps)", "From city zoom (as Maps)"), t("Etwas weiter raus", "A bit further out"),
-                t("Region (Standard)", "Region (default)"), t("Weit raus", "Far out"), t("Immer", "Always")};
+                t("Region", "Region"), t("Wie Blitzer.de: bis ca. 80 km Ausschnitt (Standard)", "As Blitzer.de: up to about 80 km across (default)"),
+                t("Immer", "Always")};
     }
 
     static String[] routeWidthLabels() {
@@ -229,10 +231,10 @@ public final class BlitzerDe {
     /** Hazards: blitzer.de's type codes, as bits of KEY_HAZARDS (index = bit). */
     static final String[] HAZARD_CODES = {"20", "21", "22", "23", "24", "25", "26", "29", "closure", "vwd"};
     static final String[] HAZARD_EMOJI = {"🚗", "💥", "🚧", "⚠️", "🧊",
-            "🌫️", "🏗️", "🔧", "⛔", "🚨"};
+            "🌫️", "🚧", "🔧", "⛔", "🚨"};
     static final int H_ALL = (1 << HAZARD_CODES.length) - 1;
-    /** Tailback end, accident, obstacle, slippery road, broken-down vehicle, closure, police report. */
-    static final int H_DEFAULT = 1 | 2 | 8 | 16 | 128 | 256 | 512;
+    /** All of them, roadworks included, as Blitzer.de's app shows them. */
+    static final int H_DEFAULT = H_ALL;
 
     static String[] hazardLabels() {
         return new String[]{t("Stauende", "Tailback end"), t("Unfall", "Accident"), t("Tagesbaustelle", "Roadworks (today)"),
@@ -256,17 +258,19 @@ public final class BlitzerDe {
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
-            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true;
+            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
-            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 2;
+            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 3;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
     static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
     static volatile int DATA;
     static volatile String EMOJI_FIXED = SYMBOL_FIXED, EMOJI_MOBILE = SYMBOL_MOBILE;
     static volatile long TTL = 5 * 60_000L, MUTED_UNTIL;
+    /** The live refresh: cameras around you and on the route just ahead this fresh. */
+    static final long LIVE_MS = 60_000L;
     static volatile Set<String> COUNTRIES = Collections.emptySet();
     /** Muted cameras: "lat,lng" rounded to 4 decimals. */
     static volatile Set<String> MUTED = Collections.emptySet();
@@ -393,7 +397,8 @@ public final class BlitzerDe {
         // Its own key since 1.7.1: the own colours drew a gap in the route before.
         ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, BlitzerRoute.COLOURS.length, 1);
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
-        PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 2);
+        PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 3);
+        LIVE = pref(c, KEY_LIVE);
         DRAG = pref(c, KEY_DRAG);
         BADGE_VERTICAL = choice(c, KEY_BADGE_VERTICAL, 2, 0) == 1;
         CHIP_VERTICAL = choice(c, KEY_CHIP_VERTICAL, 2, 0) == 1;
@@ -435,10 +440,10 @@ public final class BlitzerDe {
     static final int CAMS = 0, HAZ = 1, FIXED = 2;
 
     static final double TILE = 0.25;
-    private static final int MAX_PINS = 900, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 200, MAX_TILES_KEPT = 600, MAX_VIEW_TILES = 36;
+    private static final int MAX_PINS = 1500, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 800, MAX_TILES_KEPT = 800, MAX_VIEW_TILES = 64;
     private static final int MAX_JOBS_A_RUN = 12, BUDGET = 40, OFFLINE_HEADROOM = 15;
     private static final long BUDGET_WINDOW = 5 * 60_000L, GAP_MS = 1500;
-    static final float MIN_LOAD_ZOOM = 9f;
+    static final float MIN_LOAD_ZOOM = 8f;
     private static final long PLACE_KEEP = 30 * 60_000L, ROUTE_KEEP = 3 * 3600_000L, ROUTE_REFETCH = 30 * 60_000L;
     private static final long FILE_KEEP = 24 * 3600_000L, FIXED_KEEP = 30L * 24 * 3600_000L;
     static final long VIEW_KEEP = 30 * 60_000L;
@@ -580,7 +585,7 @@ public final class BlitzerDe {
         placeLng = lng;
         placeAt = System.currentTimeMillis();
         pump();
-        redraw();   // what is already loaded there shows at once
+        repin();   // what is already loaded there shows at once
     }
 
     private static volatile double searchLat = Double.NaN, searchLng;
@@ -604,7 +609,7 @@ public final class BlitzerDe {
         placeAt = searchAt;
         log("search here: " + String.format(Locale.ROOT, "%.3f,%.3f", v.lat, v.lng) + ", ring " + searchRing);
         pump();
-        redraw();
+        repin();
         return true;
     }
 
@@ -688,25 +693,29 @@ public final class BlitzerDe {
         if (!Double.isNaN(searchLat) && now - searchAt < PLACE_KEEP) ring(want, searchLat, searchLng, searchRing);
         boolean routeOn = now - routeAt < ROUTE_KEEP;
         boolean hazards = HAZARDS != 0;
+        // Live: where you are and the route just ahead every minute (mobile cameras come and go), hazards every two.
+        Set<Long> live = LIVE ? liveTiles(routeOn) : Collections.emptySet();
+        long camLive = Math.min(TTL, LIVE_MS), hazLive = Math.min(TTL, 2 * LIVE_MS);
         List<long[]> jobs = new ArrayList<>();
         Set<Long> queued = new HashSet<>();
         Set<Long> toLoad = new LinkedHashSet<>();
         for (long key : want) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
             if (idle && mine.contains(key) && FETCHED.containsKey(key)) continue;
-            if (!fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
+            if (!fresh(FETCHED, key, now, live.contains(key) ? camLive : TTL)) job(jobs, queued, CAMS, block(key));
         }
+        for (long key : live) if (!want.contains(key) && !fresh(FETCHED, key, now, camLive)) job(jobs, queued, CAMS, block(key));
         // The route ahead (the next squares from where you are) as fresh as around you, mobile traps included;
         // the rest of it every half hour.
         Set<Long> ahead = routeOn ? routeAhead() : Collections.emptySet();
         if (routeOn) for (long key : routeTiles) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            if (!fresh(FETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
+            if (!fresh(FETCHED, key, now, live.contains(key) ? camLive : ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
         }
         if (hazards) {
             for (long key : want) {
                 if (idle && mine.contains(key) && HFETCHED.containsKey(key)) continue;
-                if (!fresh(HFETCHED, key, now, TTL)) job(jobs, queued, HAZ, block(key));
+                if (!fresh(HFETCHED, key, now, live.contains(key) ? hazLive : TTL)) job(jobs, queued, HAZ, block(key));
             }
             if (routeOn) for (long key : routeTiles) if (!fresh(HFETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, HAZ, block(key));
         }
@@ -733,6 +742,20 @@ public final class BlitzerDe {
     }
 
     /** The route's next 16 squares from the one you are in (from its start while you are not on it). */
+    /** The live refresh's squares: where you are (and its neighbours within about 6 km), the route's next ones. */
+    private static Set<Long> liveTiles(boolean routeOn) {
+        Set<Long> out = new HashSet<>();
+        if (Double.isNaN(gpsLat)) return out;
+        double dLat = 0.055, dLng = 0.055 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) out.add(tile(gpsLat + y * dLat, gpsLng + x * dLng));
+        List<Long> keys = routeOn ? routeTiles : null;
+        if (keys != null) {
+            int at = keys.indexOf(tile(gpsLat, gpsLng));
+            if (at >= 0) for (int i = at; i < keys.size() && i < at + 4; i++) out.add(keys.get(i));
+        }
+        return out;
+    }
+
     private static Set<Long> routeAhead() {
         List<Long> keys = routeTiles;
         Set<Long> out = new HashSet<>();
@@ -1542,12 +1565,19 @@ public final class BlitzerDe {
     /** Cameras in view (-1: view unknown), around you, on the route; then the fixed ones in view and around you. */
     static int[] counts() {
         View v = currentView();
-        int inView = v == null ? -1 : 0, mine = 0, fixedInView = 0, fixedMine = 0;
+        int inView = v == null ? -1 : 0, mine = 0, fixedInView = 0, fixedMine = 0, hazardsNear = 0;
         double[] g = gpsPosition();
         double radius = (Math.max(1, SpeedCameras.RING) + 1) * TILE;
         for (long key : loadedKeys()) {
             for (Cam cam : merged(key)) {
-                if (!shown(cam) || cam.hazard()) continue;
+                if (!shown(cam)) continue;
+                if (cam.hazard()) {
+                    if (v != null ? Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2
+                            : g != null && Math.abs(cam.lat - g[0]) <= radius && Math.abs(cam.lng - g[1]) * Math.cos(Math.toRadians(g[0])) <= radius) {
+                        hazardsNear++;
+                    }
+                    continue;
+                }
                 boolean f = fixed(cam);
                 if (v != null && Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2) {
                     inView++;
@@ -1560,7 +1590,7 @@ public final class BlitzerDe {
             }
         }
         int route = System.currentTimeMillis() - routeAt < ROUTE_KEEP ? routeCount() : 0;
-        return new int[]{inView, mine, route, fixedInView, fixedMine};
+        return new int[]{inView, mine, route, fixedInView, fixedMine, hazardsNear};
     }
 
     private static int routeCount() {
@@ -1627,7 +1657,60 @@ public final class BlitzerDe {
     /** For SpeedCameras.mapItems: every camera along the route, then the nearest to the place opened, the view and you. */
     static void pins(List<Object> out) {
         pinsAt = System.currentTimeMillis();
-        if (!MAP) return;
+        if (!MAP) {
+            drawn = 0;
+            lastPins = 0;
+            return;
+        }
+        List<Cam> picked = pick();
+        long minute = System.currentTimeMillis() / 60_000L;
+        Map<Integer, Object> lists = new HashMap<>();
+        Map<Long, Object[]> was = ITEMS, keep = new HashMap<>();
+        Set<Object> keys = Collections.newSetFromMap(new IdentityHashMap<>());
+        int n = 0, hazards = 0;
+        for (Cam cam : picked) {
+            if (cam.hazard() && ++hazards > MAX_HAZARD_PINS) continue;
+            int key = listKey(cam);
+            String emoji = emojiOf(cam);
+            // What the pin shows: its list and symbol, the language, the "new" mark, a reported camera's age.
+            String look = key + "|" + emoji + "|" + GERMAN + "|" + NEW + (fixed(cam) ? "" : "|" + minute);
+            Object[] made = was.get(cam.id);
+            Object item;
+            if (made != null && made[0] == cam && look.equals(made[1])) {
+                item = made[2];
+            } else {
+                Object list = lists.get(key);
+                if (list == null && !lists.containsKey(key)) {
+                    // The symbol is part of the id: a new symbol is a new list, never one Maps kept with the old one.
+                    list = SavedOnMap.listInfo("ungoogled:blitzer:" + key + ":" + Integer.toHexString(emoji.hashCode()), "CUSTOM",
+                            "Blitzer.de · " + listName(cam), emoji);
+                    lists.put(key, list);
+                }
+                item = SavedOnMap.item(0, 0, cam.lat, cam.lng, pinTitle(cam), details(cam), 0, list, false);
+            }
+            if (item == null) continue;
+            keep.put(cam.id, new Object[]{cam, look, item});
+            Object pk = pinKeyOf(item);
+            if (pk != null) keys.add(pk);
+            out.add(item);
+            n++;
+        }
+        ITEMS = keep;
+        synchronized (PIN_LOCK) {
+            // This draw's pins and the last's: Maps may still be labelling the last list.
+            Set<Object> both = Collections.newSetFromMap(new IdentityHashMap<>());
+            both.addAll(lastKeys);
+            both.addAll(keys);
+            lastKeys = keys;
+            pinKeys = both;
+        }
+        drawn = n;
+        pinsPicked = picked.size();
+        lastPins = signature(picked);
+    }
+
+    /** The cameras and hazards for the map: along the route, then nearest to the place opened, the view and you. */
+    private static List<Cam> pick() {
         List<Cam> picked = new ArrayList<>();
         Set<Long> ids = new HashSet<>();
         Route r = ROUTE;
@@ -1641,48 +1724,55 @@ public final class BlitzerDe {
         if (!Double.isNaN(placeLat) && System.currentTimeMillis() - placeAt < PLACE_KEEP) nearest(picked, ids, placeLat, placeLng, 0.4, 300);
         if (v != null) nearest(picked, ids, v.lat, v.lng, Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))), MAX_PINS);
         if (!Double.isNaN(gpsLat)) nearest(picked, ids, gpsLat, gpsLng, (Math.max(1, SpeedCameras.RING) + 1) * TILE, MAX_PINS);
-        Map<Integer, Object> lists = new HashMap<>();
-        int n = 0, hazards = 0;
-        for (Cam cam : picked) {
-            if (cam.hazard() && ++hazards > MAX_HAZARD_PINS) continue;
-            int key = listKey(cam);
-            Object list = lists.get(key);
-            if (list == null && !lists.containsKey(key)) {
-                // The symbol is part of the id: a new symbol is a new list, never one Maps kept with the old one.
-                String emoji = emojiOf(cam);
-                list = SavedOnMap.listInfo("ungoogled:blitzer:" + key + ":" + Integer.toHexString(emoji.hashCode()), "CUSTOM",
-                        "Blitzer.de · " + listName(cam), emoji);
-                lists.put(key, list);
-            }
-            Object item = SavedOnMap.item(0, 0, cam.lat, cam.lng, pinTitle(cam), details(cam), 0, list, false);
-            if (item != null) {
-                synchronized (PIN_ITEMS) {
-                    PIN_ITEMS.add(item);
-                }
-                out.add(item);
-                n++;
-            }
-        }
-        drawn = n;
-        pinsPicked = picked.size();
+        return picked;
     }
 
-    /** The pins handed to Maps, to tell them from Maps' own places. */
-    private static final Set<Object> PIN_ITEMS = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Which cameras, in which order: what decides whether the pins need drawing again. */
+    private static long signature(List<Cam> picked) {
+        long h = 1125899906842597L ^ picked.size();
+        for (Cam cam : picked) h = h * 31 + cam.id * 0x9E3779B97F4A7C15L + System.identityHashCode(cam);
+        return h;
+    }
+
+    /** The pins made last, by camera: kept while the camera and its look stay (fewer objects, no stutter). */
+    private static volatile Map<Long, Object[]> ITEMS = new HashMap<>();
+    private static final Object PIN_LOCK = new Object();
+    /** The position objects of the pins handed to Maps (by identity): Maps' copies of our pins keep them. */
+    private static volatile Set<Object> pinKeys = Collections.emptySet();
+    private static Set<Object> lastKeys = Collections.emptySet();
 
     /** Rewritten by the patch: whether Maps asks [pinZoom] for its pins' smallest zoom. */
     static boolean pinZoomHooked() { return false; }
 
+    /** Rewritten by the patch: a pin's own position object, which Maps' copy of the pin keeps. */
+    static Object pinKey(Object item) { return null; }
+
+    private static Object pinKeyOf(Object item) {
+        try {
+            return pinKey(item);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     /**
      * From the patched pin label builder: the smallest zoom a pin shows at. Maps gives a list's pins 14 (city
-     * zoom), Home and Work 0; ours get the zoom chosen.
+     * zoom), Home and Work 0; ours get the zoom chosen. Maps hands the builder a copy of each pin (its visibility
+     * filter makes one), so ours are known by the position object the copy keeps.
      */
     public static int pinZoom(Object item, int zoom) {
         if (item == null) return zoom;
-        synchronized (PIN_ITEMS) {
-            if (!PIN_ITEMS.contains(item)) return zoom;
-        }
+        Object key = pinKeyOf(item);
+        if (key == null || !pinKeys.contains(key)) return zoom;
         return PIN_ZOOMS[Math.max(0, Math.min(PIN_ZOOMS.length - 1, PIN_ZOOM))];
+    }
+
+    /**
+     * From the patched personal place labels: Maps' cap on labels per square of the map, raised by the number of
+     * our pins -- zoomed out, a square holds many of them; Maps' own places keep their share.
+     */
+    public static int labelCap(int cap) {
+        return cap <= 0 || !MAP ? cap : cap + Math.max(0, drawn);
     }
 
     /** Adds to [picked] up to [quota] shown cameras and hazards within [radius] degrees of [lat],[lng], nearest first. */
@@ -1713,26 +1803,65 @@ public final class BlitzerDe {
         return dx * dx + dy * dy;
     }
 
-    /** Draws the pins again, at most every 1.5 s. */
     private static volatile long lastRedraw;
-    private static volatile boolean redrawQueued;
+    private static volatile boolean pinsQueued, pinsForced;
+    /** The signature of the pins handed to Maps last; 0 for none. */
+    private static volatile long lastPins;
+    private static long queuedAt;
 
+    /** The data or the settings changed: the button, the route's cameras and the pins, again. */
     static void redraw() {
         DATA++;
         BlitzerBanner.dataChanged();
+        pinsForced = true;
+        schedulePins();
+    }
+
+    /** The map moved or a place opened: the pins again only if other cameras belong on them now. */
+    static void repin() {
+        BlitzerBanner.dataChanged();
+        schedulePins();
+    }
+
+    private static void schedulePins() {
         if (!MAP && drawn == 0) return;
-        long now = SystemClock.uptimeMillis();
-        if (now - lastRedraw >= 1500) {
+        MAIN.post(() -> {
+            if (pinsQueued) return;
+            pinsQueued = true;
+            queuedAt = SystemClock.uptimeMillis();
+            MAIN.postDelayed(PINS, Math.max(150, 1500 - (queuedAt - lastRedraw)));
+        });
+    }
+
+    /**
+     * Has Maps draw the pins again -- at most every 1.5 s, not while the map is moving (Maps makes every pin label
+     * anew then, and the map would stutter), and only when something on them changed.
+     */
+    private static final Runnable PINS = new Runnable() {
+        @Override public void run() {
+            long now = SystemClock.uptimeMillis();
+            if (now - mapMovedAt() < 400 && now - queuedAt < 4000) {
+                MAIN.postDelayed(this, 250);
+                return;
+            }
+            pinsQueued = false;
+            boolean forced = pinsForced;
+            pinsForced = false;
+            try {
+                if (!forced && MAP && lastPins != 0 && signature(pick()) == lastPins) return;
+            } catch (Throwable t) {
+                log("pins: " + t);
+            }
             lastRedraw = now;
             SavedOnMap.refresh();
-        } else if (!redrawQueued) {
-            redrawQueued = true;
-            MAIN.postDelayed(() -> {
-                redrawQueued = false;
-                lastRedraw = SystemClock.uptimeMillis();
-                SavedOnMap.refresh();
-            }, 1500 - (now - lastRedraw));
         }
+    };
+
+    /** When Maps last made a new camera position (the map moving); 0 when not known. */
+    private static long mapMovedAt() {
+        long last = 0;
+        for (long at : BlitzerView.AT) last = Math.max(last, at);
+        return last;
     }
 
     // ---- names -----------------------------------------------------------------------------------
@@ -1868,7 +1997,7 @@ public final class BlitzerDe {
         @Override public void run() {
             if (!ON || !SpeedCameras.foreground()) return;
             pump();
-            MAIN.postDelayed(this, 30_000L);
+            MAIN.postDelayed(this, LIVE ? 20_000L : 30_000L);
         }
     };
 
@@ -2066,7 +2195,7 @@ public final class BlitzerDe {
                 || Math.abs(before.lat - lat) > latSpan * 0.25 || Math.abs(before.lng - lng) > lngSpan * 0.25;
         BlitzerBanner.viewChanged();
         if (moved) {
-            redraw();
+            repin();
             pump();
         }
     }

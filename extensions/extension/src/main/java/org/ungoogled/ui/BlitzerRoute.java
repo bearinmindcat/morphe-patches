@@ -391,7 +391,9 @@ public final class BlitzerRoute {
         if (line == null) {
             double[] p = points(polyline);
             if (p == null || p.length < 4 || p.length > 2 * 60_000) return null;
-            line = new Line(p, offsets(p));
+            Line was = cached;
+            // The same line in a new polyline (a rebuild for traffic, say): its offsets and cameras stay.
+            line = was != null && Arrays.equals(was.points, p) ? was : new Line(p, offsets(p));
             cachedFor = new WeakReference<>(polyline);
             cached = line;
         }
