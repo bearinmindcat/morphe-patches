@@ -761,6 +761,9 @@ public final class CustomizationActivity extends Activity {
                         "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
 
 
+        blitzerSwitch(body, BlitzerDe.KEY_ONLY, BlitzerDe.t("Nur Daten von Blitzer.de", "Only Blitzer.de's data"),
+                BlitzerDe.t("Blitzer aus OpenStreetMap und Waze-Meldungen bleiben aus, solange Blitzer.de an ist",
+                        "Cameras from OpenStreetMap and Waze alerts stay off while Blitzer.de is on"));
         if (BlitzerDe.pinZoomHooked()) {
             blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 3);
         }

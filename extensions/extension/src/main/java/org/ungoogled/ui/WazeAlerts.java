@@ -203,7 +203,8 @@ public final class WazeAlerts {
 
     /** At every Activity attach and after a change in Waze & external data source: re-reads the settings. */
     static void refresh(Context c) {
-        ON = enabled(c);
+        // "Only Blitzer.de's data": with Blitzer.de on, Waze's alerts stay off -- pins, downloads and chimes.
+        ON = enabled(c) && !BlitzerDe.only(c);
         MAP = ON && onMap(c);
         CHIME = ON && chime(c);
         START = ON && startWaze(c);

@@ -87,14 +87,14 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom2", KEY_LIVE = "blitzer_live", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom2", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE};
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -345,6 +345,21 @@ public final class BlitzerDe {
         } catch (Throwable t) {
             log("settings: " + t);
         }
+        // Waze alerts read "only Blitzer.de" too (SpeedCameras' own cameras read it in their refresh).
+        try {
+            if (Shapes.wazeAlertsPatched()) WazeAlerts.refresh(c);
+        } catch (Throwable t) {
+            log("waze off: " + t);
+        }
+    }
+
+    /**
+     * Only Blitzer.de's data: while Blitzer.de is on, the cameras from OpenStreetMap (and Flock's) and Waze's
+     * alerts stay off -- their pins, downloads and alerts. Read straight from the settings (SpeedCameras and
+     * WazeAlerts ask before Blitzer.de has read its own).
+     */
+    public static boolean only(Context c) {
+        return c != null && Shapes.blitzerCamerasPatched() && enabled(c) && pref(c, KEY_ONLY);
     }
 
     private static void read(Context c) {
@@ -374,7 +389,7 @@ public final class BlitzerDe {
         SHOW = mask(c, KEY_SHOW, SHOW_ALL, SHOW_ALL);
         WARN_KINDS = mask(c, KEY_WARN_KINDS, SHOW_ALL, SHOW_ALL);
         HAZARDS = mask(c, KEY_HAZARDS, H_ALL, H_DEFAULT);
-        TTL = INTERVAL_MINUTES[choice(c, KEY_INTERVAL, INTERVAL_MINUTES.length, 1)] * 60_000L;
+        TTL = INTERVAL_MINUTES[choice(c, KEY_INTERVAL, INTERVAL_MINUTES.length, 2)] * 60_000L;
         WARN = choice(c, KEY_WARN, WARN_METRES.length, 0);
         SPEEDING = choice(c, KEY_SPEEDING, SPEEDING_TOLERANCE.length, 0);
         SECOND = choice(c, KEY_SECOND, SECOND_METRES.length, 0);
@@ -435,13 +450,15 @@ public final class BlitzerDe {
     private static final String AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
     private static final String CAMERA_TYPES = "0,1,2,3,4,5,6,7,ts,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
     private static final String FIXED_TYPES = "101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
+    /** Mobile and partly fixed cameras (trailers): what comes and goes, for the live refresh. */
+    private static final String MOBILE_TYPES = "0,1,2,3,4,5,6,7,ts";
     private static final String HAZARD_TYPES = android.text.TextUtils.join(",", HAZARD_CODES);
     /** What a download is: cameras or hazards of 2 x 2 squares, or the offline store's fixed cameras of a 1-degree box. */
-    static final int CAMS = 0, HAZ = 1, FIXED = 2;
+    static final int CAMS = 0, HAZ = 1, FIXED = 2, MOB = 3;
 
     static final double TILE = 0.25;
     private static final int MAX_PINS = 1500, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 800, MAX_TILES_KEPT = 800, MAX_VIEW_TILES = 64;
-    private static final int MAX_JOBS_A_RUN = 12, BUDGET = 40, OFFLINE_HEADROOM = 15;
+    private static final int MAX_JOBS_A_RUN = 12, BUDGET = 120, OFFLINE_HEADROOM = 40;
     private static final long BUDGET_WINDOW = 5 * 60_000L, GAP_MS = 1500;
     static final float MIN_LOAD_ZOOM = 8f;
     private static final long PLACE_KEEP = 30 * 60_000L, ROUTE_KEEP = 3 * 3600_000L, ROUTE_REFETCH = 30 * 60_000L;
@@ -479,7 +496,8 @@ public final class BlitzerDe {
 
     private static final Map<Long, List<Cam>> TILES = new ConcurrentHashMap<>(), HTILES = new ConcurrentHashMap<>(), FTILES = new ConcurrentHashMap<>();
     /** When each square was last downloaded (System.currentTimeMillis()). */
-    private static final Map<Long, Long> FETCHED = new ConcurrentHashMap<>(), HFETCHED = new ConcurrentHashMap<>();
+    private static final Map<Long, Long> FETCHED = new ConcurrentHashMap<>(), HFETCHED = new ConcurrentHashMap<>(),
+            MFETCHED = new ConcurrentHashMap<>();
     /** Squares the offline store has no file for (so the disk is not asked again). */
     private static final Set<Long> FMISSING = Collections.newSetFromMap(new ConcurrentHashMap<>());
     static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -693,29 +711,32 @@ public final class BlitzerDe {
         if (!Double.isNaN(searchLat) && now - searchAt < PLACE_KEEP) ring(want, searchLat, searchLng, searchRing);
         boolean routeOn = now - routeAt < ROUTE_KEEP;
         boolean hazards = HAZARDS != 0;
-        // Live: where you are and the route just ahead every minute (mobile cameras come and go), hazards every two.
+        // Live: where you are and the route just ahead, mobile cameras every minute (they come and go).
         Set<Long> live = LIVE ? liveTiles(routeOn) : Collections.emptySet();
-        long camLive = Math.min(TTL, LIVE_MS), hazLive = Math.min(TTL, 2 * LIVE_MS);
         List<long[]> jobs = new ArrayList<>();
         Set<Long> queued = new HashSet<>();
         Set<Long> toLoad = new LinkedHashSet<>();
         for (long key : want) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
             if (idle && mine.contains(key) && FETCHED.containsKey(key)) continue;
-            if (!fresh(FETCHED, key, now, live.contains(key) ? camLive : TTL)) job(jobs, queued, CAMS, block(key));
+            if (!fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
         }
-        for (long key : live) if (!want.contains(key) && !fresh(FETCHED, key, now, camLive)) job(jobs, queued, CAMS, block(key));
         // The route ahead (the next squares from where you are) as fresh as around you, mobile traps included;
         // the rest of it every half hour.
         Set<Long> ahead = routeOn ? routeAhead() : Collections.emptySet();
         if (routeOn) for (long key : routeTiles) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            if (!fresh(FETCHED, key, now, live.contains(key) ? camLive : ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
+            if (!fresh(FETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
+        }
+        // The live ones: unless the whole square is asked for anyway.
+        for (long key : live) {
+            if (queued.contains(block(key) * 4 + CAMS) || fresh(MFETCHED, key, now, LIVE_MS) || !fresh(FETCHED, key, now, TTL)) continue;
+            job(jobs, queued, MOB, block(key));
         }
         if (hazards) {
             for (long key : want) {
                 if (idle && mine.contains(key) && HFETCHED.containsKey(key)) continue;
-                if (!fresh(HFETCHED, key, now, live.contains(key) ? hazLive : TTL)) job(jobs, queued, HAZ, block(key));
+                if (!fresh(HFETCHED, key, now, TTL)) job(jobs, queued, HAZ, block(key));
             }
             if (routeOn) for (long key : routeTiles) if (!fresh(HFETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, HAZ, block(key));
         }
@@ -847,7 +868,8 @@ public final class BlitzerDe {
                 double s = ty0 * TILE - 90, n = s + 2 * TILE, w = tx0 * TILE - 180, e = w + 2 * TILE;
                 asking = "www.blitzer.de";
                 List<Cam> got = new ArrayList<>();
-                ask(family == HAZ ? HAZARD_TYPES : CAMERA_TYPES, s, w, n, e, 0, 3, family, got);
+                String types = family == HAZ ? HAZARD_TYPES : family == MOB ? MOBILE_TYPES : CAMERA_TYPES;
+                ask(types, s, w, n, e, 0, family == MOB ? 3 : 4, family, got);
                 Map<Long, List<Cam>> split = new HashMap<>();
                 for (long key : keys) split.put(key, new ArrayList<>());
                 Set<Long> seen = new HashSet<>();
@@ -858,11 +880,19 @@ public final class BlitzerDe {
                 }
                 long now = System.currentTimeMillis();
                 Map<Long, List<Cam>> store = family == HAZ ? HTILES : TILES;
-                Map<Long, Long> fetched = family == HAZ ? HFETCHED : FETCHED;
+                Map<Long, Long> fetched = family == HAZ ? HFETCHED : family == MOB ? MFETCHED : FETCHED;
                 for (Map.Entry<Long, List<Cam>> t : split.entrySet()) {
-                    store.put(t.getKey(), Collections.unmodifiableList(t.getValue()));
+                    List<Cam> cams = t.getValue();
+                    if (family == MOB) {
+                        // The square's fixed cameras stay; its mobile ones are the ones just asked for.
+                        List<Cam> merged = new ArrayList<>(cams);
+                        for (Cam old : camsOf(t.getKey())) if (fixed(old)) merged.add(old);
+                        cams = merged;
+                    }
+                    store.put(t.getKey(), Collections.unmodifiableList(cams));
                     fetched.put(t.getKey(), now);
-                    save(dir(c, family), t.getKey(), t.getValue());
+                    if (family == CAMS) MFETCHED.put(t.getKey(), now);
+                    save(dir(c, family == MOB ? CAMS : family), t.getKey(), cams);
                 }
                 total += seen.size();
                 lastSuccess = now;
@@ -905,8 +935,9 @@ public final class BlitzerDe {
     }
 
     /**
-     * The cameras (or hazards) in [s],[w] .. [n],[e] into [out]. A cluster in the answer (a busy area)
-     * asks again for the box in quarters, at most [maxDepth] levels down.
+     * The cameras (or hazards) in [s],[w] .. [n],[e] into [out]. Blitzer.de answers at most a few dozen points a
+     * box: where more lie close together it sends one grouped point instead (type 1000, "counter" points; once
+     * "cluster"). The quarters of the box holding grouped points are asked again, at most [maxDepth] levels down.
      */
     private static void ask(String types, double s, double w, double n, double e, int depth, int maxDepth, int family, List<Cam> out) throws Exception {
         long now = System.currentTimeMillis();
@@ -925,21 +956,43 @@ public final class BlitzerDe {
         if (root.optJSONArray("pois") == null && !body.contains("\"pois\"")) throw new IOException("no pois in answer: " + snippet(body));
         JSONArray pois = root.optJSONArray("pois");
         if (pois == null) return;
-        boolean cluster = false;
-        for (int i = 0; i < pois.length() && !cluster; i++) {
+        // The single points count whatever else; then the quarters with grouped points, again.
+        parse(pois, family, out);
+        double mLat = (s + n) / 2, mLng = (w + e) / 2;
+        boolean[] quarter = new boolean[4];
+        int grouped = 0;
+        for (int i = 0; i < pois.length(); i++) {
             JSONObject p = pois.optJSONObject(i);
-            cluster = p != null && "cluster".equals(p.optString("type", ""));
+            if (p == null || !isGroup(p.optString("type", "").trim())) continue;
+            grouped += Math.max(1, p.optInt("counter", 1));
+            double lat, lng;
+            try {
+                lat = Double.parseDouble(p.optString("lat"));
+                lng = Double.parseDouble(p.optString("lng"));
+            } catch (NumberFormatException x) {
+                java.util.Arrays.fill(quarter, true);
+                continue;
+            }
+            quarter[(lat >= mLat ? 2 : 0) + (lng >= mLng ? 1 : 0)] = true;
         }
-        if (cluster && depth < maxDepth) {
-            double mLat = (s + n) / 2, mLng = (w + e) / 2;
-            ask(types, s, w, mLat, mLng, depth + 1, maxDepth, family, out);
-            ask(types, s, mLng, mLat, e, depth + 1, maxDepth, family, out);
-            ask(types, mLat, w, n, mLng, depth + 1, maxDepth, family, out);
-            ask(types, mLat, mLng, n, e, depth + 1, maxDepth, family, out);
+        if (grouped == 0) return;
+        if (depth >= maxDepth) {
+            GROUPED_LEFT.addAndGet(grouped);
             return;
         }
-        parse(pois, family, out);
+        if (quarter[0]) ask(types, s, w, mLat, mLng, depth + 1, maxDepth, family, out);
+        if (quarter[1]) ask(types, s, mLng, mLat, e, depth + 1, maxDepth, family, out);
+        if (quarter[2]) ask(types, mLat, w, n, mLng, depth + 1, maxDepth, family, out);
+        if (quarter[3]) ask(types, mLat, mLng, n, e, depth + 1, maxDepth, family, out);
     }
+
+    /** A grouped point in Blitzer.de's answer: many points close together, sent as one. */
+    private static boolean isGroup(String code) {
+        return "1000".equals(code) || "cluster".equals(code);
+    }
+
+    /** Points still grouped at the deepest level asked (a very busy spot), for the status. */
+    static final java.util.concurrent.atomic.AtomicInteger GROUPED_LEFT = new java.util.concurrent.atomic.AtomicInteger();
 
     private static String get(String url) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
@@ -998,7 +1051,7 @@ public final class BlitzerDe {
             JSONObject p = pois.optJSONObject(i);
             if (p == null) continue;
             String code = p.optString("type", "").trim();
-            if (code.isEmpty() || "cluster".equals(code)) continue;
+            if (code.isEmpty() || isGroup(code)) continue;
             int group = groupFor(code, family);
             if (group < 0) {
                 // Kept for the status: what blitzer.de sends that is not known here (archive entries aside).
@@ -1271,7 +1324,7 @@ public final class BlitzerDe {
         int lat0 = (int) (b >>> 16) - 90, lng0 = (int) (b & 0xffff) - 180;
         asking = "www.blitzer.de (offline)";
         List<Cam> got = new ArrayList<>();
-        ask(FIXED_TYPES, lat0, lng0, lat0 + 1, lng0 + 1, 0, 4, FIXED, got);
+        ask(FIXED_TYPES, lat0, lng0, lat0 + 1, lng0 + 1, 0, 6, FIXED, got);
         Map<Long, List<Cam>> split = new HashMap<>();
         for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) split.put(tile(lat0 + (y + 0.5) * TILE, lng0 + (x + 0.5) * TILE), new ArrayList<>());
         Set<Long> seen = new HashSet<>();

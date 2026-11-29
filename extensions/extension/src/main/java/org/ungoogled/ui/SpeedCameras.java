@@ -264,9 +264,11 @@ public final class SpeedCameras {
 
     /** At every Activity attach and after a change in Customization: re-reads the settings. */
     static void refresh(Context c) {
-        ON = enabled(c);
+        // "Only Blitzer.de's data": with Blitzer.de on, the cameras from OpenStreetMap and Flock's stay off.
+        boolean only = BlitzerDe.only(c);
+        ON = enabled(c) && !only;
         MAP = ON && onMap(c);
-        FLOCK = flockEnabled(c);
+        FLOCK = flockEnabled(c) && !only;
         FLOCK_MAP = FLOCK && flockOnMap(c);
         FLOCK_ALERT = FLOCK && flockAlert(c);
         FLOCK_AVOID = FLOCK && flockAvoid(c);
