@@ -23,6 +23,7 @@ import java.util.concurrent.Executors;
  * A card counts the distance down (BlitzerBanner); the first warning of each camera chimes, speaks, vibrates
  * and flashes the screen's edges as chosen; a second one can follow close to it. Section control shows your
  * average speed until its end. Muted cameras, "mute for an hour" and the countries chosen stay silent.
+ * The badge looks further ahead along the route (up to 5 km) and colours the last metres before a camera.
  */
 final class BlitzerWarn {
     private BlitzerWarn() {}
@@ -102,38 +103,48 @@ final class BlitzerWarn {
             return;
         }
         double reach = BlitzerDe.WARN_METRES[BlitzerDe.WARN] > 0 ? BlitzerDe.WARN_METRES[BlitzerDe.WARN] : Math.max(300, Math.min(1200, speed * 25.0));
-        Hit hit = routeHit(l, reach);
+        // On the route the badge looks further ahead than the warning; off it, as far as the warning.
+        double ahead = BlitzerDe.BADGE ? Math.max(reach, BlitzerDe.BADGE_METRES[BlitzerDe.BADGE_RANGE]) : reach;
+        Hit hit = routeHit(l, ahead);
         if (hit == null && !Float.isNaN(heading)) hit = headingHit(l, heading, reach);
         // The camera warned about last is behind you now.
         if (lastCam != null && (hit == null || hit.cam.id != lastCam.id) && lastMetres < 80) passed(lastCam);
         if (hit == null) {
             lastCam = null;
             lastMetres = Double.MAX_VALUE;
-            sectionOrClear();
+            hideBadge();
+            sectionOrHideCard();
             return;
         }
         BlitzerDe.Cam cam = hit.cam;
         lastCam = cam;
         lastMetres = hit.metres;
+        String icon = BlitzerDe.emojiOf(cam), what = BlitzerDe.title(cam);
+        int color = color(cam);
+        badge(cam, icon, hit, color);
+        // Further ahead than the warning distance: the badge only.
+        if (hit.metres > reachFor(cam, reach)) {
+            sectionOrHideCard();
+            return;
+        }
         // Only when speeding: under the limit (plus the tolerance), no card and no sound.
         int tolerance = BlitzerDe.SPEEDING_TOLERANCE[BlitzerDe.SPEEDING];
         if (tolerance >= 0 && !cam.hazard() && cam.vmax > 0 && speedKmh <= cam.vmax + tolerance) {
-            sectionOrClear();
+            sectionOrHideCard();
             return;
         }
-        String icon = BlitzerDe.emojiOf(cam), what = BlitzerDe.title(cam);
         StringBuilder more = new StringBuilder(hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
-        if (cam.reported > 0 && cam.group != BlitzerDe.G_FIXED) more.append(" · ").append(BlitzerDe.ago(cam.reported));
+        if (cam.reported > 0 && !BlitzerDe.fixed(cam)) more.append(" · ").append(BlitzerDe.ago(cam.reported));
         String speedLine = null;
         boolean tooFast = false;
         if (BlitzerDe.SPEED_CARD && !cam.hazard()) {
             speedLine = BlitzerDe.t("Du: ", "You: ") + Math.round(speedKmh) + " km/h";
             tooFast = cam.vmax > 0 && speedKmh > cam.vmax;
         }
-        int color = color(cam);
-        BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color);
+        if (BlitzerDe.CARD) BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color);
+        else if (!showSection()) BlitzerBanner.hide();
         Ahead.report(Ahead.BLITZER, icon, what, hit.metres);
-        String distance = Ahead.distance(hit.metres, PowerSaving.miles());
+        String distance = BlitzerDe.distance(hit.metres);
         if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(icon + " " + what, distance + " · " + more);
         long now = SystemClock.elapsedRealtime();
         Long at = warned.get(cam.id);
@@ -154,10 +165,32 @@ final class BlitzerWarn {
         }
     }
 
-    /** Red for what moves (mobile traps, trailers, police), amber for fixed cameras, blue for hazards. */
+    /**
+     * Red for what comes and goes (mobile traps, trailers, checks), amber for fixed cameras, blue for hazards;
+     * with the symbols by kind, as before: red for mobile traps, trailers and police, amber for the rest.
+     */
     static int color(BlitzerDe.Cam cam) {
         if (cam.hazard()) return 0xFF4285F4;
-        return cam.group == BlitzerDe.G_MOBILE || cam.group == BlitzerDe.G_TRAILER || cam.group == BlitzerDe.G_POLICE ? 0xFFEA4335 : 0xFFFBBC04;
+        boolean moves = BlitzerDe.BY_KIND
+                ? cam.group == BlitzerDe.G_MOBILE || cam.group == BlitzerDe.G_TRAILER || cam.group == BlitzerDe.G_POLICE
+                : !BlitzerDe.fixed(cam);
+        return moves ? 0xFFEA4335 : 0xFFFBBC04;
+    }
+
+    /**
+     * The badge (top right): the next camera on the route and the metres to it, in colour over the last stretch,
+     * where the screen's edges glow too until it is passed.
+     */
+    private static void badge(BlitzerDe.Cam cam, String icon, Hit hit, int color) {
+        boolean here = hit.onRoute || BlitzerDe.BADGE_FREE;
+        int stretch = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
+        int stretchColor = BlitzerDe.STRETCH_COLORS[BlitzerDe.STRETCH_COLOR];
+        if (BlitzerDe.BADGE && here) {
+            BlitzerBanner.badge(icon, hit.metres, BlitzerDe.BADGE_LIMIT && !cam.hazard() ? cam.vmax : 0, stretch, color, stretchColor);
+        } else {
+            BlitzerBanner.badgeHide();
+        }
+        BlitzerBanner.glow(BlitzerDe.GLOW && here && stretch > 0 && hit.metres <= stretch, stretchColor);
     }
 
     /** Main thread: nothing ahead (any more). */
@@ -166,13 +199,23 @@ final class BlitzerWarn {
             BlitzerDe.MAIN.post(BlitzerWarn::clear);
             return;
         }
+        hideCard();
+        hideBadge();
+    }
+
+    private static void hideCard() {
         BlitzerBanner.hide();
         Ahead.none(Ahead.BLITZER);
         BlitzerVoice.cancel();
     }
 
-    private static void sectionOrClear() {
-        if (!showSection()) clear();
+    private static void hideBadge() {
+        BlitzerBanner.badgeHide();
+        BlitzerBanner.glow(false, 0);
+    }
+
+    private static void sectionOrHideCard() {
+        if (!showSection()) hideCard();
     }
 
     /** "Mobiler Blitzer in 400 Metern, Tempo 50" */
@@ -307,7 +350,7 @@ final class BlitzerWarn {
         double avg = average();
         String title = BlitzerDe.t("Abschnittskontrolle · Ø ", "Section control · average ") + Math.round(avg) + " km/h";
         String more = (sectionLimit > 0 ? BlitzerDe.t("Limit ", "Limit ") + sectionLimit + " km/h" : BlitzerDe.t("Limit unbekannt", "Limit unknown"))
-                + (sectionLength > 0 ? BlitzerDe.t(" · noch ", " · ") + Ahead.distance(Math.max(0, sectionLength - sectionDone), PowerSaving.miles())
+                + (sectionLength > 0 ? BlitzerDe.t(" · noch ", " · ") + BlitzerDe.distance(Math.max(0, sectionLength - sectionDone))
                 + BlitzerDe.t("", " to go") : "");
         boolean tooFast = sectionLimit > 0 && avg > sectionLimit;
         BlitzerBanner.show(-1, BlitzerDe.EMOJI[BlitzerDe.G_SECTION], title, more, null, tooFast,

@@ -691,7 +691,16 @@ public final class CustomizationActivity extends Activity {
         blitzerChoice(body, BlitzerDe.KEY_MAX_AGE, BlitzerDe.t("Alte Meldungen", "Old reports"), BlitzerDe.maxAgeLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_CONFIRMED, BlitzerDe.t("Nur bestätigte Meldungen", "Only confirmed reports"),
                 BlitzerDe.t("Blendet mobile Blitzer aus, die noch niemand bestätigt hat", "Hides mobile traps nobody has confirmed yet"));
-        blitzerAction(body, BlitzerDe.t("Symbole", "Symbols"), String.join(" ", BlitzerDe.EMOJI), this::chooseSymbol);
+        String[] modes = BlitzerDe.symbolModeLabels();
+        int mode = BlitzerDe.choice(this, BlitzerDe.KEY_SYMBOLS, modes.length, 0);
+        LinearLayout symbols = rowBase(BlitzerDe.t("Symbole", "Symbols"), modes[mode]);
+        symbols.setOnClickListener(v -> choose(BlitzerDe.t("Symbole", "Symbols"), modes, mode, which -> {
+            BlitzerDe.setChoice(this, BlitzerDe.KEY_SYMBOLS, which);
+            recreate();
+        }));
+        body.addView(symbols);
+        blitzerAction(body, BlitzerDe.t("Symbole ändern", "Change the symbols"),
+                BlitzerDe.t("Ein eigenes Emoji je Symbol", "Your own emoji for each"), this::chooseSymbol);
         blitzerSwitch(body, BlitzerDe.KEY_MERGE, BlitzerDe.t("Doppelte Blitzer zusammenführen", "Merge duplicate cameras"),
                 BlitzerDe.t("Ein OpenStreetMap-Blitzer an derselben Stelle wie einer von Blitzer.de erscheint und warnt nur einmal",
                         "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
@@ -715,6 +724,8 @@ public final class CustomizationActivity extends Activity {
                 BlitzerDe.t("Rot über dem Limit", "Red above the limit"));
         blitzerSwitch(body, BlitzerDe.KEY_SECTION, BlitzerDe.t("Abschnittskontrolle: Durchschnitt", "Section control: average"),
                 BlitzerDe.t("Zeigt dein Durchschnittstempo bis zum Ende der Strecke", "Shows your average speed until the end of the section"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Große Warnkarte", "Large warning card"),
+                BlitzerDe.t("Aus: nur Abzeichen, Ton und Ansage", "Off: only the badge, chime and voice"));
         blitzerChoice(body, BlitzerDe.KEY_CARD_POS, BlitzerDe.t("Warnkarte: Position", "Card: position"), BlitzerDe.positionLabels(), 0);
         blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Warnkarte: Größe", "Card: size"), BlitzerDe.sizeLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Warnkarte: Deckkraft", "Card: opacity"), BlitzerDe.alphaLabels(), 1);
@@ -753,6 +764,23 @@ public final class CustomizationActivity extends Activity {
             countriesSub.setText(mask == 0 ? BlitzerDe.t("Keinem Land", "No country") : BlitzerDe.summary(mask, names));
         }));
         body.addView(countries);
+
+        heading(body, BlitzerDe.t("Abzeichen und letzte Meter", "Badge and last metres"));
+        blitzerSwitch(body, BlitzerDe.KEY_BADGE, BlitzerDe.t("Abzeichen mit Entfernung", "Badge with the distance"),
+                BlitzerDe.t("Oben rechts: Symbol und Meter bis zum nächsten Blitzer auf der Route; antippen: Menü. Braucht „Warnen“",
+                        "Top right: symbol and metres to the next camera on the route; tap: menu. Needs Warn"));
+        blitzerChoice(body, BlitzerDe.KEY_BADGE_RANGE, BlitzerDe.t("Abzeichen zeigen", "Show the badge"), BlitzerDe.badgeRangeLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position des Abzeichens", "Badge position"), BlitzerDe.badgePositionLabels(), 0);
+        blitzerSwitch(body, BlitzerDe.KEY_BADGE_LIMIT, BlitzerDe.t("Tempolimit im Abzeichen", "Limit on the badge"),
+                BlitzerDe.t("Als rundes Schild neben den Metern", "As a round sign beside the metres"));
+        blitzerChoice(body, BlitzerDe.KEY_STRETCH, BlitzerDe.t("Farbe auf den letzten Metern", "Colour over the last metres"), BlitzerDe.stretchLabels(), 2);
+        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe", "Colour"), BlitzerDe.stretchColorLabels(), 0);
+        blitzerSwitch(body, BlitzerDe.KEY_GLOW, BlitzerDe.t("Bildschirmrand leuchtet", "Screen edges glow"),
+                BlitzerDe.t("Auf den letzten Metern leuchtet der Rand in dieser Farbe, bis du vorbei bist; die Route bleibt frei. Die Route selbst kann Maps nicht umfärben",
+                        "Over the last metres the edges glow in this colour until you pass; the route stays clear. Maps' own route line cannot be recoloured"));
+        blitzerSwitch(body, BlitzerDe.KEY_BADGE_FREE, BlitzerDe.t("Auch ohne Route", "Without a route too"),
+                BlitzerDe.t("Abzeichen und Leuchten auch ohne Navigation, auf der Straße, auf der du fährst (ab dem Warnabstand)",
+                        "Badge and glow without navigation too, on the road you drive (from the warning distance)"));
 
         heading(body, BlitzerDe.t("Gefahren", "Hazards"));
         blitzerMask(body, BlitzerDe.KEY_HAZARDS, BlitzerDe.t("Gefahren auf der Karte", "Hazards on the map"), BlitzerDe.hazardLabels(), BlitzerDe.H_ALL, BlitzerDe.H_DEFAULT);
@@ -811,22 +839,25 @@ public final class CustomizationActivity extends Activity {
         body.addView(note);
     }
 
-    /** Symbols: a kind, then its emoji (empty: the default). */
+    /** Symbols: one of the unified pair (or a kind), then its emoji (empty: the default). */
     private void chooseSymbol() {
-        String[] kinds = BlitzerDe.kindLabels();
-        String[] items = new String[kinds.length];
-        for (int i = 0; i < kinds.length; i++) items[i] = BlitzerDe.EMOJI[i] + "  " + kinds[i];
+        boolean byKind = BlitzerDe.BY_KIND;
+        String[] names = byKind ? BlitzerDe.kindLabels() : BlitzerDe.familyLabels();
+        String[] now = byKind ? BlitzerDe.EMOJI.clone() : new String[]{BlitzerDe.EMOJI_FIXED, BlitzerDe.EMOJI_MOBILE};
+        String[] items = new String[names.length];
+        for (int i = 0; i < names.length; i++) items[i] = now[i] + "  " + names[i];
         choose(BlitzerDe.t("Symbol für …", "Symbol for …"), items, -1, which -> {
+            String key = BlitzerDe.KEY_EMOJI + (byKind ? String.valueOf(which) : which == 0 ? "fixed" : "mobile");
             android.widget.EditText input = new android.widget.EditText(this);
-            input.setText(BlitzerDe.EMOJI[which]);
+            input.setText(now[which]);
             input.setSingleLine(true);
             new AlertDialog.Builder(this, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
-                    .setTitle(kinds[which])
+                    .setTitle(names[which])
                     .setMessage(BlitzerDe.t("Ein Emoji eingeben; leer = Standard", "Type an emoji; empty = default"))
                     .setView(input)
                     .setPositiveButton("OK", (d, w) -> {
                         String e = input.getText().toString().trim();
-                        BlitzerDe.prefs(this).edit().putString(BlitzerDe.KEY_EMOJI + which, e.isEmpty() ? null : e).commit();
+                        BlitzerDe.prefs(this).edit().putString(key, e.isEmpty() ? null : e).commit();
                         BlitzerDe.settingsChanged(this);
                         recreate();
                     })

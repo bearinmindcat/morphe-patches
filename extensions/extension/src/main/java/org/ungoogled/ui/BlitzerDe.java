@@ -79,13 +79,17 @@ public final class BlitzerDe {
             KEY_CHIP = "blitzer_chip", KEY_CHIP_POS = "blitzer_chip_pos", KEY_OVERLAY = "blitzer_overlay", KEY_NEW = "blitzer_new",
             KEY_MAX_AGE = "blitzer_max_age", KEY_EMOJI = "blitzer_emoji_", KEY_MERGE = "blitzer_merge",
             KEY_ALTERNATIVES = "blitzer_alternatives", KEY_AVOID = "blitzer_avoid", KEY_AVOID_ALL = "blitzer_avoid_all",
-            KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german";
+            KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german", KEY_SYMBOLS = "blitzer_symbols",
+            KEY_BADGE = "blitzer_badge", KEY_BADGE_RANGE = "blitzer_badge_range", KEY_BADGE_POS = "blitzer_badge_pos",
+            KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
+            KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
-                KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN};
+                KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -96,6 +100,12 @@ public final class BlitzerDe {
     static final int[] VOLUME_PERCENT = {100, 75, 50, 25};
     static final int[] CARD_ALPHA_PERCENT = {100, 90, 75, 60};
     static final int[] MAX_AGE_MINUTES = {0, 60, 120, 240, 480};
+    /** The badge: from how far ahead on the route, how high on the right of the screen. */
+    static final int[] BADGE_METRES = {1000, 2000, 3000, 5000};
+    static final float[] BADGE_TOP = {0.20f, 0.30f, 0.45f};
+    /** The last stretch before a camera: badge in colour, screen edges glowing; 0 = off. */
+    static final int[] STRETCH_METRES = {0, 100, 200, 300};
+    static final int[] STRETCH_COLORS = {0xFFFB8C00, 0xFFEA4335, 0xFFFBBC04, 0xFFA142F4};
 
     /** Whether Blitzer.de's texts are German (default) or English. */
     static volatile boolean GERMAN = true;
@@ -147,6 +157,32 @@ public final class BlitzerDe {
                 t("Älter als 8 Std. ausblenden", "Hide older than 8 h")};
     }
 
+    static String[] badgeRangeLabels() {
+        return new String[]{t("Ab 1 km", "From 1 km"), t("Ab 2 km", "From 2 km"), t("Ab 3 km", "From 3 km"), t("Ab 5 km", "From 5 km")};
+    }
+
+    static String[] badgePositionLabels() {
+        return new String[]{t("Oben rechts", "Top right"), t("Rechts, etwas tiefer", "Right, a bit lower"), t("Rechts, Mitte", "Right, middle")};
+    }
+
+    static String[] stretchLabels() {
+        return new String[]{t("Aus", "Off"), t("Letzte 100 m", "Last 100 m"), t("Letzte 200 m", "Last 200 m"), t("Letzte 300 m", "Last 300 m")};
+    }
+
+    static String[] stretchColorLabels() {
+        return new String[]{"Orange", t("Rot", "Red"), t("Gelb", "Yellow"), t("Lila", "Purple")};
+    }
+
+    /** Unified: one symbol for fixed cameras, one for whatever comes and goes; or one per kind, as before. */
+    static String[] symbolModeLabels() {
+        return new String[]{t("Einheitlich: ", "Unified: ") + EMOJI_FIXED + t(" fest, ", " fixed, ") + EMOJI_MOBILE + t(" mobil", " mobile"),
+                t("Nach Art: ", "By kind: ") + android.text.TextUtils.join(" ", EMOJI)};
+    }
+
+    static String[] familyLabels() {
+        return new String[]{t("Feste Blitzer", "Fixed cameras"), t("Mobile Blitzer und Kontrollen", "Mobile traps and checks")};
+    }
+
     /** The camera kinds, as bits of KEY_SHOW and KEY_WARN_KINDS. */
     static final int G_MOBILE = 0, G_TRAILER = 1, G_FIXED = 2, G_RED = 3, G_SECTION = 4, G_POLICE = 5;
     static final int SHOW_ALL = (1 << 6) - 1;
@@ -159,6 +195,10 @@ public final class BlitzerDe {
 
     /** Default symbols per camera kind; each can be changed on the Blitzer.de page. */
     static final String[] KIND_EMOJI = {"🚓", "🚐", "📷", "🚦", "⏱️", "👮"};
+    /** The unified symbols: fixed cameras are always there, the others come and go. */
+    static final String SYMBOL_FIXED = "📷", SYMBOL_MOBILE = "🚨";
+    /** With the unified symbols, a police report is a loudspeaker, not the siren of a mobile trap. */
+    private static final String POLICE_REPORT = "📢";
 
     /** Hazards: blitzer.de's type codes, as bits of KEY_HAZARDS (index = bit). */
     static final String[] HAZARD_CODES = {"20", "21", "22", "23", "24", "25", "26", "29", "closure", "vwd"};
@@ -189,9 +229,11 @@ public final class BlitzerDe {
     // ---- the settings, live ---------------------------------------------------------------------
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
-            SECTION, BACKGROUND, SERVICE, CHIP, OVERLAY, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER;
+            SECTION, BACKGROUND, SERVICE, CHIP, OVERLAY, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND;
+    static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
-            CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE;
+            CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR;
+    static volatile String EMOJI_FIXED = SYMBOL_FIXED, EMOJI_MOBILE = SYMBOL_MOBILE;
     static volatile long TTL = 5 * 60_000L, MUTED_UNTIL;
     static volatile Set<String> COUNTRIES = Collections.emptySet();
     /** Muted cameras: "lat,lng" rounded to 4 decimals. */
@@ -236,6 +278,12 @@ public final class BlitzerDe {
     static void setStringSet(Context c, String key, Set<String> value) {
         prefs(c).edit().putStringSet(key, new HashSet<>(value)).commit();
         settingsChanged(c);
+    }
+
+    /** A symbol chosen on the Blitzer.de page, or [fallback]. */
+    private static String symbol(SharedPreferences p, String key, String fallback) {
+        String e = p.getString(key, null);
+        return e != null && !e.trim().isEmpty() ? e.trim() : fallback;
     }
 
     /** "All", "None" or the names of the bits set in [mask]. */
@@ -301,13 +349,22 @@ public final class BlitzerDe {
         CARD_ALPHA = choice(c, KEY_CARD_ALPHA, CARD_ALPHA_PERCENT.length, 1);
         CHIP_POS = choice(c, KEY_CHIP_POS, 3, 1);
         MAX_AGE = choice(c, KEY_MAX_AGE, MAX_AGE_MINUTES.length, 0);
+        BY_KIND = choice(c, KEY_SYMBOLS, 2, 0) == 1;
+        BADGE = pref(c, KEY_BADGE);
+        BADGE_LIMIT = pref(c, KEY_BADGE_LIMIT);
+        BADGE_FREE = pref(c, KEY_BADGE_FREE);
+        GLOW = pref(c, KEY_GLOW);
+        CARD = pref(c, KEY_CARD);
+        BADGE_RANGE = choice(c, KEY_BADGE_RANGE, BADGE_METRES.length, 1);
+        BADGE_POS = choice(c, KEY_BADGE_POS, BADGE_TOP.length, 0);
+        STRETCH = choice(c, KEY_STRETCH, STRETCH_METRES.length, 2);
+        STRETCH_COLOR = choice(c, KEY_STRETCH_COLOR, STRETCH_COLORS.length, 0);
+        EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);
+        EMOJI_MOBILE = symbol(p, KEY_EMOJI + "mobile", SYMBOL_MOBILE);
         MUTED_UNTIL = p.getLong(KEY_MUTED_UNTIL, 0);
         COUNTRIES = Collections.unmodifiableSet(stringSet(c, KEY_COUNTRIES));
         MUTED = Collections.unmodifiableSet(stringSet(c, KEY_MUTED));
-        for (int g = 0; g < EMOJI.length; g++) {
-            String e = p.getString(KEY_EMOJI + g, null);
-            EMOJI[g] = e != null && !e.trim().isEmpty() ? e.trim() : KIND_EMOJI[g];
-        }
+        for (int g = 0; g < EMOJI.length; g++) EMOJI[g] = symbol(p, KEY_EMOJI + g, KIND_EMOJI[g]);
         if (!ALERT) BlitzerWarn.clear();
         if (!cleaned) {
             cleaned = true;
@@ -1332,7 +1389,7 @@ public final class BlitzerDe {
 
     static boolean young(Cam cam) {
         int max = MAX_AGE_MINUTES[MAX_AGE];
-        return max == 0 || cam.reported == 0 || cam.group == G_FIXED || System.currentTimeMillis() - cam.reported <= max * 60_000L;
+        return max == 0 || cam.reported == 0 || fixed(cam) || System.currentTimeMillis() - cam.reported <= max * 60_000L;
     }
 
     /** On the map. */
@@ -1348,7 +1405,7 @@ public final class BlitzerDe {
     }
 
     static boolean isNew(Cam cam) {
-        return cam.reported > 0 && cam.group != G_FIXED && System.currentTimeMillis() - cam.reported < 30 * 60_000L;
+        return cam.reported > 0 && !fixed(cam) && System.currentTimeMillis() - cam.reported < 30 * 60_000L;
     }
 
     /** For SpeedCameras (merging): a Blitzer.de camera within 60 m of [lat],[lng] stands for the same one. */
@@ -1380,20 +1437,28 @@ public final class BlitzerDe {
     }
 
     /** For the map button: {in view (-1 when the view is unknown), around you, on the route}. */
+    /** Cameras in view (-1: view unknown), around you, on the route; then the fixed ones in view and around you. */
     static int[] counts() {
         View v = currentView();
-        int inView = v == null ? -1 : 0, mine = 0;
+        int inView = v == null ? -1 : 0, mine = 0, fixedInView = 0, fixedMine = 0;
         double[] g = gpsPosition();
         double radius = (Math.max(1, SpeedCameras.RING) + 1) * TILE;
         for (long key : loadedKeys()) {
             for (Cam cam : merged(key)) {
                 if (!shown(cam) || cam.hazard()) continue;
-                if (v != null && Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2) inView++;
-                if (g != null && Math.abs(cam.lat - g[0]) <= radius && Math.abs(cam.lng - g[1]) * Math.cos(Math.toRadians(g[0])) <= radius) mine++;
+                boolean f = fixed(cam);
+                if (v != null && Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2) {
+                    inView++;
+                    if (f) fixedInView++;
+                }
+                if (g != null && Math.abs(cam.lat - g[0]) <= radius && Math.abs(cam.lng - g[1]) * Math.cos(Math.toRadians(g[0])) <= radius) {
+                    mine++;
+                    if (f) fixedMine++;
+                }
             }
         }
         int route = System.currentTimeMillis() - routeAt < ROUTE_KEEP ? routeCount() : 0;
-        return new int[]{inView, mine, route};
+        return new int[]{inView, mine, route, fixedInView, fixedMine};
     }
 
     private static int routeCount() {
@@ -1478,10 +1543,14 @@ public final class BlitzerDe {
         int n = 0, hazards = 0;
         for (Cam cam : picked) {
             if (cam.hazard() && ++hazards > MAX_HAZARD_PINS) continue;
-            Object list = lists.get(cam.group);
-            if (list == null && !lists.containsKey(cam.group)) {
-                list = SavedOnMap.listInfo("ungoogled:blitzer:" + cam.group, "CUSTOM", "Blitzer.de · " + groupName(cam.group), emojiOf(cam));
-                lists.put(cam.group, list);
+            int key = listKey(cam);
+            Object list = lists.get(key);
+            if (list == null && !lists.containsKey(key)) {
+                // The symbol is part of the id: a new symbol is a new list, never one Maps kept with the old one.
+                String emoji = emojiOf(cam);
+                list = SavedOnMap.listInfo("ungoogled:blitzer:" + key + ":" + Integer.toHexString(emoji.hashCode()), "CUSTOM",
+                        "Blitzer.de · " + listName(cam), emoji);
+                lists.put(key, list);
             }
             Object item = SavedOnMap.item(0, 0, cam.lat, cam.lng, pinTitle(cam), details(cam), 0, list, false);
             if (item != null) {
@@ -1600,8 +1669,35 @@ public final class BlitzerDe {
         return kindLabels()[group];
     }
 
+    /**
+     * A fixed camera: always there (blitzer.de's codes 101 to 117, red light and section control included);
+     * everything else comes and goes -- mobile traps, trailers, checks.
+     */
+    static boolean fixed(Cam cam) {
+        return !cam.hazard() && cam.code.length() == 3 && cam.code.charAt(0) == '1';
+    }
+
+    /** Unified: one symbol for fixed, one for mobile, so a glance tells them apart; or one per kind. */
     static String emojiOf(Cam cam) {
-        return cam.hazard() ? HAZARD_EMOJI[cam.group - 100] : EMOJI[cam.group];
+        if (cam.hazard()) return !BY_KIND && "vwd".equals(cam.code) ? POLICE_REPORT : HAZARD_EMOJI[cam.group - 100];
+        if (BY_KIND) return EMOJI[cam.group];
+        return fixed(cam) ? EMOJI_FIXED : EMOJI_MOBILE;
+    }
+
+    /** The map list a pin belongs to -- each list has one symbol. */
+    private static int listKey(Cam cam) {
+        if (cam.hazard()) return cam.group;
+        return BY_KIND ? 10 + cam.group * 2 + (fixed(cam) ? 1 : 0) : fixed(cam) ? 50 : 51;
+    }
+
+    /** "Feste Blitzer", "Mobile Blitzer und Kontrollen"; by kind, "Rotlicht-Blitzer (fest)". */
+    private static String listName(Cam cam) {
+        if (cam.hazard()) return groupName(cam.group);
+        boolean f = fixed(cam);
+        if (!BY_KIND) return familyLabels()[f ? 0 : 1];
+        String name = groupName(cam.group);
+        boolean both = cam.group == G_RED || cam.group == G_SECTION || cam.group == G_POLICE;
+        return both ? name + (f ? t(" (fest)", " (fixed)") : t(" (mobil)", " (mobile)")) : name;
     }
 
     /** "Mobiler Blitzer · 50 km/h", "Stauende" */
@@ -1616,8 +1712,8 @@ public final class BlitzerDe {
     /** "Blitzer.de · gemeldet vor 25 Min. · bestätigt · Hauptstraße, Berlin" */
     static String details(Cam cam) {
         StringBuilder b = new StringBuilder("Blitzer.de");
-        if (cam.reported > 0 && cam.group != G_FIXED) b.append(" · ").append(t("gemeldet ", "reported ")).append(ago(cam.reported));
-        if (cam.confirmed && cam.group != G_FIXED && !cam.hazard()) b.append(" · ").append(t("bestätigt", "confirmed"));
+        if (cam.reported > 0 && !fixed(cam)) b.append(" · ").append(t("gemeldet ", "reported ")).append(ago(cam.reported));
+        if (cam.confirmed && !fixed(cam) && !cam.hazard()) b.append(" · ").append(t("bestätigt", "confirmed"));
         if (!cam.where.isEmpty()) b.append(" · ").append(cam.where);
         return b.toString();
     }
@@ -1628,6 +1724,12 @@ public final class BlitzerDe {
         if (min < 60) return t("vor " + min + " Min.", min + " min ago");
         if (min < 24 * 60) return t("vor " + (min / 60) + " Std.", (min / 60) + " h ago");
         return new SimpleDateFormat("d.M.", Locale.ROOT).format(new Date(at));
+    }
+
+    /** "350 m", "1,2 km" (German) or "1.2 km"; feet and miles where chosen. */
+    static String distance(double metres) {
+        String d = Ahead.distance(metres, PowerSaving.miles());
+        return GERMAN ? d.replace('.', ',') : d;
     }
 
     static String clock(long at) {

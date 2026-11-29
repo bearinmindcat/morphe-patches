@@ -5,7 +5,9 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -34,6 +36,9 @@ import java.util.Map;
  *    counting down at every fix; a tap puts it away for that camera, a long press offers muting it for good,
  *    muting all warnings for an hour, or reporting;
  *  - the screen's edges blinking as a warning starts (the middle stays clear, touches go through);
+ *  - the badge at the top right, "🚨 1,4 km (50)": the next camera on the route and the metres to it, from up to
+ *    5 km ahead; over the last 100 to 300 m it turns orange (or the colour chosen) with a bar filling up to the
+ *    camera, and the screen's edges glow in that colour until it is passed;
  *  - the Blitzer button on the map, "📷 12 · 🛣 3": cameras in view (or around you) and on your route; its menu
  *    shows or hides the pins, mutes the warnings, lists the route's cameras, reports, opens the settings;
  *  - the overview (beta): cameras as counted bubbles when zoomed out, where Maps hides its place pins.
@@ -47,7 +52,11 @@ final class BlitzerBanner {
     private static WeakReference<LinearLayout> card = new WeakReference<>(null);
     private static WeakReference<TextView> chip = new WeakReference<>(null);
     private static WeakReference<Overview> overview = new WeakReference<>(null);
+    private static WeakReference<LinearLayout> badge = new WeakReference<>(null);
+    private static WeakReference<Glow> edge = new WeakReference<>(null);
     private static TextView icon, distance, title, sub, speed;
+    private static TextView badgeIcon, badgeDistance, badgeLimit;
+    private static View badgeBar, badgeFill;
     /** The camera shown now, and one tapped away. */
     private static long showing, snoozed;
 
@@ -112,7 +121,7 @@ final class BlitzerBanner {
         if (c == null) return;
         showing = id;
         icon.setText(emoji);
-        distance.setText(Ahead.distance(metres, PowerSaving.miles()));
+        distance.setText(BlitzerDe.distance(metres));
         title.setText(what);
         sub.setText(details);
         sub.setVisibility(details == null || details.isEmpty() ? View.GONE : View.VISIBLE);
@@ -186,8 +195,14 @@ final class BlitzerBanner {
                     (BlitzerDe.CARD_POS == 2 ? Gravity.BOTTOM : Gravity.TOP) | Gravity.START);
             lp.leftMargin = dp(a, 12);
             // Top: below the turn card of navigation and the search bar; bottom: above Maps' bottom bar.
-            if (BlitzerDe.CARD_POS == 2) lp.bottomMargin = Math.round(dm.heightPixels * 0.22f);
-            else lp.topMargin = Math.round(dm.heightPixels * (BlitzerDe.CARD_POS == 1 ? 0.42f : 0.27f));
+            if (BlitzerDe.CARD_POS == 2) {
+                lp.bottomMargin = Math.round(dm.heightPixels * 0.22f);
+            } else {
+                int top = Math.round(dm.heightPixels * (BlitzerDe.CARD_POS == 1 ? 0.42f : 0.27f));
+                // Below the badge when both are at the top.
+                if (BlitzerDe.CARD_POS == 0 && BlitzerDe.BADGE && BlitzerDe.BADGE_POS == 0) top = Math.max(top, badgeTop(dm) + dp(a, 64));
+                lp.topMargin = top;
+            }
             decor.addView(c, lp);
             card = new WeakReference<>(c);
             return c;
@@ -249,10 +264,272 @@ final class BlitzerBanner {
         }
     }
 
+    // ---- the badge and the glow, on Maps' own screen ------------------------------------------
+
+    /**
+     * Main thread: the badge at the top right for the camera [metres] ahead: its symbol, the distance and
+     * ([vmax] above 0) the limit. Over the last [stretch] metres it turns [stretchColor] and a bar fills up to
+     * the camera; before that it is dark, edged in the camera's [color]. A tap opens its menu.
+     */
+    static void badge(String emoji, double metres, int vmax, int stretch, int color, int stretchColor) {
+        Activity a = host.get();
+        if (a == null || a.isFinishing() || !isMapsScreen(a)) return;
+        LinearLayout b = badge.get();
+        if (b == null || b.getParent() == null) b = buildBadge(a);
+        if (b == null) return;
+        String away = BlitzerDe.distance(metres);
+        badgeIcon.setText(emoji);
+        badgeDistance.setText(away);
+        badgeLimit.setText(vmax > 0 ? String.valueOf(vmax) : "");
+        badgeLimit.setVisibility(vmax > 0 ? View.VISIBLE : View.GONE);
+        GradientDrawable bg = (GradientDrawable) b.getBackground();
+        if (stretch > 0 && metres <= stretch) {
+            int ink = whiteReads(stretchColor) ? 0xFFFFFFFF : 0xFF202124;
+            bg.setColor((stretchColor & 0x00FFFFFF) | 0xF2000000);
+            bg.setStroke(dp(a, 2), 0xFFFFFFFF);
+            badgeDistance.setTextColor(ink);
+            ((GradientDrawable) badgeBar.getBackground()).setColor(ink == 0xFFFFFFFF ? 0x55FFFFFF : 0x40000000);
+            ((GradientDrawable) badgeFill.getBackground()).setColor(ink);
+            badgeFill.setPivotX(0f);
+            badgeFill.setScaleX((float) Math.max(0.03, Math.min(1.0, 1.0 - metres / stretch)));
+            badgeBar.setVisibility(View.VISIBLE);
+        } else {
+            bg.setColor(0xE6202124);
+            bg.setStroke(dp(a, 2), color);
+            badgeDistance.setTextColor(0xFFFFFFFF);
+            badgeBar.setVisibility(View.GONE);
+        }
+        b.setContentDescription("Blitzer.de: " + away);
+        if (b.getVisibility() != View.VISIBLE) {
+            b.animate().cancel();
+            b.setAlpha(0f);
+            b.setVisibility(View.VISIBLE);
+            b.animate().alpha(1f).setDuration(200).start();
+        }
+    }
+
+    /** Main thread: no badge (nothing ahead, or it is off). */
+    static void badgeHide() {
+        LinearLayout b = badge.get();
+        if (b == null || b.getVisibility() != View.VISIBLE) return;
+        b.animate().cancel();
+        b.animate().alpha(0f).setDuration(250).withEndAction(() -> b.setVisibility(View.GONE)).start();
+    }
+
+    private static int badgeTop(DisplayMetrics dm) {
+        return Math.round(dm.heightPixels * BlitzerDe.BADGE_TOP[BlitzerDe.BADGE_POS]);
+    }
+
+    private static LinearLayout buildBadge(Activity a) {
+        remove(badge.get());
+        try {
+            ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+            DisplayMetrics dm = a.getResources().getDisplayMetrics();
+            LinearLayout b = new LinearLayout(a);
+            b.setOrientation(LinearLayout.VERTICAL);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE6202124);
+            bg.setCornerRadius(dp(a, 16));
+            bg.setStroke(dp(a, 2), 0xFFEA4335);
+            b.setBackground(bg);
+            b.setPadding(dp(a, 10), dp(a, 6), dp(a, 10), dp(a, 6));
+            b.setElevation(dp(a, 6));
+            LinearLayout row = new LinearLayout(a);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            badgeIcon = text(a, 18, false, 0xFFFFFFFF);
+            row.addView(badgeIcon);
+            badgeDistance = text(a, 18, true, 0xFFFFFFFF);
+            badgeDistance.setGravity(Gravity.CENTER);
+            badgeDistance.setMinWidth(dp(a, 64));   // the badge keeps its width as the metres count down
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dl.leftMargin = dp(a, 4);
+            row.addView(badgeDistance, dl);
+            // The limit as a round sign: white, red ring.
+            badgeLimit = text(a, 11, true, 0xFF202124);
+            badgeLimit.setGravity(Gravity.CENTER);
+            badgeLimit.setIncludeFontPadding(false);
+            GradientDrawable sign = new GradientDrawable();
+            sign.setShape(GradientDrawable.OVAL);
+            sign.setColor(0xFFFFFFFF);
+            sign.setStroke(dp(a, 3), 0xFFEA4335);
+            badgeLimit.setBackground(sign);
+            LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(dp(a, 28), dp(a, 28));
+            ll.leftMargin = dp(a, 6);
+            row.addView(badgeLimit, ll);
+            b.addView(row);
+            // The bar of the last stretch: fills up to the camera.
+            FrameLayout bar = new FrameLayout(a);
+            GradientDrawable track = new GradientDrawable();
+            track.setColor(0x40000000);
+            track.setCornerRadius(dp(a, 3));
+            bar.setBackground(track);
+            View fill = new View(a);
+            GradientDrawable ink = new GradientDrawable();
+            ink.setColor(0xFF202124);
+            ink.setCornerRadius(dp(a, 3));
+            fill.setBackground(ink);
+            bar.addView(fill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 5));
+            bl.topMargin = dp(a, 5);
+            bar.setVisibility(View.GONE);
+            b.addView(bar, bl);
+            badgeBar = bar;
+            badgeFill = fill;
+            b.setOnClickListener(v -> badgeMenu(a, v));
+            b.setVisibility(View.GONE);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+            lp.rightMargin = dp(a, 12);
+            lp.topMargin = badgeTop(dm);
+            decor.addView(b, lp);
+            badge = new WeakReference<>(b);
+            return b;
+        } catch (Throwable t) {
+            BlitzerDe.log("badge: " + t);
+            return null;
+        }
+    }
+
+    private static void badgeMenu(Activity a, View anchor) {
+        BlitzerDe.Cam cam = BlitzerWarn.current();
+        PopupMenu menu = new PopupMenu(a, anchor);
+        Menu m = menu.getMenu();
+        if (cam != null) m.add(0, 0, 0, BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam)).setEnabled(false);
+        if (cam != null && !cam.hazard()) m.add(0, 1, 0, BlitzerDe.t("Vor diesem Blitzer nie mehr warnen", "Never warn about this camera"));
+        m.add(0, 2, 0, BlitzerDe.t("Alle Warnungen 1 Stunde stumm", "Mute all warnings for an hour"));
+        List<Object[]> route = BlitzerDe.routeList();
+        if (!route.isEmpty()) m.add(0, 3, 0, BlitzerDe.t("Blitzer auf der Route (", "Cameras on the route (") + route.size() + ")");
+        m.add(0, 4, 0, BlitzerDe.t("Abzeichen ausschalten", "Turn the badge off"));
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1: if (cam != null) BlitzerWarn.mute(a, cam); break;
+                case 2: BlitzerWarn.muteAll(a, 60); break;
+                case 3: routeList(a); break;
+                case 4:
+                    BlitzerDe.set(a, BlitzerDe.KEY_BADGE, false);
+                    android.widget.Toast.makeText(a, BlitzerDe.t("Abzeichen aus. Wieder an: Blitzer.de-Einstellungen",
+                            "Badge off. On again: Blitzer.de settings"), android.widget.Toast.LENGTH_LONG).show();
+                    break;
+                default: break;
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    /** Whether white reads better on [color] than near-black (WCAG contrast). */
+    private static boolean whiteReads(int color) {
+        double l = 0.2126 * linear((color >> 16) & 0xFF) + 0.7152 * linear((color >> 8) & 0xFF) + 0.0722 * linear(color & 0xFF);
+        return 1.05 / (l + 0.05) > (l + 0.05) / 0.066;
+    }
+
+    private static double linear(int v) {
+        double c = v / 255.0;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    /**
+     * Main thread: while [on], the screen's edges glow in [color] -- the last metres before a camera, until it is
+     * passed. Only the edges, so the route in the middle stays clear; touches go through.
+     */
+    static void glow(boolean on, int color) {
+        final Glow current = edge.get();
+        if (!on) {
+            if (current != null && current.lit) {
+                current.lit = false;
+                current.animate().cancel();
+                current.animate().alpha(0f).setDuration(300).withEndAction(() -> current.setVisibility(View.GONE)).start();
+            }
+            return;
+        }
+        Activity a = host.get();
+        if (a == null || a.isFinishing() || !isMapsScreen(a)) return;
+        try {
+            Glow g = current;
+            if (g == null || g.getParent() == null) {
+                remove(g);
+                g = new Glow(a);
+                g.setVisibility(View.GONE);
+                ((ViewGroup) a.getWindow().getDecorView()).addView(g, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                edge = new WeakReference<>(g);
+                // The card, the badge and the button stay above it.
+                for (View v : new View[]{card.get(), badge.get(), chip.get()}) if (v != null && v.getParent() != null) v.bringToFront();
+            }
+            g.tint(color);
+            if (!g.lit) {
+                g.lit = true;
+                g.animate().cancel();
+                if (g.getVisibility() != View.VISIBLE) g.setAlpha(0f);
+                g.setVisibility(View.VISIBLE);
+                g.animate().alpha(1f).setDuration(300).start();
+            }
+        } catch (Throwable t) {
+            BlitzerDe.log("glow: " + t);
+        }
+    }
+
+    /** The edges' glow: each side shades from the colour to clear, 40 dp in. */
+    static final class Glow extends View {
+        boolean lit;
+        private final Paint paint = new Paint();
+        private final float depth;
+        private int color;
+        private Shader top, bottom, left, right;
+
+        Glow(Context c) {
+            super(c);
+            depth = 40 * c.getResources().getDisplayMetrics().density;
+            setClickable(false);
+            setFocusable(false);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setWillNotDraw(false);
+        }
+
+        void tint(int c) {
+            if (c == color && top != null) return;
+            color = c;
+            top = null;
+            invalidate();
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            top = null;
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int w = getWidth(), h = getHeight();
+            if (w == 0 || h == 0) return;
+            if (top == null) {
+                int solid = (color & 0x00FFFFFF) | 0xD9000000, clear = color & 0x00FFFFFF;
+                top = new LinearGradient(0, 0, 0, depth, solid, clear, Shader.TileMode.CLAMP);
+                bottom = new LinearGradient(0, h, 0, h - depth, solid, clear, Shader.TileMode.CLAMP);
+                left = new LinearGradient(0, 0, depth, 0, solid, clear, Shader.TileMode.CLAMP);
+                right = new LinearGradient(w, 0, w - depth, 0, solid, clear, Shader.TileMode.CLAMP);
+            }
+            paint.setShader(top);
+            canvas.drawRect(0, 0, w, depth, paint);
+            paint.setShader(bottom);
+            canvas.drawRect(0, h - depth, w, h, paint);
+            paint.setShader(left);
+            canvas.drawRect(0, 0, depth, h, paint);
+            paint.setShader(right);
+            canvas.drawRect(w - depth, 0, w, h, paint);
+        }
+    }
+
     // ---- the Blitzer button and the overview, on Maps' own screen ----------------------------
 
     private static boolean isMaps(Activity a) {
         return a != null && MAPS_ACTIVITY.equals(a.getClass().getName());
+    }
+
+    /** Any of Maps' own screens (navigation included), not one of ours such as the settings. */
+    private static boolean isMapsScreen(Activity a) {
+        return a != null && a.getClass().getName().startsWith("com.google.");
     }
 
     private static void attachMapViews(Activity a) {
@@ -301,7 +578,15 @@ final class BlitzerBanner {
             return;
         }
         int[] n = BlitzerDe.counts();
-        String text = "📷 " + (n[0] >= 0 ? n[0] : n[1]);
+        boolean inView = n[0] >= 0;
+        String text;
+        if (BlitzerDe.BY_KIND) {
+            text = "📷 " + (inView ? n[0] : n[1]);
+        } else {
+            // Fixed and mobile apart, with their own symbols: "📷 8 · 🚨 3".
+            int all = inView ? n[0] : n[1], fixed = inView ? n[3] : n[4];
+            text = BlitzerDe.EMOJI_FIXED + " " + fixed + " · " + BlitzerDe.EMOJI_MOBILE + " " + (all - fixed);
+        }
         if (n[2] > 0) text += " · 🛣️ " + n[2];
         int[] alts = BlitzerDe.alternativeCounts;
         if (alts != null && alts.length > 1 && !SpeedCameras.navigatingNow()) {
@@ -350,8 +635,8 @@ final class BlitzerBanner {
         for (int i = 0; i < items.length; i++) {
             BlitzerDe.Cam cam = (BlitzerDe.Cam) route.get(i)[0];
             double d = (Double) route.get(i)[1];
-            items[i] = Ahead.distance(d, PowerSaving.miles()) + "  " + BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam)
-                    + (cam.reported > 0 && cam.group != BlitzerDe.G_FIXED ? " · " + BlitzerDe.ago(cam.reported) : "");
+            items[i] = BlitzerDe.distance(d) + "  " + BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam)
+                    + (cam.reported > 0 && !BlitzerDe.fixed(cam) ? " · " + BlitzerDe.ago(cam.reported) : "");
         }
         new AlertDialog.Builder(a)
                 .setTitle(BlitzerDe.t("Blitzer auf der Route", "Cameras on the route"))
@@ -489,6 +774,10 @@ final class BlitzerBanner {
         chip = new WeakReference<>(null);
         remove(overview.get());
         overview = new WeakReference<>(null);
+        remove(badge.get());
+        badge = new WeakReference<>(null);
+        remove(edge.get());
+        edge = new WeakReference<>(null);
     }
 
     private static void remove(View v) {
