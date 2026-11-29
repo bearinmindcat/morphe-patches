@@ -76,6 +76,39 @@ final class BlitzerBanner {
         c.animate().alpha(0f).setDuration(250).withEndAction(() -> c.setVisibility(View.GONE)).start();
     }
 
+    /**
+     * Main thread: the screen's edges blink three times in the camera's colour -- a frame only, so the
+     * route in the middle stays in view, and touches go through to the map.
+     */
+    static void flash(boolean mobile) {
+        Activity a = host.get();
+        if (a == null || a.isFinishing()) return;
+        try {
+            ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+            View frame = new View(a);
+            GradientDrawable edge = new GradientDrawable();
+            edge.setColor(0x00000000);
+            edge.setStroke(dp(a, 12), mobile ? 0xCCEA4335 : 0xCCFBBC04);
+            edge.setCornerRadius(dp(a, 28));
+            frame.setBackground(edge);
+            frame.setClickable(false);
+            frame.setFocusable(false);
+            frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            frame.setAlpha(0f);
+            decor.addView(frame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            android.animation.ObjectAnimator blink = android.animation.ObjectAnimator.ofFloat(frame, "alpha", 0f, 1f, 0f, 1f, 0f, 1f, 0f);
+            blink.setDuration(1800);
+            blink.addListener(new android.animation.AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(android.animation.Animator animation) {
+                    if (frame.getParent() instanceof ViewGroup) ((ViewGroup) frame.getParent()).removeView(frame);
+                }
+            });
+            blink.start();
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "blitzer.de: flash", t);
+        }
+    }
+
     private static LinearLayout build(Activity a) {
         remove();
         try {

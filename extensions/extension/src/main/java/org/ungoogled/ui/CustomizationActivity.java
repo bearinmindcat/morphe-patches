@@ -598,6 +598,10 @@ public final class CustomizationActivity extends Activity {
             });
         });
         body.addView(when);
+        Switch flash = new Switch(this);
+        flash.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_FLASH));
+        body.addView(toggleRow("Flash the screen edges", "A coloured frame blinks three times as the warning starts; "
+                + "the route in the middle stays visible", flash));
         Switch follow = new Switch(this);
         follow.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_FOLLOW));
         body.addView(toggleRow("Follow the map", "Loads the cameras wherever you scroll the map to, from about city zoom; "
@@ -625,7 +629,7 @@ public final class CustomizationActivity extends Activity {
             });
         });
         body.addView(every);
-        Switch[] rest = {map, alert, follow, confirmed};
+        Switch[] rest = {map, alert, follow, confirmed, flash};
         View[] rows = {kinds, every, when};
         Runnable enable = () -> {
             boolean b = on.isChecked();
@@ -641,6 +645,7 @@ public final class CustomizationActivity extends Activity {
         alert.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_ALERT, checked));
         follow.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_FOLLOW, checked));
         confirmed.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_CONFIRMED, checked));
+        flash.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> BlitzerDe.set(this, BlitzerDe.KEY_FLASH, checked));
     }
 
     /** Runs [update] every second while this screen is open. */

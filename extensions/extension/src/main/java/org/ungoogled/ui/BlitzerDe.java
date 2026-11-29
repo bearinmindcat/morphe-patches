@@ -73,6 +73,7 @@ public final class BlitzerDe {
     public static final String KEY_SHOW = "blitzer_cameras_show";
     public static final String KEY_CONFIRMED = "blitzer_cameras_confirmed";
     public static final String KEY_WARN = "blitzer_cameras_warn";
+    public static final String KEY_FLASH = "blitzer_cameras_flash";
 
     /** How far ahead a camera is announced: by speed (25 s ahead, 300 m to 1.2 km), or a fixed distance. */
     static final String[] WARN_LABELS = {"By speed: 300 m to 1.2 km ahead", "200 m ahead", "300 m ahead", "500 m ahead", "800 m ahead", "1 km ahead"};
@@ -94,7 +95,7 @@ public final class BlitzerDe {
     };
     static final int SHOW_ALL = (1 << SHOW_LABELS.length) - 1;
 
-    static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY;
+    static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH;
     static volatile int SHOW = SHOW_ALL;
     static volatile long TTL = 5 * 60_000L;
     static volatile int WARN = 0;
@@ -251,6 +252,7 @@ public final class BlitzerDe {
         ALERT = ON && p.getBoolean(KEY_ALERT, true);
         FOLLOW = ON && p.getBoolean(KEY_FOLLOW, true);
         CONFIRMED_ONLY = p.getBoolean(KEY_CONFIRMED, false);
+        FLASH = ALERT && p.getBoolean(KEY_FLASH, true);
         SHOW = show(c);
         TTL = INTERVAL_MINUTES[interval(c)] * 60_000L;
         WARN = warn(c);
@@ -282,6 +284,7 @@ public final class BlitzerDe {
         placeLng = lng;
         placeAt = System.currentTimeMillis();
         pump();
+        redraw();   // what is already loaded there shows at once
     }
 
     /** From Steer.response: Google's driving route, [latLng] as lat, lng, lat, lng, ... */
@@ -803,25 +806,14 @@ public final class BlitzerDe {
                 }
             }
         }
-        double[] f = focus();
-        if (f != null) {
-            View v = view;
-            boolean looking = FOLLOW && v != null && SystemClock.uptimeMillis() - v.at < VIEW_KEEP;
-            double radius = looking ? Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))) : (Math.max(1, SpeedCameras.RING) + 1) * TILE;
-            final double lat = f[0], lng = f[1], k = Math.cos(Math.toRadians(lat));
-            List<Cam> near = new ArrayList<>();
-            for (List<Cam> t : TILES.values()) {
-                for (Cam cam : t) {
-                    if (Math.abs(cam.lat - lat) > radius || Math.abs(cam.lng - lng) * k > radius) continue;
-                    if (shown(cam) && !ids.contains(cam.id)) near.add(cam);
-                }
-            }
-            Collections.sort(near, (a, b) -> Double.compare(sq(a, lat, lng, k), sq(b, lat, lng, k)));
-            for (Cam cam : near) {
-                if (picked.size() >= MAX_PINS || !ids.add(cam.id)) continue;
-                picked.add(cam);
-            }
+        // Then, each nearest first: around the place opened last (a search), where the map looks, around you.
+        View v = view;
+        boolean looking = FOLLOW && v != null && SystemClock.uptimeMillis() - v.at < VIEW_KEEP;
+        if (!Double.isNaN(placeLat) && System.currentTimeMillis() - placeAt < PLACE_KEEP) {
+            nearest(picked, ids, placeLat, placeLng, 0.4, 300);
         }
+        if (looking) nearest(picked, ids, v.lat, v.lng, Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))), MAX_PINS);
+        if (!Double.isNaN(gpsLat)) nearest(picked, ids, gpsLat, gpsLng, (Math.max(1, SpeedCameras.RING) + 1) * TILE, MAX_PINS);
         Map<Integer, Object> lists = new HashMap<>();
         int n = 0;
         List<Cam> chosen = picked;
@@ -839,6 +831,26 @@ public final class BlitzerDe {
         }
         drawn = n;
         pinsPicked = chosen.size();
+    }
+
+    /** Adds to [picked] up to [quota] shown cameras within [radius] degrees of [lat],[lng], nearest first. */
+    private static void nearest(List<Cam> picked, Set<Long> ids, double lat, double lng, double radius, int quota) {
+        final double k = Math.cos(Math.toRadians(lat));
+        List<Cam> near = new ArrayList<>();
+        for (List<Cam> t : TILES.values()) {
+            for (Cam cam : t) {
+                if (Math.abs(cam.lat - lat) > radius || Math.abs(cam.lng - lng) * k > radius) continue;
+                if (shown(cam) && !ids.contains(cam.id)) near.add(cam);
+            }
+        }
+        Collections.sort(near, (a, b) -> Double.compare(sq(a, lat, lng, k), sq(b, lat, lng, k)));
+        int added = 0;
+        for (Cam cam : near) {
+            if (added >= quota || picked.size() >= MAX_PINS) break;
+            if (!ids.add(cam.id)) continue;
+            picked.add(cam);
+            added++;
+        }
     }
 
     private static double sq(Cam c, double lat, double lng, double k) {
@@ -938,6 +950,7 @@ public final class BlitzerDe {
             if (warned.size() > 200) warned.values().removeIf(t -> now - t > 10 * 60_000L);
             android.util.Log.i("UA", "blitzer.de ahead: " + what + ", " + Math.round(hit.metres) + " m" + (hit.onRoute ? " on the route" : ""));
             Chime.camera();
+            if (FLASH) BlitzerBanner.flash(mobile);
         }
     }
 
