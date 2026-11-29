@@ -792,6 +792,51 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
     )
 }
 
+/** The pin label builder's smallest zoom for a list's pins, handed to BlitzerDe.pinZoom with the pin. */
+private fun BytecodePatchContext.hookPinZoom() {
+    var found: Pair<String, Method>? = null
+    var at = -1
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+        for (m in cd.methods) {
+            val c = m.implementation?.instructions?.toList() ?: continue
+            for (k in 0 until c.size - 4) {
+                val a = c[k]
+                if (a.opcode != Opcode.CONST_16 || (a as NarrowLiteralInstruction).narrowLiteral != 14) continue
+                val r = (a as OneRegisterInstruction).registerA
+                val zero = c[k + 2]
+                val three = c[k + 3]
+                val shl = c[k + 4]
+                if (c[k + 1].opcode !in setOf(Opcode.GOTO, Opcode.GOTO_16, Opcode.GOTO_32)) continue
+                if (zero.opcode != Opcode.CONST_4 || (zero as NarrowLiteralInstruction).narrowLiteral != 0 || (zero as OneRegisterInstruction).registerA != r) continue
+                if (three.opcode != Opcode.CONST_4 || (three as NarrowLiteralInstruction).narrowLiteral != 3) continue
+                if (shl.opcode != Opcode.SHL_INT_2ADDR || (shl as TwoRegisterInstruction).registerA != r) continue
+                if (found != null) throw PatchException("more than one pin zoom")
+                found = cd.type to m
+                at = k + 4
+            }
+        }
+    }
+    val (owner, ref) = found ?: throw PatchException("the pin zoom not found")
+    val method = mutableClassDefBy(owner).methods.single { it.name == ref.name && it.parameterNames() == ref.parameterNames() }
+    val code = method.implementation!!.instructions.toList()
+    val zoom = (code[at] as TwoRegisterInstruction).registerA
+    // The pin: the receiver of the last no-argument boolean getter before the 14.
+    val item = code.subList(maxOf(0, at - 12), at).lastOrNull { i ->
+        i.opcode == Opcode.INVOKE_VIRTUAL && i.methodOf()?.let { it.returnType == "Z" && it.parameterTypes.isEmpty() } == true
+    }?.let { (it as FiveRegisterInstruction).registerC } ?: throw PatchException("the pin of the pin zoom not found")
+    if (item > 15 || zoom > 15) throw PatchException("pin zoom registers out of reach")
+    method.addInstructionsAtLabel(
+        at,
+        """
+            invoke-static { v$item, v$zoom }, Lorg/ungoogled/ui/BlitzerDe;->pinZoom(Ljava/lang/Object;I)I
+            move-result v$zoom
+        """,
+    )
+    replaceStub("Lorg/ungoogled/ui/BlitzerDe;", "pinZoomHooked", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
+    logger.info("Blitzer.de: pin zoom through $owner->${ref.name}")
+}
+
 /** The names of an enum's constants, from its <clinit>. */
 private fun enumNames(classDef: ClassDef): List<String> =
     classDef.methods.firstOrNull { it.name == "<clinit>" }?.implementation?.instructions
@@ -813,9 +858,20 @@ val blitzerCamerasPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_MAPS)
     // Location and pins are the speed cameras' (SpeedCameras); BlitzerDe is their Blitzer.de part.
     dependsOn(speedCamerasPatch)
+    // Google's routes reach Blitzer.de through the directions hook (cameras along the route, warnings on it),
+    // whether or not Avoid Flock cameras is chosen.
+    dependsOn(steerHookPatch)
 
     execute {
         markPatched("blitzerCamerasPatched")
+
+        // Pins further out: Maps' pin label builder gives a list's pins the smallest zoom 14 (const/16 14;
+        // goto; const/4 0; const/4 3; shl-int/2addr): BlitzerDe.pinZoom picks ours. Best effort.
+        try {
+            hookPinZoom()
+        } catch (e: Exception) {
+            logger.warning("Blitzer.de: pins keep Maps' zoom: $e")
+        }
 
         // The last metres before a camera on Maps' own route line: best effort, like following the map. What
         // is not found is written where the Blitzer.de page shows it.

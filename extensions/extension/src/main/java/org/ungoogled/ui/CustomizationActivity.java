@@ -761,6 +761,10 @@ public final class CustomizationActivity extends Activity {
                         "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
 
 
+        if (BlitzerDe.pinZoomHooked()) {
+            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 2);
+        }
+
         heading(body, BlitzerDe.t("In diesem Gebiet suchen", "Search this area"));
         blitzerSwitch(body, BlitzerDe.KEY_SEARCH_BUTTON, BlitzerDe.t("Knopf „In diesem Gebiet suchen“", "Search this area button"),
                 BlitzerDe.t("Eigener Knopf oben in der Mitte, sobald du die Karte in ein Gebiet ohne geladene Blitzer schiebst; verschiebbar",

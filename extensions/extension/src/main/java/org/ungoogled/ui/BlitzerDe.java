@@ -86,7 +86,7 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -179,6 +179,14 @@ public final class BlitzerDe {
                 t("Orange (wie langsamer Verkehr)", "Orange (like slower traffic)"), t("Rot (wie Stau)", "Red (like a jam)")};
     }
 
+    /** From which zoom the pins show; Maps' own list pins start at 14 (city), 0 = always. */
+    static final int[] PIN_ZOOMS = {14, 12, 10, 8, 0};
+
+    static String[] pinZoomLabels() {
+        return new String[]{t("Ab Stadt-Zoom (wie Maps)", "From city zoom (as Maps)"), t("Etwas weiter raus", "A bit further out"),
+                t("Region (Standard)", "Region (default)"), t("Weit raus", "Far out"), t("Immer", "Always")};
+    }
+
     static String[] routeWidthLabels() {
         return new String[]{t("Schmal", "Narrow"), "Normal", t("Breit", "Wide")};
     }
@@ -252,7 +260,7 @@ public final class BlitzerDe {
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
-            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1;
+            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 2;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
     static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
@@ -385,6 +393,7 @@ public final class BlitzerDe {
         // Its own key since 1.7.1: the own colours drew a gap in the route before.
         ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, BlitzerRoute.COLOURS.length, 1);
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
+        PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 2);
         DRAG = pref(c, KEY_DRAG);
         BADGE_VERTICAL = choice(c, KEY_BADGE_VERTICAL, 2, 0) == 1;
         CHIP_VERTICAL = choice(c, KEY_CHIP_VERTICAL, 2, 0) == 1;
@@ -687,16 +696,19 @@ public final class BlitzerDe {
             if (idle && mine.contains(key) && FETCHED.containsKey(key)) continue;
             if (!fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
         }
+        // The route ahead (the next squares from where you are) as fresh as around you, mobile traps included;
+        // the rest of it every half hour.
+        Set<Long> ahead = routeOn ? routeAhead() : Collections.emptySet();
         if (routeOn) for (long key : routeTiles) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            if (!fresh(FETCHED, key, now, ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
+            if (!fresh(FETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
         }
         if (hazards) {
             for (long key : want) {
                 if (idle && mine.contains(key) && HFETCHED.containsKey(key)) continue;
                 if (!fresh(HFETCHED, key, now, TTL)) job(jobs, queued, HAZ, block(key));
             }
-            if (routeOn) for (long key : routeTiles) if (!fresh(HFETCHED, key, now, ROUTE_REFETCH)) job(jobs, queued, HAZ, block(key));
+            if (routeOn) for (long key : routeTiles) if (!fresh(HFETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, HAZ, block(key));
         }
         if (jobs.isEmpty() && now >= offlineNotBefore) {
             Long box = nextOfflineBox();
@@ -718,6 +730,20 @@ public final class BlitzerDe {
                 busy = false;
             }
         });
+    }
+
+    /** The route's next 16 squares from the one you are in (from its start while you are not on it). */
+    private static Set<Long> routeAhead() {
+        List<Long> keys = routeTiles;
+        Set<Long> out = new HashSet<>();
+        if (keys == null || keys.isEmpty()) return out;
+        int from = 0;
+        if (!Double.isNaN(gpsLat)) {
+            int at = keys.indexOf(tile(gpsLat, gpsLng));
+            if (at >= 0) from = at;
+        }
+        for (int i = from; i < keys.size() && out.size() < 16; i++) out.add(keys.get(i));
+        return out;
     }
 
     private static void job(List<long[]> jobs, Set<Long> queued, int family, long block) {
@@ -1630,12 +1656,33 @@ public final class BlitzerDe {
             }
             Object item = SavedOnMap.item(0, 0, cam.lat, cam.lng, pinTitle(cam), details(cam), 0, list, false);
             if (item != null) {
+                synchronized (PIN_ITEMS) {
+                    PIN_ITEMS.add(item);
+                }
                 out.add(item);
                 n++;
             }
         }
         drawn = n;
         pinsPicked = picked.size();
+    }
+
+    /** The pins handed to Maps, to tell them from Maps' own places. */
+    private static final Set<Object> PIN_ITEMS = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    /** Rewritten by the patch: whether Maps asks [pinZoom] for its pins' smallest zoom. */
+    static boolean pinZoomHooked() { return false; }
+
+    /**
+     * From the patched pin label builder: the smallest zoom a pin shows at. Maps gives a list's pins 14 (city
+     * zoom), Home and Work 0; ours get the zoom chosen.
+     */
+    public static int pinZoom(Object item, int zoom) {
+        if (item == null) return zoom;
+        synchronized (PIN_ITEMS) {
+            if (!PIN_ITEMS.contains(item)) return zoom;
+        }
+        return PIN_ZOOMS[Math.max(0, Math.min(PIN_ZOOMS.length - 1, PIN_ZOOM))];
     }
 
     /** Adds to [picked] up to [quota] shown cameras and hazards within [radius] degrees of [lat],[lng], nearest first. */
