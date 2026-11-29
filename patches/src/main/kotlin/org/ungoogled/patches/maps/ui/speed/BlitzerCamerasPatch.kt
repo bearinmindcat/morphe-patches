@@ -222,6 +222,11 @@ private fun Instruction.fieldOf() = (this as? ReferenceInstruction)?.reference a
 private fun Instruction.methodOf() = (this as? ReferenceInstruction)?.reference as? MethodReference
 private fun MethodReference.parameterNames() = parameterTypes.map { it.toString() }
 private fun isPublic(flags: Int) = AccessFlags.PUBLIC.isSet(flags)
+/** Opcodes by set, not by name: dexlib2's Opcode has a `name` field of its own ("const/4"). */
+private val LITERALS = setOf(Opcode.CONST_4, Opcode.CONST_16, Opcode.CONST, Opcode.CONST_HIGH16)
+private val FIELD_READS = setOf(
+    Opcode.IGET, Opcode.IGET_WIDE, Opcode.IGET_OBJECT, Opcode.IGET_BOOLEAN, Opcode.IGET_BYTE, Opcode.IGET_CHAR, Opcode.IGET_SHORT,
+)
 
 /** A protobuf enum's numbers by name, from its <clinit>: each constant is <init>(name, ordinal, number). */
 private fun enumNumbers(classDef: ClassDef): Map<String, Int> {
@@ -230,7 +235,7 @@ private fun enumNumbers(classDef: ClassDef): Map<String, Int> {
     val strings = HashMap<Int, String>()
     val out = HashMap<String, Int>()
     for (i in code) {
-        if (i is NarrowLiteralInstruction && i is OneRegisterInstruction && i.opcode.name.startsWith("CONST")) {
+        if (i is NarrowLiteralInstruction && i is OneRegisterInstruction && i.opcode in LITERALS) {
             literals[i.registerA] = i.narrowLiteral
             strings.remove(i.registerA)
         } else if (i.opcode == Opcode.CONST_STRING || i.opcode == Opcode.CONST_STRING_JUMBO) {
@@ -381,7 +386,7 @@ private fun BytecodePatchContext.hookRouteColour(): Segments? {
         if (caseRead < 0) missing("a styled segment's case")
         val caseField = after[caseRead].fieldOf()!!.name
         val caseValue = after.drop(caseRead).firstNotNullOfOrNull { i ->
-            (i as? NarrowLiteralInstruction)?.takeIf { i.opcode.name.startsWith("CONST") }?.narrowLiteral
+            (i as? NarrowLiteralInstruction)?.takeIf { i.opcode in LITERALS }?.narrowLiteral
         } ?: missing("a styled segment's range case")
         val valueField = after.firstNotNullOfOrNull { i ->
             i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == segment && it.type == "Ljava/lang/Object;" }
@@ -723,7 +728,7 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
     val scratch = if (idCode.registerCount > idParams) 0 else {
         // No register of its own: `this`, when its first instruction writes it without reading it.
         val first = idCode.instructions.first()
-        val writes = first is TwoRegisterInstruction && first.registerA == idSelf && first.registerB != idSelf && first.opcode.name.startsWith("IGET")
+        val writes = first is TwoRegisterInstruction && first.registerA == idSelf && first.registerB != idSelf && first.opcode in FIELD_READS
         if (!writes) missing("a register for the style id hook")
         idSelf
     }
