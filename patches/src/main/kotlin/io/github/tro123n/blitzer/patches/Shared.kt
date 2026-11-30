@@ -88,14 +88,19 @@ internal fun Method.afterForeignHooks(): Int {
     return i
 }
 
-/** Replaces the stub [name] of [owner] (one of ours) with [smali]: static, package-private. */
+/**
+ * Replaces the stub [name] of [owner] (one of ours) with [smali]. Static, and public when the stub was: a stub Maps'
+ * own code calls (Steer.viasIterator) must stay reachable from Maps' packages, or Maps throws IllegalAccessError.
+ */
 internal fun BytecodePatchContext.replaceStub(owner: String, name: String, parameters: List<String>, returnType: String, registers: Int, smali: String) {
     val cls = mutableClassDefBy(owner)
-    cls.methods.remove(cls.methods.singleOrNull { it.name == name } ?: throw PatchException("$owner->$name not found"))
+    val stub = cls.methods.singleOrNull { it.name == name } ?: throw PatchException("$owner->$name not found")
+    val access = AccessFlags.STATIC.value or (stub.accessFlags and AccessFlags.PUBLIC.value)
+    cls.methods.remove(stub)
     cls.methods.add(
         ImmutableMethod(
             owner, name, parameters.map { ImmutableMethodParameter(it, null, null) }, returnType,
-            AccessFlags.STATIC.value, null, null, MutableMethodImplementation(registers),
+            access, null, null, MutableMethodImplementation(registers),
         ).toMutable().apply { addInstructions(0, smali) },
     )
 }

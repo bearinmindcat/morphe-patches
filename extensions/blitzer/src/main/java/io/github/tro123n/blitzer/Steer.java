@@ -215,8 +215,11 @@ public final class Steer {
         return vias(params, immutable(list));
     }
 
-    /** Rewritten by the patch: an iterator over viasFrom's list, of the iterator type Maps' builder works with. */
-    static Object viasIterator(Object params, Object iterator) {
+    /**
+     * Rewritten by the patch: an iterator over viasFrom's list, of the iterator type Maps' builder works with. Public:
+     * Maps' builder calls it (the patch keeps a stub's access).
+     */
+    public static Object viasIterator(Object params, Object iterator) {
         return iterator;
     }
 

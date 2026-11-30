@@ -128,15 +128,20 @@ for name, text in sources.items():
         if cls is None:
             continue   # a call into Maps' own classes
         method, params, ret = m.group(3), m.group(4).replace(' ', ''), m.group(5)
-        if '$' in params + ret:
-            continue   # written against a type of Maps', found at patch time
         header, methods = methods_of(cls)
         checked += 1
         if methods is None:
             problems.append(f'{name}: call into unknown class {cls}.{method}')
             continue
         desc = f'({params}){ret}'
-        matches = [a for a, d in methods.get(method, []) if d == desc]
+        if '$' in desc:
+            # Written against a type of Maps', found at patch time (a stub the patch rewrites): by name only.
+            matches = [a for a, d in methods.get(method, [])]
+            if len(matches) != 1:
+                problems.append(f'{name}: {cls}.{method} must be the one method of that name (found {len(matches)})')
+                continue
+        else:
+            matches = [a for a, d in methods.get(method, []) if d == desc]
         if not matches:
             problems.append(f'{name}: {cls}.{method}{desc} does not exist (the extension has {[d for _, d in methods.get(method, [])]})')
             continue
