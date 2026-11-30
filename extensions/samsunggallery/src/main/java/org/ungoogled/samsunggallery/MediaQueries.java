@@ -10,7 +10,10 @@ import android.text.TextUtils;
 import android.util.Log;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Gallery also asks Android's MediaStore directly, with Samsung's columns in the projection or the selection
@@ -18,9 +21,16 @@ import java.util.List;
  * ("Invalid token media_id", "Invalid column ..."), which Gallery does not expect: opening a photo from the timeline
  * crashed. Every query Gallery makes comes through here; one MediaStore refuses is answered from the media copy
  * (MediaMirror), which has Android's columns and Samsung's, or as nothing found where the copy has no such table.
+ * <p>
+ * Gallery also queries Samsung's OWN providers directly (CMH scene/face/tag analysis, SecMp, ...), which are
+ * signature-protected: a renamed/re-signed copy can never hold Samsung's permission for them, on any ROM, so the
+ * call answers with a SecurityException instead of a cursor. Those are not MediaStore and the copy has nothing to
+ * offer them either -- they are treated as an absent provider (no cursor), exactly as an unregistered authority
+ * would answer, instead of crashing Gallery.
  */
 public final class MediaQueries {
     private static final String TAG = "UA";
+    private static final Set<String> REFUSED = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     private MediaQueries() {
     }
@@ -29,8 +39,8 @@ public final class MediaQueries {
                                String[] args, String sortOrder) {
         try {
             return resolver.query(uri, projection, selection, args, sortOrder);
-        } catch (IllegalArgumentException | UnsupportedOperationException | SQLiteException e) {
-            if (!isMediaStore(uri)) throw e;
+        } catch (SecurityException | IllegalArgumentException | UnsupportedOperationException | SQLiteException e) {
+            if (!isMediaStore(uri)) return refusedOrThrow(uri, e);
             return fromMirror(resolver, uri, projection, selection, args, sortOrder, null, e);
         }
     }
@@ -39,8 +49,8 @@ public final class MediaQueries {
                                String[] args, String sortOrder, CancellationSignal signal) {
         try {
             return resolver.query(uri, projection, selection, args, sortOrder, signal);
-        } catch (IllegalArgumentException | UnsupportedOperationException | SQLiteException e) {
-            if (!isMediaStore(uri)) throw e;
+        } catch (SecurityException | IllegalArgumentException | UnsupportedOperationException | SQLiteException e) {
+            if (!isMediaStore(uri)) return refusedOrThrow(uri, e);
             return fromMirror(resolver, uri, projection, selection, args, sortOrder, null, e);
         }
     }
@@ -49,8 +59,8 @@ public final class MediaQueries {
                                CancellationSignal signal) {
         try {
             return resolver.query(uri, projection, queryArgs, signal);
-        } catch (IllegalArgumentException | UnsupportedOperationException | SQLiteException e) {
-            if (!isMediaStore(uri)) throw e;
+        } catch (SecurityException | IllegalArgumentException | UnsupportedOperationException | SQLiteException e) {
+            if (!isMediaStore(uri)) return refusedOrThrow(uri, e);
             Bundle a = queryArgs != null ? queryArgs : Bundle.EMPTY;
             String sort = a.getString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER);
             String[] columns = a.getStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS);
@@ -71,6 +81,20 @@ public final class MediaQueries {
 
     private static boolean isMediaStore(Uri uri) {
         return uri != null && "media".equals(uri.getAuthority());
+    }
+
+    /**
+     * A non-MediaStore query the copy cannot answer for either: a SecurityException means a protected Samsung
+     * provider refusing this app, answered as if it were simply not there (null, logged once per authority); any
+     * other exception is not this class of problem and keeps crashing, as before.
+     */
+    private static Cursor refusedOrThrow(Uri uri, RuntimeException e) {
+        if (!(e instanceof SecurityException)) throw e;
+        String authority = uri != null ? uri.getAuthority() : null;
+        if (REFUSED.add(String.valueOf(authority))) {
+            Log.w(TAG, "Samsung provider refused " + uri + ": " + e.getMessage());
+        }
+        return null;
     }
 
     /**
