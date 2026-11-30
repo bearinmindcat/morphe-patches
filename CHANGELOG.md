@@ -1,3 +1,24 @@
+## [2.0.0](https://github.com/tro123N/morphe-patches/compare/v1.17.0...v2.0.0) (2026-11-30)
+
+### ⚠ BREAKING CHANGES
+
+* only the Blitzer.de Morphe patch is left in this bundle.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01PCb53nnpXhhxKSVHkqYkLg
+
+### 🐛 Bug Fixes
+
+* closure days in German time; tests never go online ([2d9a1a5](https://github.com/tro123N/morphe-patches/commit/2d9a1a57ee260e2f289b90ce8202337ac29f5a0e))
+* Maps' directions builder may call the pass-through iterator stub (IllegalAccessError) ([9055e87](https://github.com/tro123N/morphe-patches/commit/9055e875a4bc04a100e81e7c0e08ee97989bfe04))
+* start hook in the onCreate Maps' Application inherits; settings say what this Maps version lacks ([46e93cb](https://github.com/tro123N/morphe-patches/commit/46e93cb19bb2f0a195ce969c77302c14aedf2975))
+
+### ✨ New Features
+
+* Blitzer.de Morphe patch, on its own for every Maps version ([18f0e66](https://github.com/tro123N/morphe-patches/commit/18f0e664bc28d12f1b466dafbedec81575e72d13))
+* Diagnose tells hooks in use from hooks only built in; reasons on one line ([9200fb4](https://github.com/tro123N/morphe-patches/commit/9200fb47d7b9dfd0908a5ced1580f306409a017b))
+* the patch is offered for bearinmind's already patched Maps (Ungoogled Maps) too ([f5dde33](https://github.com/tro123N/morphe-patches/commit/f5dde33a3327c2e8ad87dec2e9b21d789adfed21))
+
 ## [1.17.0](https://github.com/tro123N/morphe-patches/compare/v1.16.0...v1.17.0) (2026-11-30)
 
 ### ✨ New Features
