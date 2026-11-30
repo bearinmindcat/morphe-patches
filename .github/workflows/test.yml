@@ -113,7 +113,7 @@ jobs:
           mkdir -p emulator-apks
           ref=$(ls -d patched/*26.44.06* 2>/dev/null | head -1)
           [ -z "$ref" ] && ref=$(ls -d patched/* | head -1)
-          for v in renamed both ours; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
+          for v in renamed both seq ours; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
           # The stock APKM of that version too, for the root mount run.
           apkm="apks/$(basename "$ref").apkm"
           [ -f "$apkm" ] && cp "$apkm" emulator-apks/stock.apkm
@@ -153,6 +153,24 @@ jobs:
           name: emulator-apks
           path: emulator-apks
 
+      # Morphe's CLI and this bundle, to patch the emulator's own (older) Maps during the run.
+      - uses: actions/setup-java@v6.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: bundle
+
+      - name: Morphe CLI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p tools
+          gh release download -R MorpheApp/morphe-cli --pattern '*-all.jar' -D tools
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -187,34 +205,18 @@ jobs:
           name: emulator-results
           path: emulator-results
 
-      # Another Maps version than the APKMs: the emulator's own, years older, patched with this bundle alone. Each
-      # hook is optional, so a missing one is reported; the patch must still apply.
-      - uses: actions/setup-java@v6.0.0
-        if: always()
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: actions/download-artifact@v4
-        if: always()
-        with:
-          name: bundle
-          path: bundle
-
-      - name: Patch another Maps version (the emulator's own)
+      # Another Maps version than the APKMs: the emulator's own, years older, patched with this bundle alone during
+      # the run. Each hook is optional, so a missing one is reported; the patch must still apply.
+      - name: Check the patch on another Maps version (the emulator's own)
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          ls emulator-apks/system-maps/* > /dev/null 2>&1 || { echo "the emulator's own Maps was not kept"; exit 0; }
-          mkdir -p tools
-          gh release download -R MorpheApp/morphe-cli --pattern '*-all.jar' -D tools
-          export CLI_JAR=$(ls tools/*-all.jar | head -1) OURS_MPP=$(ls bundle/*.mpp | head -1) THEIRS_MPP=
-          APKM_DIR=emulator-apks/system-maps OUT_DIR=other-version bash tests/patch_test.sh
+          [ -d other-version ] || { echo "the emulator's own Maps was not patched"; exit 0; }
           find other-version -name '*.apk' -delete
-          HEADING="Patching another Maps version" SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_patch.py other-version
-          rc=$?
+          rc=0
+          HEADING="Patching another Maps version" SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_patch.py other-version || rc=1
           bash tests/publish_results.sh other-version "other-version-${{ github.ref_name }}.zip" || true
           exit $rc
 

@@ -28,6 +28,14 @@ internal val COMPATIBILITY_MAPS = Compatibility(
     appIconColor = 0xFFFFFF,
 )
 
+/** Maps already patched by bearinmind under its default new package name ("Change package name"), any version. */
+internal val COMPATIBILITY_UNGOOGLED_MAPS = Compatibility(
+    name = "Ungoogled Maps",
+    packageName = "org.ungoogled.android.apps.maps",
+    apkFileType = ApkFileType.APK,
+    appIconColor = 0xFFFFFF,
+)
+
 private const val INIT = "io.github.tro123n.blitzer.Init"
 private const val SETTINGS = "io.github.tro123n.blitzer.BlitzerSettings"
 private const val TILE = "io.github.tro123n.blitzer.BlitzerTile"
@@ -186,12 +194,12 @@ val blitzerPatch = bytecodePatch(
     description = "Blitzer.de in Google Maps: Live-Blitzer, Kontrollen, feste Blitzer, Staus, Baustellen, Sperrungen und " +
         "Gefahren als Pins auf Maps' eigener Karte, Warnungen auf der Route (Karte oben rechts mit Countdown, Ton, " +
         "Ansage, Vibration), Sperrungen umfahren, optional Waze-Meldungen (blau markiert). Alles in den eigenen " +
-        "Einstellungen schaltbar (lange auf die Karte oben rechts drücken, Kachel in den Schnelleinstellungen oder " +
-        "\"Blitzer.de\" am Maps-Symbol). Läuft mit jeder Maps-Version und neben den bearinmind-Patches: was eine " +
-        "Version nicht hergibt, fällt einzeln weg (Einstellungen > Diagnose).",
+        "Einstellungen schaltbar (das Blitzer-Kästchen oben rechts gedrückt halten oder \"Blitzer.de\" am " +
+        "Maps-Symbol). Ohne feste Versionsliste, auch zusammen mit den bearinmind-Patches oder auf bearinminds " +
+        "schon gepatchtem Maps: was eine Maps-Version nicht hergibt, fällt einzeln weg (Einstellungen > Diagnose).",
     default = true,
 ) {
-    compatibleWith(COMPATIBILITY_MAPS)
+    compatibleWith(COMPATIBILITY_MAPS, COMPATIBILITY_UNGOOGLED_MAPS)
     dependsOn(blitzerManifestPatch)
     extendWith("extensions/tro123n-blitzer.mpe")
 

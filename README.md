@@ -1,6 +1,6 @@
 # Blitzer.de Morphe patch
 
-Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen als Pins auf der Karte, Warnungen auf der Route, Sperrungen umfahren, auf Wunsch Waze-Meldungen (blau). Läuft mit jeder Maps-Version, auch zusammen mit den Patches von bearinmind.
+Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen als Pins auf der Karte, Warnungen auf der Route, Sperrungen umfahren, auf Wunsch Waze-Meldungen (blau). Ohne feste Versionsliste: lässt sich auf jede Maps-Version anwenden, allein, zusammen mit den Patches von bearinmind oder auf bearinminds schon gepatchtes Maps. Was eine Maps-Version nicht hergibt, fällt einzeln weg (Einstellungen → *Diagnose*).
 
 ## Einrichten
 
@@ -17,6 +17,6 @@ Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen
 
 ## Testen
 
-Jeder Push baut, testet und patcht Maps automatisch (allein und zusammen mit bearinmind, in beiden Reihenfolgen), danach läuft Maps im Emulator. Neue Maps-Version prüfen: APKM im Release `maps-apk` hochladen → *Actions* → *Test* → *Run workflow*.
+Jeder Push baut, testet und patcht Maps automatisch (allein, mit bearinmind in beiden Reihenfolgen, auf bearinminds fertigem APK und auf einer Jahre älteren Maps-Version), danach läuft Maps im Emulator. Routen und Navigation gibt Google dem Emulator nicht, auch nicht dem Original-Maps: die nur am Handy prüfen. Neue Maps-Version prüfen: APKM im Release `maps-apk` hochladen → *Actions* → *Test* → *Run workflow*.
 
 > In Deutschland dürfen Fahrer Blitzer-Warner während der Fahrt nicht benutzen (§ 23 Abs. 1c StVO).

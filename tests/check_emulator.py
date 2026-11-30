@@ -80,6 +80,20 @@ if not any('Pins auf der Karte' in t for t in diag):
     must.append('the Diagnose page did not show its rows')
 else:
     info.append('diagnose: ' + ', '.join(t for t in diag if t.startswith(('✅', '❌'))))
+    # Each hook's row says what the patch found in this Maps version.
+    rows = {'pins': 'Pins auf der Karte', 'zoom': 'Pins weit rausgezoomt', 'camera': 'Der Karte folgen',
+            'directions': 'Routen (Warnen auf der Route, Umfahren)', 'navigation': 'Navigation erkennen',
+            'mute': 'Stumm wie die Navigation', 'route': 'Route einfärben', 'lines': 'Sperrungen als Linie'}
+    found_hooks = dict(re.findall(r'(\w+)([+-])', started[0][1].split(',')[0])) if started else {}
+    for hook, row in rows.items():
+        if hook not in found_hooks:
+            continue
+        want = '✅ ' if found_hooks[hook] == '+' else '❌ '
+        shown = next((t[:2] for t in diag if t.endswith(row) and t.startswith(('✅', '❌'))), None)
+        if shown is None:
+            must.append(f'the Diagnose page has no row "{row}"')
+        elif shown != want:
+            must.append(f'the Diagnose page shows "{shown}{row}", but the patch reported the {hook} hook as "{found_hooks[hook]}"')
 if not blitzer(r'blitzer\.de: settings: page blitzer_map'):
     must.append('the settings page "blitzer_map" did not open')
 

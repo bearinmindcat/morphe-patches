@@ -5,7 +5,8 @@ For every Maps APKM:
   - ours: the patch applies, and on the reference version (REFERENCE, a part of the APKM's file name) every hook of it
     finds its place in Maps' code; on other versions missing hooks are reported, not failed (each is optional);
   - both and both-rev (bearinmind's bundle and ours, in either class loader order): ours applies with the same hooks as
-    alone, and every bearinmind patch that applies alone applies together with ours too.
+    alone, and every bearinmind patch that applies alone applies together with ours too;
+  - seq (ours on bearinmind's finished APK): ours applies with the same hooks as alone.
 Writes a summary in Markdown to SUMMARY (the GitHub step summary) when set.
 
 Usage: tests/check_patch.py <OUT_DIR>
@@ -87,6 +88,18 @@ for d in sorted(p for p in out_dir.iterdir() if p.is_dir()):
                             + ', '.join(f'{k} {our_hooks.get(k)} -> {h.get(k)}' for k in sorted(changed)))
         lines.append(f'- {run}: ours {"applied" if OURS in applied(res) else "NOT applied"}, '
                      f'{len(applied(res))} applied in all, {len(failed(res))} failed, success {res.get("success")}')
+    seq, log = load(d, 'seq')
+    if seq is None:
+        problems.append(f'{d.name}: seq: no report ({log.strip().splitlines()[-1:] if log else "no log"})')
+    else:
+        if OURS not in applied(seq) or not seq.get('success'):
+            problems.append(f'{d.name}: seq: ours not applied on bearinmind\'s APK: {failed(seq).get(OURS) or seq.get("failureReason")}')
+        h = hooks(log)
+        if {k for k, v in h.items() if v == 'ok'} != {k for k, v in our_hooks.items() if v == 'ok'}:
+            problems.append(f'{d.name}: seq: our hooks on bearinmind\'s APK differ from alone: {h}')
+        lines.append(f'- seq (ours on bearinmind\'s finished APK, {seq.get("packageName")}): '
+                     f'ours {"applied" if OURS in applied(seq) else "NOT applied"}, hooks '
+                     + ', '.join(f'{k} {"✅" if v == "ok" else "❌"}' for k, v in h.items()))
     renamed, log = load(d, 'renamed')
     if renamed is None:
         problems.append(f'{d.name}: renamed: no report')
