@@ -523,6 +523,44 @@ private val usageLogPatch = bytecodePatch(
 }
 
 /**
+ * The fast-scroll thumb (CompoundTexture) sizes itself from the themed fastScrollThumbDrawable's intrinsic size; off
+ * LG's ROM that theme attribute can resolve to a drawable with no intrinsic size (<= 0), and CanvasTexture asks
+ * Bitmap.createBitmap for that size unconditionally -- Gallery crashed opening the album view (issue #265). Floored
+ * to 1px right before the call, the narrowest point: covers the fast-scroll bar and any other CanvasTexture.
+ */
+private val textureSizePatch = bytecodePatch(
+    description = "Keeps Gallery's GL textures from asking for a zero-sized bitmap.",
+) {
+    execute {
+        val widthField = "Lcom/lge/gallery/ui/CanvasTexture;->mWidth:I"
+        val heightField = "Lcom/lge/gallery/ui/CanvasTexture;->mHeight:I"
+        val onGetBitmap = mutableClassDefBy("Lcom/lge/gallery/ui/CanvasTexture;").methods.firstOrNull {
+            it.name == "onGetBitmap" && it.parameterTypes.isEmpty() && it.returnType == "Landroid/graphics/Bitmap;"
+        } ?: throw PatchException("CanvasTexture.onGetBitmap not found")
+        if (onGetBitmap.implementation!!.instructions.none {
+                (it as? ReferenceInstruction)?.reference?.toString() == widthField
+            }) {
+            throw PatchException("CanvasTexture.onGetBitmap no longer reads mWidth directly")
+        }
+        onGetBitmap.addInstructions(
+            0,
+            """
+                iget v0, p0, $widthField
+                if-gtz v0, :ua_w_ok
+                const/4 v0, 0x1
+                iput v0, p0, $widthField
+                :ua_w_ok
+                iget v0, p0, $heightField
+                if-gtz v0, :ua_h_ok
+                const/4 v0, 0x1
+                iput v0, p0, $heightField
+                :ua_h_ok
+            """,
+        )
+    }
+}
+
+/**
  * LG's permission helper closes a screen that lacks permissions and asks for them on its own screen, which opens the
  * Gallery screen again once granted (Gallery relies on that: it has no permission result handler). The extension's
  * stand-in does the same through its own invisible screen, declared here.
@@ -560,7 +598,7 @@ val enableNonLgPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_LG_GALLERY)
     dependsOn(
         lgResourcesPatch, nativeLibrariesPatch, nativeCallsPatch, databasePatch, lgFrameworkIdsPatch, lgMembersPatch,
-        storagePatch, permissionScreenPatch, navigationBarPatch, usageLogPatch,
+        storagePatch, permissionScreenPatch, navigationBarPatch, usageLogPatch, textureSizePatch,
     )
     extendWith(LG_GALLERY_EXTENSION)
 }
