@@ -557,12 +557,12 @@ final class BlitzerBanner {
                 TextView main = text(a, 14, true, 0xFFFFFFFF);
                 // Not single-line: that clips the last symbol at the screen's edge.
                 main.setSingleLine(false);
-                main.setMaxLines(vertical ? 8 : 2);
+                main.setMaxLines(vertical ? 9 : 3);
                 main.setEllipsize(null);
                 main.setGravity(Gravity.CENTER);
                 main.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
                 main.setContentDescription("Blitzer.de");
-                main.setOnClickListener(v -> toggleCameras(a));
+                main.setOnClickListener(v -> tapped(a));
                 main.setOnLongClickListener(v -> {
                     chipMenu(a, v);
                     return true;
@@ -643,7 +643,11 @@ final class BlitzerBanner {
             parts.add(BlitzerDe.t("Routen ", "routes ") + b);
         }
         if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) parts.add("🔇");
-        setChip(c, android.text.TextUtils.join(BlitzerDe.CHIP_VERTICAL ? "\n" : " · ", parts), 0xFFFFFFFF);
+        String text = android.text.TextUtils.join(BlitzerDe.CHIP_VERTICAL ? "\n" : " · ", parts);
+        // What is going on: loading, up to date, paused for the request limit, offline.
+        String load = BlitzerDe.loadLine();
+        if (load != null) text += "\n" + load;
+        setChip(c, text, 0xFFFFFFFF);
     }
 
     private static String chipText;
@@ -660,12 +664,17 @@ final class BlitzerBanner {
         c.setText(text);
     }
 
-    /** The button's tap: the pins shown or hidden. */
-    private static void toggleCameras(Activity a) {
-        boolean show = !BlitzerDe.MAP;
-        BlitzerDe.set(a, BlitzerDe.KEY_MAP, show);
-        android.widget.Toast.makeText(a, show ? BlitzerDe.t("Blitzer eingeblendet", "Cameras shown") : BlitzerDe.t("Blitzer ausgeblendet", "Cameras hidden"),
-                android.widget.Toast.LENGTH_SHORT).show();
+    /**
+     * The button's tap: everything where the map looks and around you downloaded again now (the line under the counts
+     * shows it loading); with the pins hidden, they come back. Hiding them is in the long press's menu.
+     */
+    private static void tapped(Activity a) {
+        if (!BlitzerDe.MAP) {
+            BlitzerDe.set(a, BlitzerDe.KEY_MAP, true);
+            android.widget.Toast.makeText(a, BlitzerDe.t("Blitzer eingeblendet", "Cameras shown"), android.widget.Toast.LENGTH_SHORT).show();
+        }
+        BlitzerDe.refreshNow();
+        lastChipUpdate = 0;
         dataChanged();
     }
 

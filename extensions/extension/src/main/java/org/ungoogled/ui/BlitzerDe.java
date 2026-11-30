@@ -51,13 +51,13 @@ import java.util.concurrent.TimeUnit;
  * (tailback ends, accidents, obstacles ...), from the same request blitzer.de's own map makes
  * (www.blitzer.de/karte/api/markers).
  *
- * Where they are loaded: around you (the Camera download area), wherever you scroll the map to (when
- * BlitzerView found Maps' camera), around a place you open, and along the routes Google answers for
- * directions. Each 0.25-degree square is asked for again once it is older than the refresh interval
- * while Maps is open. Cameras and hazards are separate requests (the server caps an answer, and mixing
- * them would crowd cameras out in busy areas). Fixed cameras can be kept on the phone for a region or
- * all of Germany (Offline), for places without signal. Requests go one at a time, at least 1.5 s apart
- * and at most 40 in 5 minutes, because blitzer.de limits how often one address may ask.
+ * Where they are loaded, the most urgent first (one queue): the box the map shows (when BlitzerView found
+ * Maps' camera) and around you, then the route -- each asked for itself, everything once and what comes and
+ * goes (mobile cameras, jams, closures, traffic messages) every minute; then the 0.25-degree squares around,
+ * whole, as often as the refresh interval. Each answer replaces what was stored for its box: new points come,
+ * gone ones go, moved ones move. What the phone kept shows at once after a start. Fixed cameras can be kept on
+ * the phone for a region or all of Germany (Offline), for places without signal. Requests go one at a time, at
+ * least 1.5 s apart and at most 160 in 5 minutes, because blitzer.de limits how often one address may ask.
  *
  * The pins are drawn the way SpeedCameras draws its own (SavedOnMap); the warnings are BlitzerWarn's,
  * the cards, the badge and the map button BlitzerBanner's. Everything is chosen on the Blitzer.de
@@ -226,13 +226,11 @@ public final class BlitzerDe {
     static final String[] KIND_EMOJI = {"🚓", "🚐", "📷", "🚦", "⏱️", "👮"};
     /** The unified symbols: fixed cameras are always there, the others come and go. */
     static final String SYMBOL_FIXED = "📷", SYMBOL_MOBILE = "🚨";
-    /** With the unified symbols, a police report is a loudspeaker, not the siren of a mobile trap. */
-    private static final String POLICE_REPORT = "📢";
 
     /** Hazards: blitzer.de's type codes, as bits of KEY_HAZARDS (index = bit). */
     static final String[] HAZARD_CODES = {"20", "21", "22", "23", "24", "25", "26", "29", "closure", "vwd"};
     static final String[] HAZARD_EMOJI = {"🚗", "💥", "🚧", "⚠️", "🧊",
-            "🌫️", "🚧", "🔧", "⛔", "🚨"};
+            "🌫️", "🚧", "🔧", "⛔", "⚠️"};
     static final int H_ALL = (1 << HAZARD_CODES.length) - 1;
     /** All of them, roadworks included, as Blitzer.de's app shows them. */
     static final int H_DEFAULT = H_ALL;
@@ -241,7 +239,7 @@ public final class BlitzerDe {
         return new String[]{t("Stauende", "Tailback end"), t("Unfall", "Accident"), t("Tagesbaustelle", "Roadworks (today)"),
                 t("Hindernis", "Obstacle"), t("Glätte", "Slippery road"), t("Sichtbehinderung", "Poor visibility"),
                 t("Dauerbaustelle", "Long-term roadworks"), t("Pannenfahrzeug", "Broken-down vehicle"),
-                t("Sperrung", "Closure"), t("Polizeimeldung", "Police report")};
+                t("Sperrung", "Closure"), t("Verkehrsmeldung", "Traffic report")};
     }
 
     /** Countries where warnings can be switched off (KEY_COUNTRIES), ISO codes and names. */
@@ -393,7 +391,13 @@ public final class BlitzerDe {
         SAVER = pref(c, KEY_SAVER);
         SHOW = mask(c, KEY_SHOW, SHOW_ALL, SHOW_ALL);
         WARN_KINDS = mask(c, KEY_WARN_KINDS, SHOW_ALL, SHOW_ALL);
-        HAZARDS = mask(c, KEY_HAZARDS, H_ALL, H_DEFAULT);
+        int hazards = mask(c, KEY_HAZARDS, H_ALL, H_DEFAULT);
+        if (hazards != HAZARDS && cleaned) {
+            // Other hazards asked for: what was downloaded lacks them.
+            FETCHED.clear();
+            CELLS.clear();
+        }
+        HAZARDS = hazards;
         TTL = INTERVAL_MINUTES[choice(c, KEY_INTERVAL, INTERVAL_MINUTES.length, 2)] * 60_000L;
         WARN = choice(c, KEY_WARN, WARN_METRES.length, 0);
         SPEEDING = choice(c, KEY_SPEEDING, SPEEDING_TOLERANCE.length, 0);
@@ -461,17 +465,27 @@ public final class BlitzerDe {
     private static final String FIXED_TYPES = "101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
     /** Mobile and partly fixed cameras (trailers): what comes and goes, for the live refresh. */
     private static final String MOBILE_TYPES = "0,1,2,3,4,5,6,7,ts";
-    private static final String HAZARD_TYPES = android.text.TextUtils.join(",", HAZARD_CODES);
-    /** What a download is: cameras or hazards of 2 x 2 squares, or the offline store's fixed cameras of a 1-degree box. */
-    static final int CAMS = 0, HAZ = 1, FIXED = 2, MOB = 3;
+    /** Where the phone keeps what it downloaded: cameras, hazards, the offline store's fixed cameras. */
+    static final int CAMS = 0, HAZ = 1, FIXED = 2;
+    /**
+     * What a download asks for: everything (the cameras and the hazards shown), what comes and goes (mobile cameras
+     * and every hazard but long-term roadworks -- jams, accidents, closures, traffic messages ...), or the offline
+     * store's fixed cameras. Cameras and hazards go in one request: one answer, one tree of grouped boxes.
+     */
+    static final int F_ALL = 10, F_LIVE = 11, F_FIXED = 12;
 
     static final double TILE = 0.25;
+    /** The live refresh's grid: 1/16 of a square, about 1.7 x 1.1 km. */
+    static final double CELL = TILE / 16;
     private static final int MAX_PINS = 2500, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 1500, MAX_TILES_KEPT = 800, MAX_VIEW_TILES = 64;
-    private static final int MAX_JOBS_A_RUN = 12, BUDGET = 160, OFFLINE_HEADROOM = 40;
+    /** Requests in 5 minutes: all of them; whole squares leave the last 35 to what is near (live), the offline download 60. */
+    private static final int BUDGET = 160, TILES_HEADROOM = 35, OFFLINE_HEADROOM = 60;
     private static final long BUDGET_WINDOW = 5 * 60_000L, GAP_MS = 1500;
     static final float MIN_LOAD_ZOOM = 8f;
+    /** From this zoom (a city, a bit more) the box the map shows is asked for itself, first, then the squares around. */
+    static final float LIVE_ZOOM = 11f;
     private static final long PLACE_KEEP = 30 * 60_000L, ROUTE_KEEP = 3 * 3600_000L, ROUTE_REFETCH = 30 * 60_000L;
-    private static final long FILE_KEEP = 24 * 3600_000L, FIXED_KEEP = 30L * 24 * 3600_000L;
+    private static final long FIXED_KEEP = 30L * 24 * 3600_000L;
     static final long VIEW_KEEP = 30 * 60_000L;
     private static final double ROUTE_MATCH_M = 80;
     /** Our ids: never an OpenStreetMap node id in SpeedCameras' alert bookkeeping. */
@@ -494,6 +508,21 @@ public final class BlitzerDe {
         final String note;
         /** A closure's closed stretch, in its direction of travel (Google's encoded polyline); "" for none. */
         String line = "";
+        /** A jam's delay in seconds and its length in km (Blitzer.de's traffic data); 0 when not given. */
+        int delay;
+        double km;
+        /**
+         * When a traffic message or a closure applies: from, until (ms, 0: not said), and a daily window in minutes
+         * after midnight (-1: none). Shown only then (Blitzer.de's app does the same).
+         */
+        long from, until;
+        long dayFrom = -1, dayUntil = -1;
+        /** When it was last confirmed (ms, 0: not said), how often it was, Blitzer.de's description (fixed cameras). */
+        long confirmedAt;
+        int confirmations;
+        String desc = "";
+        /** A traffic message's symbol, worked out once from its words. */
+        String symbol;
 
         Cam(long id, double lat, double lng, String code, int vmax, long reported, boolean confirmed, String where, int group) {
             this(id, lat, lng, code, vmax, reported, confirmed, where, group, "");
@@ -513,11 +542,14 @@ public final class BlitzerDe {
     }
 
     private static final Map<Long, List<Cam>> TILES = new ConcurrentHashMap<>(), HTILES = new ConcurrentHashMap<>(), FTILES = new ConcurrentHashMap<>();
-    /** When each square was last downloaded (System.currentTimeMillis()). */
-    private static final Map<Long, Long> FETCHED = new ConcurrentHashMap<>(), HFETCHED = new ConcurrentHashMap<>(),
-            MFETCHED = new ConcurrentHashMap<>();
-    /** Squares the offline store has no file for (so the disk is not asked again). */
-    private static final Set<Long> FMISSING = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    /** When each square was last downloaded whole (System.currentTimeMillis()). */
+    private static final Map<Long, Long> FETCHED = new ConcurrentHashMap<>();
+    /** Squares already looked for on the phone (the offline store, what was kept from the live downloads). */
+    private static final Set<Long> RESTORED = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    /** Squares to look for on the phone, on the network thread before it asks the server. */
+    private static final Set<Long> RESTORE = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    /** Squares whose download changed since they were written to the phone: kind * 2^60 + square. */
+    private static final Set<Long> DIRTY = Collections.newSetFromMap(new ConcurrentHashMap<>());
     static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService NET = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ua-blitzer");
@@ -525,7 +557,7 @@ public final class BlitzerDe {
         return t;
     });
 
-    private static volatile boolean busy, budgetPause, cleaned;
+    private static volatile boolean budgetPause, cleaned;
     private static volatile long retryAt, lastSuccess;
     private static volatile int failures, drawn, pinsPicked;
     private static volatile long pinsAt;
@@ -600,7 +632,6 @@ public final class BlitzerDe {
         try {
             pumpNow();
         } catch (Throwable t) {
-            busy = false;
             log("pump: " + t);
         }
     }
@@ -649,10 +680,11 @@ public final class BlitzerDe {
         return true;
     }
 
-    /** Whether the map looks somewhere not loaded lately: the button then offers 🔍. */
+    /** Whether the map looks somewhere not loaded, too far out to load by itself: the button then offers 🔍. */
     static boolean searchable() {
         View v = view;
         if (!ON || v == null || SystemClock.uptimeMillis() - v.at > VIEW_KEEP) return false;
+        if (FOLLOW && v.zoom >= MIN_LOAD_ZOOM) return false;   // it loads by itself
         return !fresh(FETCHED, tile(v.lat, v.lng), System.currentTimeMillis(), TTL);
     }
 
@@ -670,6 +702,9 @@ public final class BlitzerDe {
                 keys.addAll(k);
             }
         }
+        Map<double[], double[]> cums = new IdentityHashMap<>();
+        for (double[] d : drives) cums.put(d, cumulative(d));
+        CUMS = cums;
         routeLine = drives.get(0);
         alternatives = drives.size() > 1 ? new ArrayList<>(drives) : Collections.emptyList();
         alternativeTiles = altTiles;
@@ -677,6 +712,7 @@ public final class BlitzerDe {
         routeTiles = new ArrayList<>(keys);
         routeAt = System.currentTimeMillis();
         NET.execute(BlitzerDe::rematchRoute);
+        lastPump = 0;   // the new route's stretches are asked for now
         pump();
     }
 
@@ -703,96 +739,180 @@ public final class BlitzerDe {
         }
     }
 
+    private static long lastPump;
+    private static boolean pumpQueued;
+    /** Metres along each of the routes offered, worked out once per answer. */
+    private static volatile Map<double[], double[]> CUMS = new IdentityHashMap<>();
+
+    private static double[] cumOf(double[] line) {
+        double[] c = CUMS.get(line);
+        return c != null ? c : cumulative(line);
+    }
+
     /**
-     * Asks the network thread for every square that is wanted and stale -- where the map looks, around
-     * you, around the place opened last, then the route's -- cameras first, then hazards, in blocks of
-     * 2 x 2 squares; when nothing else is waiting, one box of the offline download.
+     * Works out what is wanted and not fresh, the most urgent first, for the network thread:
+     *  1. the box the map shows (from a city's zoom in): everything once, then what comes and goes every minute;
+     *  2. around you, the same;
+     *  3. the route: the next 15 km every minute while navigating (every 3 minutes before), the rest of every
+     *     route offered up to 150 km every 10 minutes -- mobile cameras, jams, closures, traffic messages;
+     *  4. whole squares, everything, as often as the refresh interval: the map's, yours, the place opened's, the
+     *     route's (its far part every half hour);
+     *  5. one box of the offline download, when nothing else waits.
+     * What the phone kept of a square shows first, until the server answers.
      */
     private static void pumpNow() {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(BlitzerDe::pump);
             return;
         }
-        if (!ON || busy) return;
+        if (!ON) return;
+        long up = SystemClock.uptimeMillis();
+        if (up - lastPump < 1000) {
+            // A GPS fix every second, the map moving: working it out once a second is plenty.
+            if (!pumpQueued) {
+                pumpQueued = true;
+                MAIN.postDelayed(() -> {
+                    pumpQueued = false;
+                    pump();
+                }, 1000 - (up - lastPump));
+            }
+            return;
+        }
+        lastPump = up;
         long now = System.currentTimeMillis();
-        if (now < retryAt) return;
-        budgetPause = false;
+        List<Job> add = new ArrayList<>();
+        View v = currentView();
+        boolean nav = SpeedCameras.navigatingNow();
+        boolean idle = SAVER && !BlitzerWarn.moving() && !nav;
+        // 1. The box the map shows (a bit more, for the edges and tilt).
+        double[] viewBox = null;
+        if (v != null && v.zoom >= LIVE_ZOOM) {
+            double hs = v.latSpan * 0.6, hw = v.lngSpan * 0.6;
+            viewBox = new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw};
+            dropViews(viewBox);
+            boxJob(add, K_VIEW, P_VIEW, viewBox, LIVE_MS, false, 4);
+        }
+        // 2. Around you, about 2 km each way (standing still with the data saver: not again).
+        if (!Double.isNaN(gpsLat) && !idle) {
+            double dLat = 0.02, dLng = 0.02 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
+            boxJob(add, K_GPS, P_GPS, new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng}, LIVE_MS, false, 4);
+        }
+        // 3. The route.
+        boolean routeOn = now - routeAt < ROUTE_KEEP;
+        if (routeOn && LIVE) routeJobs(add, nav);
+        // 4. Whole squares.
         LinkedHashSet<Long> want = new LinkedHashSet<>();
-        View v = view;
-        if (FOLLOW && v != null && v.zoom >= MIN_LOAD_ZOOM && SystemClock.uptimeMillis() - v.at < VIEW_KEEP) viewTiles(want, v);
-        // The data saver: standing still, what is around you is not asked for again (only what is new).
-        boolean idle = SAVER && !BlitzerWarn.moving() && !SpeedCameras.navigatingNow();
+        if (FOLLOW && v != null && v.zoom >= MIN_LOAD_ZOOM) viewTiles(want, v);
         Set<Long> mine = new LinkedHashSet<>();
         if (!Double.isNaN(gpsLat)) ring(mine, gpsLat, gpsLng, Math.max(1, SpeedCameras.RING));
         want.addAll(mine);
         if (!Double.isNaN(placeLat) && now - placeAt < PLACE_KEEP) ring(want, placeLat, placeLng, 1);
         if (!Double.isNaN(searchLat) && now - searchAt < PLACE_KEEP) ring(want, searchLat, searchLng, searchRing);
-        boolean routeOn = now - routeAt < ROUTE_KEEP;
-        boolean hazards = HAZARDS != 0;
-        // Live: where you are and the route just ahead, mobile cameras every minute (they come and go).
-        Set<Long> live = LIVE ? liveTiles(routeOn) : Collections.emptySet();
-        List<long[]> jobs = new ArrayList<>();
-        Set<Long> queued = new HashSet<>();
-        Set<Long> toLoad = new LinkedHashSet<>();
-        // The live ones first, one light request each -- unless the whole square is due anyway.
-        for (long key : live) {
-            if (fresh(MFETCHED, key, now, LIVE_MS) || !fresh(FETCHED, key, now, TTL)) continue;
-            job(jobs, queued, MOB, block(key));
-        }
-        // Then each square its cameras and its hazards together, nearest the view first: the hazards no longer
-        // wait behind every camera (a busy square takes many requests).
+        Set<Long> blocks = new HashSet<>();
         for (long key : want) {
-            if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            boolean still = idle && mine.contains(key);
-            if (!(still && FETCHED.containsKey(key)) && !fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
-            if (hazards && !(still && HFETCHED.containsKey(key)) && !fresh(HFETCHED, key, now, TTL)) job(jobs, queued, HAZ, block(key));
+            if (!RESTORED.contains(key)) RESTORE.add(key);
+            blocks.add(block(key));
+            boolean still = idle && mine.contains(key) && FETCHED.containsKey(key);
+            if (!still && !fresh(FETCHED, key, now, TTL)) tileJob(add, key, P_TILES);
         }
-        // The route ahead (the next squares from where you are) as fresh as around you, mobile traps included;
-        // the rest of it every half hour.
-        Set<Long> ahead = routeOn ? routeAhead() : Collections.emptySet();
-        if (routeOn) for (long key : routeTiles) {
-            if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            long ttl = ahead.contains(key) ? TTL : ROUTE_REFETCH;
-            if (!fresh(FETCHED, key, now, ttl)) job(jobs, queued, CAMS, block(key));
-            if (hazards && !fresh(HFETCHED, key, now, ttl)) job(jobs, queued, HAZ, block(key));
-        }
-        if (jobs.isEmpty() && now >= offlineNotBefore) {
-            Long box = nextOfflineBox();
-            if (box != null) jobs.add(new long[]{FIXED, box});
-        }
-        if (jobs.isEmpty() && toLoad.isEmpty()) return;
-        List<long[]> run = jobs.size() > MAX_JOBS_A_RUN ? new ArrayList<>(jobs.subList(0, MAX_JOBS_A_RUN)) : jobs;
-        List<Long> load = new ArrayList<>(toLoad);
-        busy = true;
-        NET.execute(() -> {
-            try {
-                Context c = Shapes.appContext();
-                if (c != null) for (long key : load) loadFixed(c, key);
-                if (!run.isEmpty()) fetch(run);
-                else redraw();
-            } catch (Throwable t) {
-                log("pump: " + t);
-            } finally {
-                busy = false;
+        if (routeOn) {
+            Set<Long> ahead = routeAhead();
+            for (long key : routeTiles) {
+                if (!RESTORED.contains(key)) RESTORE.add(key);
+                blocks.add(block(key));
+                if (!fresh(FETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) tileJob(add, key, P_ROUTE_TILES);
             }
-        });
+        }
+        dropTiles(blocks);
+        enqueue(add);
+        // 5. The offline download, when nothing else waits.
+        if (add.isEmpty() && now >= offlineNotBefore && idleQueue()) offlineJob();
+        kick();
     }
 
-    /** The route's next 16 squares from the one you are in (from its start while you are not on it). */
-    /** The live refresh's squares: where you are (and its neighbours within about 6 km), the route's next ones. */
-    private static Set<Long> liveTiles(boolean routeOn) {
-        Set<Long> out = new HashSet<>();
-        if (Double.isNaN(gpsLat)) return out;
-        double dLat = 0.055, dLng = 0.055 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) out.add(tile(gpsLat + y * dLat, gpsLng + x * dLng));
-        List<Long> keys = routeOn ? routeTiles : null;
-        if (keys != null) {
-            int at = keys.indexOf(tile(gpsLat, gpsLng));
-            if (at >= 0) for (int i = at; i < keys.size() && i < at + 4; i++) out.add(keys.get(i));
+    /** The route's next 15 km often, the rest of it and of the other routes offered now and then (all: what comes and goes). */
+    private static void routeJobs(List<Job> add, boolean nav) {
+        double[] line = routeLine;
+        if (line == null || line.length < 4) return;
+        Route r = ROUTE;
+        double[] cum = r != null && r.line == line ? r.cum : cumOf(line);
+        double at = r != null && r.line == line ? Math.max(0, BlitzerWarn.progressOn(r)) : 0;
+        for (double[] box : routeBoxes(line, cum, at, at + 15_000, 3_000)) {
+            boxJob(add, K_AHEAD, P_AHEAD, box, nav ? LIVE_MS : 3 * LIVE_MS, true, 3);
+        }
+        List<double[]> lines = new ArrayList<>();
+        lines.add(line);
+        for (double[] alt : alternatives) if (alt != line) lines.add(alt);
+        for (double[] l : lines) {
+            double[] c = l == line ? cum : cumOf(l);
+            for (double[] box : routeBoxes(l, c, l == line ? at + 15_000 : 0, 150_000, 5_000)) {
+                boxJob(add, K_ROUTE, P_ROUTE, box, 10 * LIVE_MS, true, 3);
+            }
+        }
+    }
+
+    /** Metres from the start of [line] to each of its points. */
+    static double[] cumulative(double[] line) {
+        double[] cum = new double[line.length / 2];
+        for (int i = 2; i + 1 < line.length; i += 2) cum[i / 2] = cum[i / 2 - 1] + metres(line[i - 2], line[i - 1], line[i], line[i + 1]);
+        return cum;
+    }
+
+    /** Boxes (s, w, n, e) around the stretch of [line] from [from] to [to] metres along it, one per [chunk] metres, about 300 m around. */
+    static List<double[]> routeBoxes(double[] line, double[] cum, double from, double to, double chunk) {
+        List<double[]> out = new ArrayList<>();
+        int n = line.length / 2;
+        if (n < 2 || cum.length < n || from >= cum[n - 1]) return out;
+        int i = 0;
+        while (i + 1 < n && cum[i + 1] < from) i++;
+        double s = 90, w = 180, nn = -90, e = -180, startAt = cum[i];
+        for (; i < n; i++) {
+            double lat = line[2 * i], lng = line[2 * i + 1];
+            s = Math.min(s, lat); nn = Math.max(nn, lat);
+            w = Math.min(w, lng); e = Math.max(e, lng);
+            boolean last = i + 1 >= n || cum[i] >= to;
+            if (cum[i] - startAt >= chunk || last) {
+                double padLat = 0.003, padLng = 0.003 / Math.max(0.3, Math.cos(Math.toRadians(lat)));
+                out.add(new double[]{s - padLat, w - padLng, nn + padLat, e + padLng});
+                if (last) break;
+                // The next box starts where this one ends.
+                s = nn = lat;
+                w = e = lng;
+                startAt = cum[i];
+            }
         }
         return out;
     }
 
+    /**
+     * A download of [box] when any of it is not fresh: everything when older than the refresh interval (unless only
+     * what comes and goes is wanted, [liveOnly]), else what comes and goes when older than [liveMs]. Only the part not
+     * fresh is asked for, in whole cells of the live grid.
+     */
+    private static void boxJob(List<Job> add, int kind, int prio, double[] box, long liveMs, boolean liveOnly, int maxDepth) {
+        long now = System.currentTimeMillis();
+        int family = F_ALL;
+        double[] stale = liveOnly ? null : staleCells(box, true, TTL, now);
+        if (stale == null) {
+            if (!LIVE) return;
+            family = F_LIVE;
+            stale = staleCells(box, false, liveMs, now);
+        }
+        if (stale == null) return;
+        markPending(stale, family, now + 180_000L);
+        add.add(new Job(family, prio, kind, stale, maxDepth, -1));
+    }
+
+    /** The 2 x 2 squares of [key], everything, unless they are on their way already. */
+    private static void tileJob(List<Job> add, long key, int prio) {
+        long b = block(key);
+        if (!QUEUED_BLOCKS.add(b)) return;
+        long ty0 = (b >>> 32) * 2, tx0 = (b & 0xffffffffL) * 2;
+        double s = ty0 * TILE - 90, w = tx0 * TILE - 180;
+        add.add(new Job(F_ALL, prio, K_TILES, new double[]{s, w, s + 2 * TILE, w + 2 * TILE}, 5, b));
+    }
+
+    /** The route's next 16 squares from the one you are in (from its start while you are not on it). */
     private static Set<Long> routeAhead() {
         List<Long> keys = routeTiles;
         Set<Long> out = new HashSet<>();
@@ -804,10 +924,6 @@ public final class BlitzerDe {
         }
         for (int i = from; i < keys.size() && out.size() < 16; i++) out.add(keys.get(i));
         return out;
-    }
-
-    private static void job(List<long[]> jobs, Set<Long> queued, int family, long block) {
-        if (queued.add(block * 4 + family)) jobs.add(new long[]{family, block});
     }
 
     private static boolean fresh(Map<Long, Long> fetched, long key, long now, long ttl) {
@@ -822,6 +938,11 @@ public final class BlitzerDe {
 
     private static long block(long key) {
         return ((key >>> 32) >> 1) << 32 | ((key & 0xffffffffL) >> 1);
+    }
+
+    private static long[] blockTiles(long b) {
+        long ty0 = (b >>> 32) * 2, tx0 = (b & 0xffffffffL) * 2;
+        return new long[]{ty0 << 32 | tx0, ty0 << 32 | (tx0 + 1), (ty0 + 1) << 32 | tx0, (ty0 + 1) << 32 | (tx0 + 1)};
     }
 
     /** The squares of [r] rings around [lat],[lng], the middle first. */
@@ -851,7 +972,406 @@ public final class BlitzerDe {
         for (int i = 0; i < keys.size() && i < MAX_VIEW_TILES; i++) out.add(keys.get(i));
     }
 
-    // ---- downloading ----------------------------------------------------------------------------
+    // ---- the live grid: how fresh each cell is ------------------------------------------------------
+
+    /**
+     * Per cell: {everything answered at, what comes and goes answered at, everything on its way until, the rest on
+     * its way until, what comes and goes wanted again from (a tap on the button)}.
+     */
+    private static final Map<Long, long[]> CELLS = new ConcurrentHashMap<>();
+
+    private static long cellKey(long cy, long cx) {
+        return cy << 32 | (cx & 0xffffffffL);
+    }
+
+    /** Whether a cell is fresh: everything within [ms] ([all]), else what comes and goes within [ms]; or on its way. */
+    private static boolean cellFresh(long cy, long cx, boolean all, long ms, long now) {
+        long[] c = CELLS.get(cellKey(cy, cx));
+        Long tileAt = FETCHED.get((cy >> 4) << 32 | (cx >> 4));   // its square downloaded whole
+        long wanted = c == null || all ? 0 : c[4];
+        if (tileAt != null && now - tileAt < ms && tileAt > wanted) return true;
+        if (c == null) return false;
+        if (all) return now - c[0] < ms || c[2] > now;
+        long at = Math.max(c[0], c[1]);
+        return (now - at < ms && at > wanted) || c[2] > now || c[3] > now;
+    }
+
+    /** The cells [box] touches that are not fresh, as one box of whole cells; null when all are fresh. */
+    private static double[] staleCells(double[] box, boolean all, long ms, long now) {
+        long y0 = (long) Math.floor((box[0] + 90) / CELL), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
+        long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 6_000) return null;
+        long sy = Long.MAX_VALUE, ny = Long.MIN_VALUE, wx = Long.MAX_VALUE, ex = Long.MIN_VALUE;
+        for (long y = y0; y <= y1; y++) {
+            for (long x = x0; x <= x1; x++) {
+                if (cellFresh(y, x, all, ms, now)) continue;
+                sy = Math.min(sy, y); ny = Math.max(ny, y);
+                wx = Math.min(wx, x); ex = Math.max(ex, x);
+            }
+        }
+        if (sy > ny) return null;
+        return new double[]{sy * CELL - 90, wx * CELL - 180, (ny + 1) * CELL - 90, (ex + 1) * CELL - 180};
+    }
+
+    /** The cells whose middle lies in [r]: answered now ([family] F_ALL: everything). */
+    private static void markCells(double[] r, int family, long now) {
+        long y0 = (long) Math.ceil((r[0] + 90) / CELL - 0.5), y1 = (long) Math.floor((r[2] + 90) / CELL - 0.5);
+        long x0 = (long) Math.ceil((r[1] + 180) / CELL - 0.5), x1 = (long) Math.floor((r[3] + 180) / CELL - 0.5);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
+        for (long y = y0; y <= y1; y++) {
+            for (long x = x0; x <= x1; x++) {
+                long[] c = CELLS.get(cellKey(y, x));
+                if (c == null) CELLS.put(cellKey(y, x), c = new long[5]);
+                c[1] = now;
+                c[3] = 0;
+                if (family == F_ALL) {
+                    c[0] = now;
+                    c[2] = 0;
+                }
+            }
+        }
+    }
+
+    /** The cells of [box] (whole cells) on their way until [until] (0: no longer). */
+    private static void markPending(double[] box, int family, long until) {
+        long y0 = (long) Math.floor((box[0] + 90) / CELL + 1e-9), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
+        long x0 = (long) Math.floor((box[1] + 180) / CELL + 1e-9), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
+        for (long y = y0; y <= y1; y++) {
+            for (long x = x0; x <= x1; x++) {
+                long[] c = CELLS.get(cellKey(y, x));
+                if (c == null) {
+                    if (until == 0) continue;
+                    CELLS.put(cellKey(y, x), c = new long[5]);
+                }
+                c[family == F_ALL ? 2 : 3] = until;
+            }
+        }
+    }
+
+    /** When the cells of [box] were last answered whole (the oldest of them); 0 when one never was. */
+    private static long freshAt(double[] box) {
+        long y0 = (long) Math.floor((box[0] + 90) / CELL), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
+        long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 6_000) return 0;
+        long oldest = Long.MAX_VALUE;
+        for (long y = y0; y <= y1; y++) {
+            for (long x = x0; x <= x1; x++) {
+                long[] c = CELLS.get(cellKey(y, x));
+                Long tileAt = FETCHED.get((y >> 4) << 32 | (x >> 4));
+                long at = Math.max(c == null ? 0 : Math.max(c[0], c[1]), tileAt == null ? 0 : tileAt);
+                oldest = Math.min(oldest, at);
+            }
+        }
+        return oldest == Long.MAX_VALUE ? 0 : oldest;
+    }
+
+    // ---- downloading: one queue, the most urgent first ---------------------------------------------
+
+    /** What a download is for, and how urgent it is (lower first). */
+    private static final int K_VIEW = 0, K_GPS = 1, K_AHEAD = 2, K_STEER = 3, K_ROUTE = 4, K_TILES = 5, K_OFFLINE = 6;
+    private static final int P_VIEW = 0, P_GPS = 1, P_AHEAD = 2, P_STEER = 2, P_ROUTE = 3, P_TILES = 4, P_ROUTE_TILES = 5, P_OFFLINE = 9;
+
+    /** One download: a box and what of it; done when every grouped quarter it led to is answered too. */
+    private static final class Job {
+        final int family, prio, kind, maxDepth;
+        final double[] box;
+        /** Its 2 x 2 squares (K_TILES, K_STEER), marked downloaded whole when done; -1 for none. */
+        final long block;
+        /** Boxes asked or to ask, not answered yet (QUEUE's lock). */
+        int open;
+        boolean dropped;
+        /** The offline download: the points collected, stored when done; null: merged as they come. */
+        List<Cam> collect;
+        long offlineBox;
+        java.util.concurrent.CountDownLatch latch;
+
+        Job(int family, int prio, int kind, double[] box, int maxDepth, long block) {
+            this.family = family; this.prio = prio; this.kind = kind; this.box = box; this.maxDepth = maxDepth; this.block = block;
+        }
+    }
+
+    private static final class Work {
+        final Job job;
+        final double s, w, n, e;
+        final int depth;
+        final long seq;
+
+        Work(Job job, double s, double w, double n, double e, int depth) {
+            this.job = job; this.s = s; this.w = w; this.n = n; this.e = e; this.depth = depth;
+            this.seq = SEQ.incrementAndGet();
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicLong SEQ = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.PriorityQueue<Work> QUEUE = new java.util.PriorityQueue<>(64,
+            (a, b) -> a.job.prio != b.job.prio ? Integer.compare(a.job.prio, b.job.prio) : Long.compare(a.seq, b.seq));
+    /** The jobs not done yet (QUEUE's lock). */
+    private static final List<Job> JOBS = new ArrayList<>();
+    /** Blocks of squares queued (K_TILES). */
+    private static final Set<Long> QUEUED_BLOCKS = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static boolean draining;   // QUEUE's lock
+
+    private static void enqueue(List<Job> add) {
+        if (add.isEmpty()) return;
+        synchronized (QUEUE) {
+            for (Job j : add) {
+                j.open = 1;
+                JOBS.add(j);
+                QUEUE.add(new Work(j, j.box[0], j.box[1], j.box[2], j.box[3], 0));
+            }
+        }
+        BlitzerBanner.dataChanged();   // "lädt …"
+    }
+
+    /** Boxes of the map's view no longer in view are not asked for any more (the squares around come later anyway). */
+    private static void dropViews(double[] viewBox) {
+        List<Job> gone = new ArrayList<>();
+        synchronized (QUEUE) {
+            for (Job j : JOBS) {
+                if (j.kind == K_VIEW && (j.box[2] < viewBox[0] || j.box[0] > viewBox[2] || j.box[3] < viewBox[1] || j.box[1] > viewBox[3])) gone.add(j);
+            }
+            for (Job j : gone) dropLocked(j);
+        }
+        for (Job j : gone) finish(j, false);
+    }
+
+    /** Squares no longer wanted (the map moved on) are not asked for any more. */
+    private static void dropTiles(Set<Long> wantedBlocks) {
+        List<Job> gone = new ArrayList<>();
+        synchronized (QUEUE) {
+            for (Job j : JOBS) if (j.kind == K_TILES && !wantedBlocks.contains(j.block)) gone.add(j);
+            for (Job j : gone) dropLocked(j);
+        }
+        for (Job j : gone) finish(j, false);
+    }
+
+    private static void dropLocked(Job j) {
+        if (j.dropped) return;
+        j.dropped = true;
+        JOBS.remove(j);
+        QUEUE.removeIf(wk -> wk.job == j);
+    }
+
+    /** Everything queued goes (the server did not answer): it is worked out again once it does. */
+    private static void dropAll() {
+        List<Job> gone;
+        synchronized (QUEUE) {
+            gone = new ArrayList<>(JOBS);
+            for (Job j : gone) dropLocked(j);
+            QUEUE.clear();
+        }
+        for (Job j : gone) finish(j, false);
+    }
+
+    private static boolean idleQueue() {
+        synchronized (QUEUE) {
+            return JOBS.isEmpty();
+        }
+    }
+
+    /** Downloads waiting for the map's view, around you or the route just ahead: "lädt …" on the button. */
+    static boolean loadingNear() {
+        synchronized (QUEUE) {
+            for (Job j : JOBS) if (j.kind <= K_AHEAD) return true;
+        }
+        return false;
+    }
+
+    static int queued() {
+        synchronized (QUEUE) {
+            return QUEUE.size();
+        }
+    }
+
+    /** Starts the network thread on the queue, unless it runs or has to wait. */
+    private static void kick() {
+        synchronized (QUEUE) {
+            if (draining || !workWaiting()) return;
+            draining = true;
+        }
+        NET.execute(BlitzerDe::drain);
+    }
+
+    /**
+     * Whether the network thread has something to do now (QUEUE's lock): squares to look for on the phone, or a
+     * request that may go -- not during a pause, and the offline download not before its time (it is last in the
+     * queue, so nothing else waits behind it).
+     */
+    private static boolean workWaiting() {
+        if (!RESTORE.isEmpty() && Shapes.appContext() != null) return true;
+        Work head = QUEUE.peek();
+        return head != null && System.currentTimeMillis() >= retryAt && !held(head.job);
+    }
+
+    /** Whole squares and the offline download, held back while the budget is kept for what is near. */
+    private static volatile long tilesNotBefore;
+
+    private static boolean held(Job j) {
+        long now = System.currentTimeMillis();
+        return j.family == F_FIXED ? now < offlineNotBefore : j.prio >= P_TILES && now < tilesNotBefore;
+    }
+
+    /**
+     * The network thread: what the phone kept first, then the queue, one request at a time, at least 1.5 s apart
+     * and at most 160 in 5 minutes (40 of them kept for the live data while the offline download runs). Each answer
+     * goes on the map at once.
+     */
+    private static void drain() {
+        Context c = Shapes.appContext();
+        int answered = 0;
+        try {
+            restorePending(c);
+            while (ON && System.currentTimeMillis() >= retryAt) {
+                Work wk;
+                synchronized (QUEUE) {
+                    wk = QUEUE.poll();
+                }
+                if (wk == null) break;
+                if (wk.job.dropped) continue;
+                if (held(wk.job)) {
+                    // Only held-back work is left (the queue is in order of urgency).
+                    synchronized (QUEUE) {
+                        QUEUE.add(wk);
+                    }
+                    break;
+                }
+                long wait = budgetWait(wk.job);
+                if (wait > 0) {
+                    synchronized (QUEUE) {
+                        QUEUE.add(wk);
+                    }
+                    if (wk.job.family == F_FIXED) {
+                        offlineNotBefore = System.currentTimeMillis() + wait;
+                    } else if (wk.job.prio >= P_TILES) {
+                        tilesNotBefore = System.currentTimeMillis() + wait;   // what is near may still ask
+                    } else {
+                        budgetPause = true;
+                        retryAt = System.currentTimeMillis() + wait;
+                        log("pausing for the request limit, " + wait / 1000 + " s");
+                    }
+                    MAIN.postDelayed(BlitzerDe::pump, wait + 1000);
+                    break;
+                }
+                Set<Long> touched = new HashSet<>();
+                try {
+                    asking = wk.job.family == F_FIXED ? "www.blitzer.de (offline)" : "www.blitzer.de";
+                    answer(wk, touched);
+                    lastSuccess = System.currentTimeMillis();
+                    failures = 0;
+                    lastError = null;
+                    budgetPause = false;
+                } catch (Wait w) {
+                    synchronized (QUEUE) {
+                        QUEUE.add(wk);
+                    }
+                    budgetPause = w.ours;
+                    if (!w.ours) lastError = "HTTP 429, " + t("zu viele Anfragen", "too many requests");
+                    retryAt = System.currentTimeMillis() + w.waitMs;
+                    log((w.ours ? "pausing for the request limit, " : "HTTP 429, waiting ") + w.waitMs / 1000 + " s");
+                    MAIN.postDelayed(BlitzerDe::pump, w.waitMs + 1000);
+                    break;
+                } catch (Throwable t) {
+                    failures = Math.min(failures + 1, 7);
+                    long backoff = Math.min(30 * 60_000L, 30_000L << (failures - 1));
+                    String why = t.getClass().getSimpleName() + ": " + t.getMessage();
+                    lastError = why.length() > 200 ? why.substring(0, 200) + "..." : why;
+                    log("failed: " + why);
+                    retryAt = System.currentTimeMillis() + backoff;
+                    dropAll();
+                    MAIN.postDelayed(BlitzerDe::pump, backoff + 1000);
+                    redraw();
+                    break;
+                } finally {
+                    asking = null;
+                }
+                answered++;
+                done(wk.job);
+                if (!touched.isEmpty()) {
+                    rematchRoute(touched);
+                    redraw();
+                } else {
+                    BlitzerBanner.dataChanged();
+                }
+                if (answered % 20 == 0 && c != null) flushSaves(c);
+            }
+        } catch (Throwable t) {
+            log("download: " + t);
+        } finally {
+            if (c != null) flushSaves(c);
+            if (answered > 0) evict();
+            boolean again;
+            synchronized (QUEUE) {
+                draining = false;
+                again = workWaiting();
+            }
+            BlitzerBanner.dataChanged();
+            if (again) kick();
+            else MAIN.postDelayed(BlitzerDe::pump, 500);   // more may be wanted now (the offline download, say)
+        }
+    }
+
+    /** A box answered (network thread): its job is done once every box it led to is. */
+    private static void done(Job j) {
+        boolean finished;
+        synchronized (QUEUE) {
+            if (j.dropped) return;
+            finished = --j.open <= 0;
+            if (finished) JOBS.remove(j);
+        }
+        if (finished) finish(j, true);
+    }
+
+    private static void finish(Job j, boolean answered) {
+        try {
+            if (j.block >= 0) {
+                if (answered) {
+                    long now = System.currentTimeMillis();
+                    for (long key : blockTiles(j.block)) FETCHED.put(key, now);
+                }
+                if (j.kind == K_TILES) QUEUED_BLOCKS.remove(j.block);
+            }
+            if (!answered && j.kind != K_TILES && j.kind != K_STEER && j.kind != K_OFFLINE) markPending(j.box, j.family, 0);
+            if (answered && j.collect != null) storeOffline(j);
+        } catch (Throwable t) {
+            log("job: " + t);
+        } finally {
+            if (j.latch != null) j.latch.countDown();
+        }
+    }
+
+    private static void push(Job j, double[] q, int depth) {
+        synchronized (QUEUE) {
+            if (j.dropped) return;
+            j.open++;
+            QUEUE.add(new Work(j, q[0], q[1], q[2], q[3], depth));
+        }
+    }
+
+    /** How long to wait before a request of [j] stays within its share of the budget; 0: none. */
+    private static long budgetWait(Job j) {
+        long now = System.currentTimeMillis();
+        while (!SENT.isEmpty() && now - SENT.peekFirst() > BUDGET_WINDOW) SENT.pollFirst();
+        int cap = j.family == F_FIXED ? BUDGET - OFFLINE_HEADROOM : j.prio >= P_TILES ? BUDGET - TILES_HEADROOM : BUDGET;
+        if (SENT.size() < cap) return 0;
+        // Until enough of the window's requests are older than 5 minutes.
+        Long[] sent = SENT.toArray(new Long[0]);
+        return sent[SENT.size() - cap] + BUDGET_WINDOW - now + 1000;
+    }
+
+    /** For Steer, on its own thread: [jobs] downloaded before anything else, waiting up to [ms]. */
+    private static void loadNow(List<Job> jobs, long ms) {
+        if (jobs.isEmpty() || System.currentTimeMillis() < retryAt) return;
+        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(jobs.size());
+        for (Job j : jobs) j.latch = latch;
+        enqueue(jobs);
+        kick();
+        try {
+            latch.await(ms, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
 
     /** Blitzer.de asked us to wait ([waitMs]), or we stopped ourselves to stay under its limit. */
     private static final class Wait extends IOException {
@@ -865,158 +1385,179 @@ public final class BlitzerDe {
         }
     }
 
-    /** The network thread: each job, one request each (more for a busy area). */
-    private static void fetch(List<long[]> jobs) {
-        Context c = Shapes.appContext();
-        if (c == null) return;
-        int total = 0, family = CAMS;
-        try {
-            for (long[] job : jobs) {
-                if (!ON) return;
-                family = (int) job[0];
-                long b = job[1];
-                if (family == FIXED) {
-                    total += fetchBox(c, b);
-                    continue;
-                }
-                long ty0 = (b >>> 32) * 2, tx0 = (b & 0xffffffffL) * 2;
-                long[] keys = {ty0 << 32 | tx0, ty0 << 32 | (tx0 + 1), (ty0 + 1) << 32 | tx0, (ty0 + 1) << 32 | (tx0 + 1)};
-                double s = ty0 * TILE - 90, n = s + 2 * TILE, w = tx0 * TILE - 180, e = w + 2 * TILE;
-                asking = "www.blitzer.de";
-                List<Cam> got = new ArrayList<>();
-                String types = family == HAZ ? HAZARD_TYPES : family == MOB ? MOBILE_TYPES : CAMERA_TYPES;
-                ask(types, s, w, n, e, 0, family == MOB ? 3 : 4, family, got);
-                Map<Long, List<Cam>> split = new HashMap<>();
-                for (long key : keys) split.put(key, new ArrayList<>());
-                Set<Long> seen = new HashSet<>();
-                for (Cam cam : got) {
-                    if (!seen.add(cam.id)) continue;   // on the edge of two quarters
-                    List<Cam> t = split.get(tile(cam.lat, cam.lng));
-                    if (t != null) t.add(cam);
-                }
-                long now = System.currentTimeMillis();
-                Map<Long, List<Cam>> store = family == HAZ ? HTILES : TILES;
-                Map<Long, Long> fetched = family == HAZ ? HFETCHED : family == MOB ? MFETCHED : FETCHED;
-                for (Map.Entry<Long, List<Cam>> t : split.entrySet()) {
-                    List<Cam> cams = t.getValue();
-                    if (family == MOB) {
-                        // The square's fixed cameras stay; its mobile ones are the ones just asked for.
-                        List<Cam> merged = new ArrayList<>(cams);
-                        for (Cam old : camsOf(t.getKey())) if (fixed(old)) merged.add(old);
-                        cams = merged;
-                    }
-                    store.put(t.getKey(), Collections.unmodifiableList(cams));
-                    fetched.put(t.getKey(), now);
-                    if (family == CAMS) MFETCHED.put(t.getKey(), now);
-                    save(dir(c, family == MOB ? CAMS : family), t.getKey(), cams);
-                }
-                total += seen.size();
-                lastSuccess = now;
-                failures = 0;
-                lastError = null;
-                rematchRoute();
-                redraw();
-            }
-            asking = null;
-            evict();
-            log(total + " points in " + jobs.size() + " requests");
-            // More may be wanted than one run takes.
-            MAIN.postDelayed(BlitzerDe::pump, 500);
-        } catch (Throwable t) {
-            asking = null;
-            long wait;
-            if (t instanceof Wait && ((Wait) t).ours && family == FIXED) {
-                // The offline download leaves the budget's last requests to the live data, and waits.
-                offlineNotBefore = System.currentTimeMillis() + ((Wait) t).waitMs;
-                MAIN.postDelayed(BlitzerDe::pump, ((Wait) t).waitMs + 1000);
-                return;
-            }
-            if (t instanceof Wait) {
-                Wait w = (Wait) t;
-                wait = w.waitMs;
-                budgetPause = w.ours;
-                if (!w.ours) lastError = "HTTP 429, " + t("zu viele Anfragen", "too many requests");
-                log((w.ours ? "pausing for the request limit, " : "HTTP 429, waiting ") + wait / 1000 + " s");
-            } else {
-                failures = Math.min(failures + 1, 7);
-                wait = Math.min(30 * 60_000L, 30_000L << (failures - 1));
-                String why = t.getClass().getSimpleName() + ": " + t.getMessage();
-                lastError = why.length() > 200 ? why.substring(0, 200) + "..." : why;
-                log("failed: " + why);
-            }
-            retryAt = System.currentTimeMillis() + wait;
-            MAIN.postDelayed(BlitzerDe::pump, wait + 1000);
-            redraw();
-        }
-    }
-
     /**
-     * The cameras (or hazards) in [s],[w] .. [n],[e] into [out]. Blitzer.de answers at most a few dozen points a
-     * box: where more lie close together it sends one grouped point instead (type 1000, "counter" points; once
-     * "cluster"). The quarters of the box holding grouped points are asked again, at most [maxDepth] levels down.
+     * One box of a job (network thread): one request. Blitzer.de answers at most a few dozen points a box: where more
+     * lie close together it sends one grouped point instead (type 1000, "counter" points; once "cluster"). Whatever part
+     * of the box held no grouped point is answered whole and stored at once ([store]); the quarters with grouped points
+     * are asked for again, at most [Job.maxDepth] levels down. A grouped point near the middle lines counts for the
+     * quarters on both sides (its points may lie on either). Squares that changed go into [touched].
      */
-    private static void ask(String types, double s, double w, double n, double e, int depth, int maxDepth, int family, List<Cam> out) throws Exception {
-        String box = family + ":" + depth + ":" + String.format(Locale.ROOT, "%.5f,%.5f", s, w);
-        Long busy = BUSY.get(box);
-        if (busy != null && depth < maxDepth && System.currentTimeMillis() - busy < BUSY_KEEP) {
+    private static void answer(Work wk, Set<Long> touched) throws Exception {
+        Job j = wk.job;
+        double s = wk.s, w = wk.w, n = wk.n, e = wk.e, mLat = (s + n) / 2, mLng = (w + e) / 2;
+        double[][] quarters = {{s, w, mLat, mLng}, {s, mLng, mLat, e}, {mLat, w, n, mLng}, {mLat, mLng, n, e}};
+        String busyKey = j.family + ":" + String.format(Locale.ROOT, "%.5f,%.5f,%.5f,%.5f", s, w, n, e);
+        Long busy = BUSY.get(busyKey);
+        if (busy != null && wk.depth < j.maxDepth && System.currentTimeMillis() - busy < BUSY_KEEP) {
             // Every quarter held grouped points last time: asking the whole box again would only say so.
-            double mLat = (s + n) / 2, mLng = (w + e) / 2;
-            ask(types, s, w, mLat, mLng, depth + 1, maxDepth, family, out);
-            ask(types, s, mLng, mLat, e, depth + 1, maxDepth, family, out);
-            ask(types, mLat, w, n, mLng, depth + 1, maxDepth, family, out);
-            ask(types, mLat, mLng, n, e, depth + 1, maxDepth, family, out);
+            for (double[] q : quarters) push(j, q, wk.depth + 1);
             return;
         }
-        long now = System.currentTimeMillis();
-        while (!SENT.isEmpty() && now - SENT.peekFirst() > BUDGET_WINDOW) SENT.pollFirst();
-        int cap = family == FIXED ? BUDGET - OFFLINE_HEADROOM : BUDGET;
-        if (SENT.size() >= cap) throw new Wait(SENT.peekFirst() + BUDGET_WINDOW - now + 1000, true);
-        long gap = (family == FIXED ? 2 * GAP_MS : GAP_MS) - (SystemClock.uptimeMillis() - lastSent);
+        long gap = (j.family == F_FIXED ? 2 * GAP_MS : GAP_MS) - (SystemClock.uptimeMillis() - lastSent);
         if (gap > 0) Thread.sleep(gap);
         lastSent = SystemClock.uptimeMillis();
         SENT.addLast(System.currentTimeMillis());
-        String url = API + "?type=" + types + "&z=18&box=" + String.format(Locale.ROOT, "%.6f,%.6f,%.6f,%.6f", s, w, n, e);
+        String url = API + "?type=" + types(j.family) + "&z=18&box=" + String.format(Locale.ROOT, "%.6f,%.6f,%.6f,%.6f", s, w, n, e);
         String body = get(url).trim();
         if (!body.startsWith("{")) throw new IOException("not JSON: " + snippet(body));
         JSONObject root = new JSONObject(body);
         // An empty box answers "pois": null.
         if (root.optJSONArray("pois") == null && !body.contains("\"pois\"")) throw new IOException("no pois in answer: " + snippet(body));
         JSONArray pois = root.optJSONArray("pois");
-        if (pois == null) return;
-        // The single points count whatever else; then the quarters with grouped points, again.
-        parse(pois, family, out);
-        double mLat = (s + n) / 2, mLng = (w + e) / 2;
-        boolean[] quarter = new boolean[4];
-        int grouped = 0;
-        for (int i = 0; i < pois.length(); i++) {
-            JSONObject p = pois.optJSONObject(i);
-            if (p == null || !isGroup(p.optString("type", "").trim())) continue;
-            grouped += Math.max(1, p.optInt("counter", 1));
-            double lat, lng;
-            try {
-                lat = Double.parseDouble(p.optString("lat"));
-                lng = Double.parseDouble(p.optString("lng"));
-            } catch (NumberFormatException x) {
-                java.util.Arrays.fill(quarter, true);
-                continue;
+        List<Cam> got = new ArrayList<>();
+        boolean[] grouped = new boolean[4];
+        int groupedCount = 0;
+        if (pois != null) {
+            parse(pois, j.family, got);
+            double nearLat = (n - s) * 0.12, nearLng = (e - w) * 0.12;
+            for (int i = 0; i < pois.length(); i++) {
+                JSONObject p = pois.optJSONObject(i);
+                if (p == null || !isGroup(p.optString("type", "").trim())) continue;
+                groupedCount += Math.max(1, p.optInt("counter", 1));
+                double lat, lng;
+                try {
+                    lat = Double.parseDouble(p.optString("lat"));
+                    lng = Double.parseDouble(p.optString("lng"));
+                } catch (NumberFormatException x) {
+                    java.util.Arrays.fill(grouped, true);
+                    continue;
+                }
+                boolean north = lat >= mLat, east = lng >= mLng;
+                boolean nearH = Math.abs(lat - mLat) < nearLat, nearV = Math.abs(lng - mLng) < nearLng;
+                for (int q = 0; q < 4; q++) {
+                    boolean qNorth = q >= 2, qEast = (q & 1) == 1;
+                    if ((qNorth == north || nearH) && (qEast == east || nearV)) grouped[q] = true;
+                }
             }
-            quarter[(lat >= mLat ? 2 : 0) + (lng >= mLng ? 1 : 0)] = true;
         }
-        if (quarter[0] && quarter[1] && quarter[2] && quarter[3] && depth < maxDepth) {
+        boolean deepest = wk.depth >= j.maxDepth;
+        if (grouped[0] && grouped[1] && grouped[2] && grouped[3] && !deepest) {
             if (BUSY.size() > 20_000) BUSY.clear();
-            BUSY.put(box, System.currentTimeMillis());
+            BUSY.put(busyKey, System.currentTimeMillis());
         } else {
-            BUSY.remove(box);
+            BUSY.remove(busyKey);
         }
-        if (grouped == 0) return;
-        if (depth >= maxDepth) {
-            GROUPED_LEFT.addAndGet(grouped);
+        List<double[]> whole = new ArrayList<>(), part = new ArrayList<>();
+        if (groupedCount == 0) {
+            whole.add(new double[]{s, w, n, e});
+        } else {
+            for (int q = 0; q < 4; q++) {
+                if (!grouped[q]) whole.add(quarters[q]);
+                else if (deepest) part.add(quarters[q]);   // nothing deeper to ask: its single points, added
+            }
+            if (deepest) GROUPED_LEFT.addAndGet(groupedCount);
+        }
+        store(j, whole, part, got, touched);
+        if (groupedCount > 0 && !deepest) for (int q = 0; q < 4; q++) if (grouped[q]) push(j, quarters[q], wk.depth + 1);
+    }
+
+    /** The codes asked for by [family]: the cameras, and the hazards shown (what comes and goes: all but long-term roadworks). */
+    private static String types(int family) {
+        if (family == F_FIXED) return FIXED_TYPES;
+        StringBuilder b = new StringBuilder(family == F_LIVE ? MOBILE_TYPES : CAMERA_TYPES);
+        for (int i = 0; i < HAZARD_CODES.length; i++) {
+            if ((HAZARDS & (1 << i)) == 0) continue;
+            if (family == F_LIVE && "26".equals(HAZARD_CODES[i])) continue;
+            b.append(',').append(HAZARD_CODES[i]);
+        }
+        return b.toString();
+    }
+
+    /** An answer stored: [whole] boxes replace what was there, [part] boxes only add. */
+    private static void store(Job j, List<double[]> whole, List<double[]> part, List<Cam> got, Set<Long> touched) {
+        if (j.collect != null) {
+            for (Cam cam : got) if (insideAny(whole, cam) || insideAny(part, cam)) j.collect.add(cam);
             return;
         }
-        if (quarter[0]) ask(types, s, w, mLat, mLng, depth + 1, maxDepth, family, out);
-        if (quarter[1]) ask(types, s, mLng, mLat, e, depth + 1, maxDepth, family, out);
-        if (quarter[2]) ask(types, mLat, w, n, mLng, depth + 1, maxDepth, family, out);
-        if (quarter[3]) ask(types, mLat, mLng, n, e, depth + 1, maxDepth, family, out);
+        Set<String> codes = new HashSet<>(java.util.Arrays.asList(types(j.family).split(",")));
+        for (double[] r : whole) replace(r, codes, got, true, touched);
+        for (double[] r : part) replace(r, codes, got, false, touched);
+        if (j.kind != K_TILES && j.kind != K_STEER) {
+            long now = System.currentTimeMillis();
+            for (double[] r : whole) markCells(r, j.family, now);
+            for (double[] r : part) markCells(r, j.family, now);
+        }
+    }
+
+    private static boolean insideAny(List<double[]> rects, Cam cam) {
+        for (double[] r : rects) if (inside(r, cam.lat, cam.lng)) return true;
+        return false;
+    }
+
+    private static boolean inside(double[] r, double lat, double lng) {
+        return lat >= r[0] - 1e-7 && lat <= r[2] + 1e-7 && lng >= r[1] - 1e-7 && lng <= r[3] + 1e-7;
+    }
+
+    /**
+     * The answer for box [r]: the stored points of [codes] in it become [got]'s there -- gone ones go, new ones come,
+     * moved ones move ([replaceOld] false, where Blitzer.de still grouped some: [got]'s are only added). Points that
+     * did not change keep their objects, so their pins stay as they are. Squares that changed go into [touched].
+     */
+    private static void replace(double[] r, Set<String> codes, List<Cam> got, boolean replaceOld, Set<Long> touched) {
+        long a = tile(r[0], r[1]), b = tile(r[2] - 1e-9, r[3] - 1e-9);
+        for (long y = a >>> 32; y <= b >>> 32; y++) {
+            for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
+                long key = y << 32 | x;
+                boolean changed = replaceIn(key, CAMS, r, codes, got, replaceOld);
+                changed |= replaceIn(key, HAZ, r, codes, got, replaceOld);
+                if (changed) touched.add(key);
+            }
+        }
+    }
+
+    private static boolean replaceIn(long key, int kind, double[] r, Set<String> codes, List<Cam> got, boolean replaceOld) {
+        Map<Long, List<Cam>> store = kind == HAZ ? HTILES : TILES;
+        List<Cam> old = store.get(key);
+        // A square's first live answer starts from what the offline store has of it.
+        List<Cam> base = old != null ? old : kind == CAMS && FTILES.containsKey(key) ? FTILES.get(key) : Collections.emptyList();
+        Map<Long, Cam> fresh = new java.util.LinkedHashMap<>();
+        for (Cam cam : got) {
+            if (cam.hazard() == (kind == HAZ) && tile(cam.lat, cam.lng) == key && inside(r, cam.lat, cam.lng)) fresh.put(cam.id, cam);
+        }
+        if (old == null && fresh.isEmpty() && (!replaceOld || base.isEmpty())) return false;
+        List<Cam> out = new ArrayList<>(base.size() + fresh.size());
+        Map<Long, Cam> before = new HashMap<>();
+        boolean changed = false;
+        for (Cam cam : base) {
+            if (fresh.containsKey(cam.id)) {
+                before.put(cam.id, cam);
+            } else if (replaceOld && codes.contains(cam.code) && inside(r, cam.lat, cam.lng)) {
+                changed = true;   // gone
+            } else {
+                out.add(cam);
+            }
+        }
+        for (Cam cam : fresh.values()) {
+            Cam was = before.get(cam.id);
+            if (was != null && same(was, cam)) {
+                out.add(was);
+            } else {
+                out.add(cam);
+                changed = true;
+            }
+        }
+        if (!changed && old != null) return false;
+        store.put(key, Collections.unmodifiableList(out));
+        DIRTY.add((long) kind << 60 | key);
+        return changed;
+    }
+
+    /** Whether a point answered again is the same as before (the age Blitzer.de gives in minutes moves on by itself). */
+    private static boolean same(Cam a, Cam b) {
+        return a.lat == b.lat && a.lng == b.lng && a.code.equals(b.code) && a.vmax == b.vmax && a.confirmed == b.confirmed
+                && Math.abs(a.reported - b.reported) < 3 * 60_000L && a.note.equals(b.note) && a.line.equals(b.line)
+                && a.where.equals(b.where) && a.delay == b.delay && a.km == b.km && a.from == b.from && a.until == b.until
+                && a.confirmedAt == b.confirmedAt && a.confirmations == b.confirmations && a.desc.equals(b.desc);
     }
 
     /** Boxes whose four quarters all held grouped points (busy towns), with when that was seen. */
@@ -1081,7 +1622,10 @@ public final class BlitzerDe {
     /** Type codes blitzer.de sent that are not known here, with how often. */
     static final Map<String, Integer> UNKNOWN_CODES = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** Blitzer.de's points: id, lat, lng, type, vmax, info {confirmed}, address, create_date or age_minutes. */
+    /**
+     * Blitzer.de's points: id, lat, lng, type, vmax, info {confirmed, delay, length, desc, reason}, address,
+     * create_date or age_minutes, confirm_date, counter; a closure's polyline and dates.
+     */
     static void parse(JSONArray pois, int family, List<Cam> out) {
         long now = System.currentTimeMillis();
         for (int i = 0; i < pois.length(); i++) {
@@ -1092,7 +1636,7 @@ public final class BlitzerDe {
             int group = groupFor(code, family);
             if (group < 0) {
                 // Kept for the status: what blitzer.de sends that is not known here (archive entries aside).
-                if (family != HAZ && !code.startsWith("2")) UNKNOWN_CODES.merge(code, 1, Integer::sum);
+                if (!code.startsWith("2")) UNKNOWN_CODES.merge(code, 1, Integer::sum);
                 continue;
             }
             double lat, lng;
@@ -1133,9 +1677,33 @@ public final class BlitzerDe {
                 where = street.isEmpty() ? city : city.isEmpty() ? street : street + ", " + city;
             }
             Cam cam = new Cam(id, lat, lng, code, vmax, reported(p, now), confirmed, where, group, note(p, info));
-            if ("closure".equals(code)) cam.line = p.optString("polyline", "").trim();
+            if ("closure".equals(code)) {
+                cam.line = p.optString("polyline", "").trim();
+                JSONObject closure = p.optJSONObject("closure");
+                if (closure != null) {
+                    cam.from = BlitzerText.date(closure.optString("since", ""), false);
+                    cam.until = BlitzerText.date(closure.optString("until", ""), true);
+                }
+            }
+            if ("vwd".equals(code)) times(cam, BlitzerText.validity(cam.note));
+            if (info != null) {
+                cam.delay = Math.max(0, info.optInt("delay", 0));
+                double km = info.optDouble("length", 0);
+                cam.km = Double.isNaN(km) || km < 0 || km > 500 ? 0 : km;
+                cam.desc = info.optString("desc", "").trim();
+                if (cam.desc.length() > 200) cam.desc = cam.desc.substring(0, 197).trim() + "…";
+            }
+            cam.confirmedAt = when(p.optString("confirm_date", ""), now);
+            cam.confirmations = Math.max(0, p.optInt("counter", 0));
             out.add(cam);
         }
+    }
+
+    private static void times(Cam cam, long[] v) {
+        cam.from = v[0];
+        cam.until = v[1];
+        cam.dayFrom = v[2];
+        cam.dayUntil = v[3];
     }
 
     /** Blitzer.de's own words on a point: "Gehrstraße Vollgesperrt · bis 31.12.2026", a traffic message. */
@@ -1153,14 +1721,14 @@ public final class BlitzerDe {
         return reason;
     }
 
-    /** The kind of [code] in a download of [family]; -1 when it does not belong there. */
+    /** The kind of [code] in a download of [family] (or a file of kind CAMS, HAZ, FIXED); -1 when it does not belong there. */
     private static int groupFor(String code, int family) {
-        if (family == HAZ) {
-            for (int i = 0; i < HAZARD_CODES.length; i++) if (HAZARD_CODES[i].equals(code)) return 100 + i;
-            return -1;
+        for (int i = 0; i < HAZARD_CODES.length; i++) {
+            if (HAZARD_CODES[i].equals(code)) return family == HAZ || family == F_ALL || family == F_LIVE ? 100 + i : -1;
         }
+        if (family == HAZ) return -1;
         int g = groupOf(code);
-        if (family == FIXED && !(code.length() == 3 && code.startsWith("1"))) return -1;
+        if ((family == FIXED || family == F_FIXED) && !(code.length() == 3 && code.startsWith("1"))) return -1;
         return g;
     }
 
@@ -1168,7 +1736,12 @@ public final class BlitzerDe {
     private static long reported(JSONObject p, long now) {
         String age = p.optString("age_minutes", "").trim();
         if (age.matches("\\d{1,6}")) return now - Long.parseLong(age) * 60_000L;
-        String created = p.optString("create_date", "").trim();
+        return when(p.optString("create_date", ""), now);
+    }
+
+    /** One of Blitzer.de's times ("14:10" today, "2026-11-30 06:42:24"), Berlin time, as ms; 0 when there is none. */
+    private static long when(String created, long now) {
+        created = created == null ? "" : created.trim();
         if (created.isEmpty() || created.startsWith("0000")) return 0;
         TimeZone berlin = TimeZone.getTimeZone("Europe/Berlin");
         try {
@@ -1195,8 +1768,8 @@ public final class BlitzerDe {
 
     // ---- kept on the phone -----------------------------------------------------------------------
 
-    private static File dir(Context c, int family) {
-        File d = new File(c.getFilesDir(), family == HAZ ? "blitzer_de_hazards" : family == FIXED ? "blitzer_de_fixed" : "blitzer_de");
+    private static File dir(Context c, int kind) {
+        File d = new File(c.getFilesDir(), kind == HAZ ? "blitzer_de_hazards" : kind == FIXED ? "blitzer_de_fixed" : "blitzer_de");
         d.mkdirs();
         return d;
     }
@@ -1210,7 +1783,9 @@ public final class BlitzerDe {
             JSONArray a = new JSONArray();
             for (Cam cam : cams) {
                 a.put(new JSONArray().put(cam.id).put(cam.lat).put(cam.lng).put(cam.code).put(cam.vmax)
-                        .put(cam.reported).put(cam.confirmed ? 1 : 0).put(cam.where).put(cam.note).put(cam.line));
+                        .put(cam.reported).put(cam.confirmed ? 1 : 0).put(cam.where).put(cam.note).put(cam.line)
+                        .put(cam.delay).put(cam.km).put(cam.from).put(cam.until).put(cam.dayFrom).put(cam.dayUntil)
+                        .put(cam.confirmedAt).put(cam.confirmations).put(cam.desc));
             }
             try (OutputStream out = new FileOutputStream(file(dir, key))) {
                 out.write(a.toString().getBytes(StandardCharsets.UTF_8));
@@ -1220,49 +1795,120 @@ public final class BlitzerDe {
         }
     }
 
-    private static List<Cam> read(File f, int family) throws Exception {
+    /** A square's file of [kind]; [age]: how old the file is, what comes and goes only while it may still be there. */
+    private static List<Cam> read(File f, int kind, long age) throws Exception {
         JSONArray a = new JSONArray(text(new FileInputStream(f)));
         List<Cam> cams = new ArrayList<>(a.length());
         for (int i = 0; i < a.length(); i++) {
             JSONArray x = a.getJSONArray(i);
             String code = x.getString(3);
-            int group = groupFor(code, family);
-            if (group < 0) continue;
+            int group = groupFor(code, kind);
+            if (group < 0 || age > keptFor(code)) continue;
             Cam cam = new Cam(x.getLong(0), x.getDouble(1), x.getDouble(2), code, x.optInt(4),
                     x.optLong(5), x.optInt(6) == 1, x.optString(7, ""), group, x.optString(8, ""));
             cam.line = x.optString(9, "");
+            cam.delay = x.optInt(10, 0);
+            cam.km = x.optDouble(11, 0);
+            if (Double.isNaN(cam.km)) cam.km = 0;
+            cam.from = x.optLong(12, 0);
+            cam.until = x.optLong(13, 0);
+            cam.dayFrom = x.optLong(14, -1);
+            cam.dayUntil = x.optLong(15, -1);
+            cam.confirmedAt = x.optLong(16, 0);
+            cam.confirmations = x.optInt(17, 0);
+            cam.desc = x.optString(18, "");
+            if ("vwd".equals(code) && x.length() <= 12) times(cam, BlitzerText.validity(cam.note));   // kept before 1.13
             cams.add(cam);
         }
         return Collections.unmodifiableList(cams);
     }
 
-    /** A square of the offline store, from its file, when it is not in memory yet (network thread). */
-    private static void loadFixed(Context c, long key) {
-        if (FTILES.containsKey(key) || FMISSING.contains(key)) return;
+    /**
+     * How long what the phone kept of a point may show until the server answers: jams and accidents minutes,
+     * mobile cameras hours, the day's roadworks half a day; fixed cameras, long-term roadworks, closures and traffic
+     * messages (they say until when) a week.
+     */
+    private static long keptFor(String code) {
+        switch (code) {
+            case "20": case "21": case "23": case "24": case "25": case "29": return 20 * 60_000L;
+            case "22": return 12 * 3600_000L;
+            case "26": case "closure": case "vwd": return 7 * 24 * 3600_000L;
+            default: return code.length() == 3 && code.charAt(0) == '1' ? 7 * 24 * 3600_000L : 3 * 3600_000L;
+        }
+    }
+
+    /** The squares to look for on the phone (network thread): what it kept shows at once, until the server answers. */
+    private static void restorePending(Context c) {
+        if (RESTORE.isEmpty()) return;
+        if (c == null) {
+            RESTORE.clear();   // no files without the app: asked for again by the next pump
+            return;
+        }
+        Set<Long> touched = new HashSet<>();
+        for (Long key : new ArrayList<>(RESTORE)) {
+            RESTORE.remove(key);
+            if (RESTORED.add(key) && restore(c, key)) touched.add(key);
+        }
+        if (!touched.isEmpty()) {
+            rematchRoute(touched);
+            redraw();
+        }
+    }
+
+    /** A square from the phone: the offline store's fixed cameras, and what the live downloads left (whether any came). */
+    private static boolean restore(Context c, long key) {
+        long now = System.currentTimeMillis();
+        boolean any = false;
         File f = file(dir(c, FIXED), key);
-        if (!f.isFile()) {
-            // The live squares the phone kept, under a day old, show until the server answers.
-            File live = file(dir(c, CAMS), key);
-            if (live.isFile() && System.currentTimeMillis() - live.lastModified() < FILE_KEEP && !TILES.containsKey(key)) {
+        if (!FTILES.containsKey(key) && f.isFile()) {
+            if (now - f.lastModified() > FIXED_KEEP) {
+                f.delete();
+            } else {
                 try {
-                    TILES.put(key, read(live, CAMS));
+                    FTILES.put(key, read(f, FIXED, 0));
+                    any = true;
                 } catch (Throwable t) {
-                    live.delete();
+                    f.delete();
                 }
             }
-            FMISSING.add(key);
-            return;
         }
-        if (System.currentTimeMillis() - f.lastModified() > FIXED_KEEP) {
-            f.delete();
-            FMISSING.add(key);
-            return;
+        for (int kind : new int[]{CAMS, HAZ}) {
+            Map<Long, List<Cam>> store = kind == HAZ ? HTILES : TILES;
+            File live = file(dir(c, kind), key);
+            if (store.containsKey(key) || !live.isFile()) continue;
+            long age = now - live.lastModified();
+            if (age > 7 * 24 * 3600_000L) {
+                live.delete();
+                continue;
+            }
+            try {
+                List<Cam> kept = read(live, kind, age);
+                List<Cam> offline = kind == CAMS ? FTILES.get(key) : null;
+                if (offline != null && !offline.isEmpty()) {
+                    // The offline store's fixed cameras the file does not have (it may hold part of the square only).
+                    Set<Long> ids = new HashSet<>();
+                    for (Cam cam : kept) ids.add(cam.id);
+                    List<Cam> both = new ArrayList<>(kept);
+                    for (Cam cam : offline) if (!ids.contains(cam.id)) both.add(cam);
+                    kept = Collections.unmodifiableList(both);
+                }
+                if (store.putIfAbsent(key, kept) == null && !kept.isEmpty()) any = true;
+            } catch (Throwable t) {
+                live.delete();
+            }
         }
-        try {
-            FTILES.put(key, read(f, FIXED));
-        } catch (Throwable t) {
-            f.delete();
-            FMISSING.add(key);
+        return any;
+    }
+
+    /** Writes the squares whose downloads changed (network thread). */
+    private static void flushSaves(Context c) {
+        if (DIRTY.isEmpty()) return;
+        for (Long d : new ArrayList<>(DIRTY)) {
+            DIRTY.remove(d);
+            int kind = (int) (d >>> 60);
+            long key = d & ((1L << 60) - 1);
+            List<Cam> cams = (kind == HAZ ? HTILES : TILES).get(key);
+            if (cams != null) save(dir(c, kind), key, cams);
         }
     }
 
@@ -1287,8 +1933,12 @@ public final class BlitzerDe {
         return keys;
     }
 
-    /** Too many squares in memory: the ones furthest from where the map looks go. */
+    /** Too many squares in memory: the ones furthest from where the map looks go; old cells of the live grid too. */
     private static void evict() {
+        long now = System.currentTimeMillis();
+        if (CELLS.size() > 20_000) {
+            CELLS.values().removeIf(c -> now - Math.max(c[0], c[1]) > 2 * 3600_000L && c[2] < now && c[3] < now);
+        }
         if (TILES.size() + HTILES.size() <= MAX_TILES_KEPT) return;
         double[] f = focus();
         if (f == null) return;
@@ -1304,9 +1954,8 @@ public final class BlitzerDe {
             TILES.remove(k);
             FETCHED.remove(k);
             HTILES.remove(k);
-            HFETCHED.remove(k);
             FTILES.remove(k);
-            FMISSING.remove(k);
+            RESTORED.remove(k);
         }
     }
 
@@ -1364,7 +2013,7 @@ public final class BlitzerDe {
         File[] files = dir(c, FIXED).listFiles();
         if (files != null) for (File f : files) f.delete();
         FTILES.clear();
-        FMISSING.clear();
+        RESTORED.clear();
         prefs(c).edit().remove("blitzer_offline_at").remove("blitzer_offline_done_name").apply();
         redraw();
     }
@@ -1375,37 +2024,50 @@ public final class BlitzerDe {
         }
     }
 
-    /** One box of the offline download (network thread): its fixed cameras, kept for 30 days. */
-    private static int fetchBox(Context c, long b) throws Exception {
+    /** The next box of the offline download, last in the queue (its fixed cameras, kept for 30 days). */
+    private static void offlineJob() {
+        Long b = nextOfflineBox();
+        if (b == null) return;
         int lat0 = (int) (b >>> 16) - 90, lng0 = (int) (b & 0xffff) - 180;
-        asking = "www.blitzer.de (offline)";
-        List<Cam> got = new ArrayList<>();
-        ask(FIXED_TYPES, lat0, lng0, lat0 + 1, lng0 + 1, 0, 6, FIXED, got);
+        Job j = new Job(F_FIXED, P_OFFLINE, K_OFFLINE, new double[]{lat0, lng0, lat0 + 1, lng0 + 1}, 6, -1);
+        j.collect = Collections.synchronizedList(new ArrayList<>());
+        j.offlineBox = b;
+        enqueue(Collections.singletonList(j));
+    }
+
+    /** A box of the offline download done (network thread): its squares stored. */
+    private static void storeOffline(Job j) {
+        Context c = Shapes.appContext();
+        if (c == null) return;
+        long b = j.offlineBox;
+        int lat0 = (int) (b >>> 16) - 90, lng0 = (int) (b & 0xffff) - 180;
         Map<Long, List<Cam>> split = new HashMap<>();
         for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++) split.put(tile(lat0 + (y + 0.5) * TILE, lng0 + (x + 0.5) * TILE), new ArrayList<>());
         Set<Long> seen = new HashSet<>();
-        for (Cam cam : got) {
-            if (!seen.add(cam.id)) continue;
-            List<Cam> t = split.get(tile(cam.lat, cam.lng));
-            if (t != null) t.add(cam);
+        synchronized (j.collect) {
+            for (Cam cam : j.collect) {
+                if (!seen.add(cam.id)) continue;
+                List<Cam> t = split.get(tile(cam.lat, cam.lng));
+                if (t != null) t.add(cam);
+            }
         }
         File d = dir(c, FIXED);
         for (Map.Entry<Long, List<Cam>> t : split.entrySet()) {
             save(d, t.getKey(), t.getValue());
             FTILES.put(t.getKey(), Collections.unmodifiableList(t.getValue()));
-            FMISSING.remove(t.getKey());
         }
         synchronized (OFFLINE) {
             OFFLINE.remove(b);
         }
         offlineDone++;
+        log("offline: " + seen.size() + " fixed cameras in a box, " + offlineDone + " / " + offlineTotal);
         if (nextOfflineBox() == null && offlineTotal > 0) {
             prefs(c).edit().putLong("blitzer_offline_at", System.currentTimeMillis()).putString("blitzer_offline_done_name", offlineName).apply();
             log("offline: done, " + offlineName);
             offlineTotal = 0;
         }
         saveOffline(c);
-        return seen.size();
+        redraw();
     }
 
     private static void saveOffline(Context c) {
@@ -1450,8 +2112,15 @@ public final class BlitzerDe {
 
     // ---- the route -----------------------------------------------------------------------------------
 
-    /** Which loaded cameras and hazards lie on the route, how far along it, and how many each route has (network thread). */
     private static void rematchRoute() {
+        rematchRoute(null);
+    }
+
+    /**
+     * Which loaded cameras and hazards lie on the route, how far along it, and how many each route has (network
+     * thread); [touched]: only these squares changed (the rest is kept from last time), null: all of them.
+     */
+    private static synchronized void rematchRoute(Set<Long> touched) {
         double[] line = routeLine;
         if (line == null || line.length < 4 || System.currentTimeMillis() - routeAt > ROUTE_KEEP) {
             ROUTE = null;
@@ -1459,19 +2128,26 @@ public final class BlitzerDe {
             return;
         }
         Route old = ROUTE;
-        double[] cum;
-        Map<Long, List<Integer>> index;
-        if (old != null && old.line == line) {
-            cum = old.cum;
-            index = old.segments;
-        } else {
-            cum = new double[line.length / 2];
-            for (int i = 2; i + 1 < line.length; i += 2) cum[i / 2] = cum[i / 2 - 1] + metres(line[i - 2], line[i - 1], line[i], line[i + 1]);
-            index = segmentIndex(line);
-        }
+        boolean same = old != null && old.line == line;
+        double[] cum = same ? old.cum : cumOf(line);
+        Map<Long, List<Integer>> index = same ? old.segments : segmentIndex(line);
         Map<Long, Double> along = new HashMap<>();
         Map<Long, Cam> cams = new HashMap<>();
-        for (long key : new HashSet<>(routeTiles)) {
+        Set<Long> routeSet = new HashSet<>(routeTiles);
+        Set<Long> scan;
+        if (same && touched != null) {
+            for (Map.Entry<Long, Cam> e : old.cams.entrySet()) {
+                Cam cam = e.getValue();
+                if (touched.contains(tile(cam.lat, cam.lng))) continue;
+                cams.put(e.getKey(), cam);
+                along.put(e.getKey(), old.along.get(e.getKey()));
+            }
+            scan = touched;
+        } else {
+            scan = routeSet;
+        }
+        for (long key : scan) {
+            if (!routeSet.contains(key)) continue;
             List<Integer> near = index.get(key);
             if (near == null) continue;
             List<Cam> here = new ArrayList<>(camsOf(key));
@@ -1490,8 +2166,14 @@ public final class BlitzerDe {
         }
         ROUTE = new Route(line, cum, index, along, cams);
         onRoute = Collections.unmodifiableSet(new HashSet<>(along.keySet()));
-        countAlternatives();
+        long up = SystemClock.uptimeMillis();
+        if (touched == null || up - countedAt > 5_000) {
+            countedAt = up;
+            countAlternatives();
+        }
     }
+
+    private static long countedAt;
 
     static Map<Long, List<Integer>> segmentIndex(double[] line) {
         Map<Long, List<Integer>> index = new HashMap<>();
@@ -1575,6 +2257,34 @@ public final class BlitzerDe {
     }
 
     /**
+     * For Steer, on its own thread: the squares of the route's corridor [keys] not downloaded whole lately, and what
+     * comes and goes along all of [line] (mobile cameras, jams, closures), before anything else -- waiting up to [ms].
+     */
+    private static void loadRoute(double[] line, Set<Long> keys, long ms) {
+        long now = System.currentTimeMillis();
+        List<Job> jobs = new ArrayList<>();
+        Set<Long> blocks = new HashSet<>();
+        for (long key : keys) {
+            long b = block(key);
+            if (fresh(FETCHED, key, now, TTL) || !blocks.add(b)) continue;
+            long ty0 = (b >>> 32) * 2, tx0 = (b & 0xffffffffL) * 2;
+            double s = ty0 * TILE - 90, w = tx0 * TILE - 180;
+            jobs.add(new Job(F_ALL, P_STEER, K_STEER, new double[]{s, w, s + 2 * TILE, w + 2 * TILE}, 5, b));
+        }
+        if (LIVE) {
+            for (double[] box : routeBoxes(line, cumulative(line), 0, Double.MAX_VALUE, 5_000)) {
+                double[] stale = staleCells(box, false, 5 * 60_000L, now);
+                if (stale == null) continue;
+                markPending(stale, F_LIVE, now + 180_000L);
+                jobs.add(new Job(F_LIVE, P_STEER, K_AHEAD, stale, 3, -1));
+            }
+        }
+        if (jobs.isEmpty()) return;
+        log("route: " + jobs.size() + " downloads first");
+        loadNow(jobs, ms);
+    }
+
+    /**
      * For Steer, on its own thread: the cameras to steer around on [line] -- mobile traps, trailers and police
      * checks, or every camera -- downloading the route's squares first (up to 90 seconds). Null when off.
      */
@@ -1582,20 +2292,7 @@ public final class BlitzerDe {
         if (!ON || !AVOID || line == null || line.length < 4) return null;
         LinkedHashSet<Long> keys = new LinkedHashSet<>();
         corridor(keys, line, 600);
-        long now = System.currentTimeMillis();
-        List<long[]> jobs = new ArrayList<>();
-        Set<Long> queued = new HashSet<>();
-        for (long key : keys) if (!fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
-        if (!jobs.isEmpty()) {
-            try {
-                NET.submit(() -> {
-                    fetch(jobs);
-                    return null;
-                }).get(90, TimeUnit.SECONDS);
-            } catch (Exception e) {
-                log("avoid: download " + e);
-            }
-        }
+        loadRoute(line, keys, 90_000);
         double[] cum = new double[line.length / 2];
         Map<Long, List<Integer>> index = segmentIndex(line);
         List<SpeedCameras.Camera> out = new ArrayList<>();
@@ -1633,14 +2330,32 @@ public final class BlitzerDe {
 
     /** On the map. */
     static boolean shown(Cam cam) {
-        if (cam.hazard()) return (HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam);
+        if (cam.hazard()) return (HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam) && applies(cam);
         return (SHOW & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
     }
 
     /** Warned about (muted cameras aside, see BlitzerWarn). */
     static boolean warnable(Cam cam) {
-        if (cam.hazard()) return HAZARD_WARN && (HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam);
+        if (cam.hazard()) return HAZARD_WARN && (HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam) && applies(cam);
         return (WARN_KINDS & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
+    }
+
+    /**
+     * A traffic message or a closure that applies now (or within half an hour): announced roadworks for tomorrow do
+     * not show yet, as in Blitzer.de's app. What does not say when, always.
+     */
+    static boolean applies(Cam cam) {
+        return BlitzerText.applies(cam.from, cam.until, cam.dayFrom, cam.dayUntil, System.currentTimeMillis());
+    }
+
+    /**
+     * Traffic messages come once per closed lane, all at the same spot: the first one stands for the others there
+     * ([seen]: the spots so far). True for one of those others.
+     */
+    private static boolean repeated(Cam cam, Set<Long> seen) {
+        if (!"vwd".equals(cam.code)) return false;
+        long spot = Math.round(cam.lat * 2e4) << 32 | (Math.round(cam.lng * 2e4) & 0xffffffffL);
+        return !seen.add(spot);
     }
 
     static boolean isNew(Cam cam) {
@@ -1682,10 +2397,12 @@ public final class BlitzerDe {
         int inView = v == null ? -1 : 0, mine = 0, fixedInView = 0, fixedMine = 0, hazardsNear = 0;
         double[] g = gpsPosition();
         double radius = (Math.max(1, SpeedCameras.RING) + 1) * TILE;
+        Set<Long> spots = new HashSet<>();
         for (long key : loadedKeys()) {
             for (Cam cam : merged(key)) {
                 if (!shown(cam)) continue;
                 if (cam.hazard()) {
+                    if (repeated(cam, spots)) continue;
                     if (v != null ? Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2
                             : g != null && Math.abs(cam.lat - g[0]) <= radius && Math.abs(cam.lng - g[1]) * Math.cos(Math.toRadians(g[0])) <= radius) {
                         hazardsNear++;
@@ -1792,7 +2509,7 @@ public final class BlitzerDe {
         for (long y = a >>> 32; y <= b >>> 32; y++) {
             for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
                 for (Cam cam : hazardsOf(y << 32 | x)) {
-                    if (!"closure".equals(cam.code) || cam.line.isEmpty()) continue;
+                    if (!"closure".equals(cam.code) || cam.line.isEmpty() || !applies(cam)) continue;
                     if (cam.lat < s || cam.lat > n || cam.lng < w || cam.lng > e) continue;
                     double[] stretch = decodePolyline(cam.line);
                     if (stretch.length < 4 || !drivenAlong(line, stretch)) continue;
@@ -1959,18 +2676,18 @@ public final class BlitzerDe {
     /** The cameras and hazards for the map: along the route, then nearest to the place opened, the view and you. */
     private static List<Cam> pick() {
         List<Cam> picked = new ArrayList<>();
-        Set<Long> ids = new HashSet<>();
+        Set<Long> ids = new HashSet<>(), spots = new HashSet<>();
         Route r = ROUTE;
         if (r != null && System.currentTimeMillis() - routeAt < ROUTE_KEEP) {
             for (Cam cam : r.cams.values()) {
                 if (picked.size() >= MAX_ROUTE_PINS) break;
-                if (shown(cam) && ids.add(cam.id)) picked.add(cam);
+                if (shown(cam) && !repeated(cam, spots) && ids.add(cam.id)) picked.add(cam);
             }
         }
         View v = currentView();
-        if (!Double.isNaN(placeLat) && System.currentTimeMillis() - placeAt < PLACE_KEEP) nearest(picked, ids, placeLat, placeLng, 0.4, 300);
-        if (v != null) nearest(picked, ids, v.lat, v.lng, Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))), MAX_PINS);
-        if (!Double.isNaN(gpsLat)) nearest(picked, ids, gpsLat, gpsLng, (Math.max(1, SpeedCameras.RING) + 1) * TILE, MAX_PINS);
+        if (!Double.isNaN(placeLat) && System.currentTimeMillis() - placeAt < PLACE_KEEP) nearest(picked, ids, spots, placeLat, placeLng, 0.4, 300);
+        if (v != null) nearest(picked, ids, spots, v.lat, v.lng, Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))), MAX_PINS);
+        if (!Double.isNaN(gpsLat)) nearest(picked, ids, spots, gpsLat, gpsLng, (Math.max(1, SpeedCameras.RING) + 1) * TILE, MAX_PINS);
         return picked;
     }
 
@@ -2023,7 +2740,7 @@ public final class BlitzerDe {
     }
 
     /** Adds to [picked] up to [quota] shown cameras and hazards within [radius] degrees of [lat],[lng], nearest first. */
-    private static void nearest(List<Cam> picked, Set<Long> ids, double lat, double lng, double radius, int quota) {
+    private static void nearest(List<Cam> picked, Set<Long> ids, Set<Long> spots, double lat, double lng, double radius, int quota) {
         final double k = Math.cos(Math.toRadians(lat));
         List<Cam> near = new ArrayList<>();
         long a = tile(lat - radius, lng - radius / Math.max(0.2, k)), b = tile(lat + radius, lng + radius / Math.max(0.2, k));
@@ -2039,7 +2756,8 @@ public final class BlitzerDe {
         int added = 0;
         for (Cam cam : near) {
             if (added >= quota || picked.size() >= MAX_PINS) break;
-            if (!ids.add(cam.id)) continue;
+            if (ids.contains(cam.id) || repeated(cam, spots)) continue;
+            ids.add(cam.id);
             picked.add(cam);
             added++;
         }
@@ -2190,7 +2908,13 @@ public final class BlitzerDe {
     }
 
     static String emojiOf(Cam cam) {
-        if (cam.hazard()) return !BY_KIND && "vwd".equals(cam.code) ? POLICE_REPORT : HAZARD_EMOJI[cam.group - 100];
+        if ("vwd".equals(cam.code)) {
+            // A traffic message: the symbol of what it is about (roadworks, an accident, a closure ...).
+            String symbol = cam.symbol;
+            if (symbol == null) cam.symbol = symbol = BlitzerText.trafficSymbol(cam.note);
+            return symbol;
+        }
+        if (cam.hazard()) return HAZARD_EMOJI[cam.group - 100];
         if (BY_KIND) return EMOJI[cam.group];
         return fixed(cam) ? EMOJI_FIXED : EMOJI_MOBILE;
     }
@@ -2211,8 +2935,9 @@ public final class BlitzerDe {
         return both ? name + (f ? t(" (fest)", " (fixed)") : t(" (mobil)", " (mobile)")) : name;
     }
 
-    /** "Mobiler Blitzer · 50 km/h", "Stauende" */
+    /** "Mobiler Blitzer · 50 km/h", "Stauende", "Stau · +12 Min." (as Blitzer.de's app: the delay). */
     static String title(Cam cam) {
+        if ("20".equals(cam.code) && cam.delay >= 60) return t("Stau · ", "Jam · ") + BlitzerText.delay(cam.delay, GERMAN);
         return cam.vmax > 0 && !cam.hazard() ? nameOf(cam) + " · " + cam.vmax + " km/h" : nameOf(cam);
     }
 
@@ -2225,6 +2950,7 @@ public final class BlitzerDe {
         StringBuilder b = new StringBuilder("Blitzer.de");
         if (cam.reported > 0 && !fixed(cam)) b.append(" · ").append(t("gemeldet ", "reported ")).append(ago(cam.reported));
         if (cam.confirmed && !fixed(cam) && !cam.hazard()) b.append(" · ").append(t("bestätigt", "confirmed"));
+        if (cam.km > 0) b.append(" · ").append(distance(cam.km * 1000)).append(t(" Stau", " jam"));
         if (!cam.note.isEmpty()) b.append(" · ").append(cam.note);
         else if (!cam.where.isEmpty()) b.append(" · ").append(cam.where);
         return b.toString();
@@ -2256,7 +2982,7 @@ public final class BlitzerDe {
         @Override public void run() {
             if (!ON || !SpeedCameras.foreground()) return;
             pump();
-            MAIN.postDelayed(this, LIVE ? 20_000L : 30_000L);
+            MAIN.postDelayed(this, LIVE ? 10_000L : 30_000L);
         }
     };
 
@@ -2292,10 +3018,83 @@ public final class BlitzerDe {
 
     /** Tapped on the page: ask again now. */
     static void retryNow() {
-        retryAt = 0;
+        if (!budgetPause) retryAt = 0;   // the request limit is blitzer.de's: never past it
         failures = 0;
-        budgetPause = false;
+        lastPump = 0;
         pump();
+    }
+
+    /**
+     * The Blitzer button tapped: what the map shows and what is around you, everything, again now (within the
+     * request limit), and the route ahead.
+     */
+    static void refreshNow() {
+        if (!ON) return;
+        View v = currentView();
+        List<double[]> boxes = new ArrayList<>();
+        if (v != null && v.zoom >= LIVE_ZOOM) {
+            double hs = v.latSpan * 0.6, hw = v.lngSpan * 0.6;
+            boxes.add(new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw});
+        }
+        if (!Double.isNaN(gpsLat)) {
+            double dLat = 0.02, dLng = 0.02 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
+            boxes.add(new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng});
+        }
+        for (double[] b : boxes) expire(b);
+        log("refresh now");
+        retryNow();
+    }
+
+    /** What comes and goes in the cells of [box] is wanted again: asked for at the next pump. */
+    private static void expire(double[] box) {
+        long y0 = (long) Math.floor((box[0] + 90) / CELL), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
+        long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
+        long now = System.currentTimeMillis();
+        for (long y = y0; y <= y1; y++) {
+            for (long x = x0; x <= x1; x++) {
+                long[] c = CELLS.get(cellKey(y, x));
+                if (c == null) CELLS.put(cellKey(y, x), c = new long[5]);
+                c[3] = 0;
+                c[4] = now;
+            }
+        }
+    }
+
+    /**
+     * One short line for the Blitzer button, what is going on: "⟳ lädt …" while the map's view, your surroundings or
+     * the route just ahead are being downloaded, "✓ aktuell" when they were within two minutes (else the time of their
+     * last download), "⏸ Limit, weiter in 40 s" during blitzer.de's request limit, "⚠️ offline, neu in 30 s".
+     */
+    static String loadLine() {
+        if (!ON) return null;
+        long now = System.currentTimeMillis();
+        long wait = retryAt - now;
+        if (wait > 0) {
+            long sec = (wait + 999) / 1000;
+            String in = sec < 60 ? sec + " s" : (sec + 59) / 60 + " min";
+            boolean limit = budgetPause || (lastError != null && lastError.startsWith("HTTP 429"));
+            return limit ? "⏸ " + t("Limit, weiter in ", "limit, again in ") + in : "⚠️ " + t("offline, neu in ", "offline, again in ") + in;
+        }
+        if (loadingNear()) return "⟳ " + t("lädt …", "loading …");
+        double[] near = nearBox();
+        long at = near == null ? lastSuccess : freshAt(near);
+        if (at <= 0) return lastSuccess == 0 || near != null ? "⟳ " + t("lädt …", "loading …") : null;
+        return "✓ " + (now - at < 2 * 60_000L ? t("aktuell", "up to date") : clock(at));
+    }
+
+    /** What the button's line is about: the map's view from a city's zoom in, else around you; null when neither is known. */
+    private static double[] nearBox() {
+        View v = currentView();
+        if (v != null && v.zoom >= LIVE_ZOOM) {
+            double hs = v.latSpan * 0.5, hw = v.lngSpan * 0.5;
+            return new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw};
+        }
+        if (!Double.isNaN(gpsLat)) {
+            double dLat = 0.02, dLng = 0.02 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
+            return new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng};
+        }
+        return null;
     }
 
     // ---- what is going on, for the Blitzer.de page ------------------------------------------------
@@ -2323,6 +3122,10 @@ public final class BlitzerDe {
         int grouped = GROUPED_LEFT.get();
         if (grouped > 0) b.append(" · ").append(grouped).append(t(" an sehr dichten Stellen noch zusammengefasst", " still grouped at very busy spots"));
         if (asking != null) b.append(" · ").append(t("lädt von ", "downloading from ")).append(asking);
+        int waiting = queued();
+        if (waiting > 0) b.append(" · ").append(waiting).append(t(" Anfragen in der Warteschlange", " requests queued"));
+        String line = loadLine();
+        if (line != null) b.append(" · ").append(line);
         long wait = retryAt - now;
         if (wait > 0) {
             long sec = (wait + 999) / 1000;

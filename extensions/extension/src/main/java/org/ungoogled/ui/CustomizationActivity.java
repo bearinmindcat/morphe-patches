@@ -948,10 +948,11 @@ public final class CustomizationActivity extends Activity {
 
     private void buildBlitzerMore(LinearLayout body) {
         heading(body, BlitzerDe.t("Daten und Sprache", "Data and language"));
-        blitzerChoice(body, BlitzerDe.KEY_INTERVAL, BlitzerDe.t("Aktualisieren", "Refresh"), BlitzerDe.intervalLabels(), 1);
-        blitzerSwitch(body, BlitzerDe.KEY_LIVE, BlitzerDe.t("Live: jede Minute um dich und auf der Route", "Live: every minute around you and on the route"),
-                BlitzerDe.t("Neue mobile Blitzer und Gefahren erscheinen von selbst, ohne Zutun; der Rest der Karte wie oben eingestellt",
-                        "New mobile cameras and hazards show up by themselves; the rest of the map as set above"));
+        blitzerChoice(body, BlitzerDe.KEY_INTERVAL, BlitzerDe.t("Feste Blitzer und Dauerbaustellen neu laden", "Reload fixed cameras and long-term roadworks"),
+                BlitzerDe.intervalLabels(), 2);
+        blitzerSwitch(body, BlitzerDe.KEY_LIVE, BlitzerDe.t("Live: jede Minute abgleichen", "Live: compare every minute"),
+                BlitzerDe.t("Was du auf der Karte siehst, um dich und die Strecke voraus: mobile Blitzer, Staus, Sperrungen und Meldungen jede Minute mit Blitzer.de abgeglichen – Neues erscheint, Weggefallenes verschwindet. Vor jeder Route wird die ganze Strecke geprüft.",
+                        "What the map shows, around you and the road ahead: mobile cameras, jams, closures and reports compared with Blitzer.de every minute -- new ones show, gone ones go. Before each route, all of it is checked."));
         blitzerSwitch(body, BlitzerDe.KEY_SAVER, BlitzerDe.t("Datensparmodus", "Data saver"),
                 BlitzerDe.t("Im Stand wird um dich nichts neu geladen; Karte, Suche und Route laden weiter",
                         "Standing still, nothing around you is reloaded; the map, searches and routes still load"));
