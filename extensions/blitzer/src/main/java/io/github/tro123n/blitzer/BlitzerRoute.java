@@ -141,6 +141,7 @@ public final class BlitzerRoute {
 
     /** From the patched segment-to-style-id lookup: our style id for our segments, else null (Maps' own). */
     public static Object styleId(Object segment) {
+        Hooks.used(Hooks.ROUTE);
         try {
             if (segment == null || segmentStyle(segment) != MARKER || !painting()) return null;
             Object m = marker;
@@ -171,6 +172,7 @@ public final class BlitzerRoute {
      * which asks the style table [table] -- ours made there. Null when no style can be made.
      */
     public static Object resolve(int way, Object table) {
+        Hooks.used(Hooks.ROUTE);
         Object style = way == 0 ? engineStyle() : table == null ? null : paint(table);
         if (style == null) {
             // A piece without a style draws as a gap: no pieces of ours from the next build on.

@@ -70,6 +70,7 @@ public final class BlitzerLines {
 
     /** From the patched helper constructor (any kind): what Maps makes its line helpers of -- the latest wins. */
     public static void made(Object a, Object b) {
+        Hooks.used(Hooks.LINES);
         if (a == null || b == null) return;
         argA = new WeakReference<>(a);
         argB = new WeakReference<>(b);

@@ -21,16 +21,19 @@ public final class BlitzerView {
     static final long[] AT = new long[SLOTS];
 
     public static void mapCamera0(Object position) {
+        Hooks.used(Hooks.CAMERA);
         LAST[0] = position;
         AT[0] = android.os.SystemClock.uptimeMillis();
     }
 
     public static void mapCamera1(Object position) {
+        Hooks.used(Hooks.CAMERA);
         LAST[1] = position;
         AT[1] = android.os.SystemClock.uptimeMillis();
     }
 
     public static void mapCamera2(Object position) {
+        Hooks.used(Hooks.CAMERA);
         LAST[2] = position;
         AT[2] = android.os.SystemClock.uptimeMillis();
     }

@@ -47,6 +47,13 @@ private var componentFactory: String? = null
 
 private fun Document.application() = getElementsByTagName("application").item(0) as Element
 
+/** Why a hook was left out, on one line for the log and the settings' Diagnose ("NavCameraUpdate not found"). */
+private fun reason(e: Throwable): String {
+    val text = (e.message ?: e.toString()).lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" ")
+    return Regex("""Failed to match the fingerprint: (?:[\w.]+\.)?(\w+?)Fingerprint(?:@\w+)?""")
+        .replace(text) { "${it.groupValues[1]} not found" }
+}
+
 private fun Element.hasChildNamed(tag: String, name: String): Boolean {
     val nodes = getElementsByTagName(tag)
     return (0 until nodes.length).any { (nodes.item(it) as Element).getAttribute("android:name") == name }
@@ -213,7 +220,7 @@ val blitzerPatch = bytecodePatch(
                 results[name] = null
                 logger.info("Blitzer.de: hook $name: ok")
             } catch (e: Throwable) {
-                val why = (e.message ?: e.toString()).lines().first()
+                val why = reason(e)
                 results[name] = why
                 logger.warning("Blitzer.de: hook $name: not found: $why")
             }

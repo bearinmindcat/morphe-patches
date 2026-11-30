@@ -145,9 +145,14 @@ public final class BlitzerSettings extends Activity {
         };
         for (String[] n : names) {
             boolean on = Hooks.has(n[0]);
+            boolean used = Hooks.used(n[0]);
             String why = Hooks.problem(n[0]);
-            body.addView(rowBase((on ? "✅ " : "❌ ") + n[1], on ? BlitzerDe.t("Aktiv", "Active")
-                    : BlitzerDe.t("Nicht gefunden", "Not found") + (why.isEmpty() ? "" : ": " + why)));
+            // Found when patched and gone through since Maps started; found, not yet used; or not found.
+            body.addView(rowBase((!on ? "❌ " : used ? "✅ " : "⏳ ") + n[1], !on
+                    ? BlitzerDe.t("Nicht gefunden", "Not found") + (why.isEmpty() ? "" : ": " + why)
+                    : used ? BlitzerDe.t("Aktiv und benutzt", "Active and in use")
+                    : BlitzerDe.t("Eingebaut, seit dem Start von Maps noch nicht benutzt", "Built in, not used since Maps started")
+                    + whenUsed(n[0])));
         }
         heading(body, BlitzerDe.t("Jetzt", "Now"));
         LinearLayout now = rowBase(BlitzerDe.t("Zustand", "State"), state());
@@ -159,6 +164,19 @@ public final class BlitzerSettings extends Activity {
                     .putExtra(Intent.EXTRA_TEXT, "Hooks: " + Hooks.applied() + "\n" + Hooks.problems() + "\n" + Hooks.patched() + "\n\n" + BlitzerDe.logText());
             startActivity(Intent.createChooser(send, BlitzerDe.t("Protokoll teilen", "Share the log")));
         });
+    }
+
+    /** When Maps' code goes through the hook named [name] the first time. */
+    private static String whenUsed(String name) {
+        switch (name) {
+            case "pins": case "zoom": return BlitzerDe.t(" (sobald die Karte zu sehen ist)", " (once the map shows)");
+            case "camera": return BlitzerDe.t(" (sobald die Karte sich bewegt)", " (once the map moves)");
+            case "directions": return BlitzerDe.t(" (mit der ersten Route)", " (with the first route)");
+            case "navigation": case "mute": return BlitzerDe.t(" (mit der ersten Navigation)", " (with the first navigation)");
+            case "route": return BlitzerDe.t(" (sobald eine Route auf der Karte ist)", " (once a route is on the map)");
+            case "lines": return BlitzerDe.t(" (sobald Linien auf der Karte sind)", " (once lines are on the map)");
+            default: return "";
+        }
     }
 
     private String state() {

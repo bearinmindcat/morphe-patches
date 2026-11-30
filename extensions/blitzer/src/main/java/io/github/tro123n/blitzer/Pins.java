@@ -43,6 +43,7 @@ public final class Pins {
 
     /** From the generator's place setter: [places] (Maps') with the pins added -- only the pins while a route is drawn. */
     public static Object withPins(Object labels, Object places) {
+        Hooks.used(Hooks.PINS);
         try {
             // Without the patch's stubs (a half-patched Maps), Maps' list goes on as it came.
             if (immutable(new ArrayList<>()) instanceof ArrayList) return places;
@@ -94,6 +95,7 @@ public final class Pins {
      * or hidden for a route. Hidden only when no pin could be drawn on the route.
      */
     public static boolean visible(Object labels, boolean wanted) {
+        Hooks.used(Hooks.PINS);
         if (labels == null) return wanted;
         try {
             boolean changed;

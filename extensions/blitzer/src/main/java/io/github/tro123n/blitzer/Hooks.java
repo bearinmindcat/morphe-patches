@@ -7,6 +7,23 @@ package io.github.tro123n.blitzer;
 final class Hooks {
     private Hooks() {}
 
+    /** The hooks, in the order of the bits [PINS] ... [LINES]. */
+    private static final String[] NAMES = {"pins", "zoom", "camera", "directions", "navigation", "mute", "route", "lines"};
+    static final int PINS = 1, ZOOM = 2, CAMERA = 4, DIRECTIONS = 8, NAVIGATION = 16, MUTE = 32, ROUTE = 64, LINES = 128;
+    /** The hooks Maps' code has gone through since Maps started, a bit each. */
+    private static final java.util.concurrent.atomic.AtomicInteger USED = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Called where Maps' code reaches the extension through a hook ([PINS] ...): that hook works in this Maps version. */
+    static void used(int bit) {
+        if ((USED.get() & bit) == 0) USED.getAndUpdate(v -> v | bit);
+    }
+
+    /** Whether Maps' code has gone through the hook named [name] since Maps started. */
+    static boolean used(String name) {
+        for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(name)) return (USED.get() & (1 << i)) != 0;
+        return false;
+    }
+
     /** "pins+ zoom+ route- ..." -- each hook's name, + when it is in, - when not. */
     static String applied() {
         return "";

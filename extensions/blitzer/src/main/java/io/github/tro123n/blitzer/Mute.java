@@ -14,6 +14,7 @@ public final class Mute {
     private static volatile Object controller;
 
     public static void onController(Object c) {
+        Hooks.used(Hooks.MUTE);
         controller = c;
     }
 

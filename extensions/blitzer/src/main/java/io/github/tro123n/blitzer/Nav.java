@@ -10,6 +10,7 @@ public final class Nav {
     private static volatile long lastAt;
 
     public static void navCam(Object controller) {
+        Hooks.used(Hooks.NAVIGATION);
         if (controller == null) return;
         lastAt = android.os.SystemClock.uptimeMillis();
         try {

@@ -209,6 +209,7 @@ public final class Steer {
     private static volatile boolean builderSeen;
 
     static Object viasFrom(Object params, Object iterator) {
+        Hooks.used(Hooks.DIRECTIONS);
         if (!builderSeen) {
             builderSeen = true;
             BlitzerDe.log("steer: Maps builds its directions requests through the hook");
@@ -347,6 +348,7 @@ public final class Steer {
 
     /** From the directions fetcher: Google's answer [response] to [request]. */
     public static void response(Object f, Object request, Object response) {
+        Hooks.used(Hooks.DIRECTIONS);
         try {
             if (response == null) return;
             int[] n = counts(request);

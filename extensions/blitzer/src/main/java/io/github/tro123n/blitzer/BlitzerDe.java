@@ -2879,6 +2879,7 @@ public final class BlitzerDe {
      * filter makes one), so ours are known by the position object the copy keeps.
      */
     public static int pinZoom(Object item, int zoom) {
+        Hooks.used(Hooks.ZOOM);
         if (item == null) return zoom;
         Object key = pinKeyOf(item);
         if (key == null || !pinKeys.contains(key)) return zoom;
@@ -2898,6 +2899,7 @@ public final class BlitzerDe {
      * our pins -- zoomed out, a square holds many of them; Maps' own places keep their share.
      */
     public static int labelCap(int cap) {
+        Hooks.used(Hooks.ZOOM);
         return cap <= 0 || !MAP ? cap : cap + Math.max(0, drawn);
     }
 

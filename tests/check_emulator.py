@@ -79,7 +79,7 @@ diag = texts('07-diagnose')
 if not any('Pins auf der Karte' in t for t in diag):
     must.append('the Diagnose page did not show its rows')
 else:
-    info.append('diagnose: ' + ', '.join(t for t in diag if t.startswith(('✅', '❌'))))
+    info.append('diagnose: ' + ', '.join(t for t in diag if t.startswith(('✅', '⏳', '❌'))))
     # Each hook's row says what the patch found in this Maps version.
     rows = {'pins': 'Pins auf der Karte', 'zoom': 'Pins weit rausgezoomt', 'camera': 'Der Karte folgen',
             'directions': 'Routen (Warnen auf der Route, Umfahren)', 'navigation': 'Navigation erkennen',
@@ -88,12 +88,17 @@ else:
     for hook, row in rows.items():
         if hook not in found_hooks:
             continue
-        want = '✅ ' if found_hooks[hook] == '+' else '❌ '
-        shown = next((t[:2] for t in diag if t.endswith(row) and t.startswith(('✅', '❌'))), None)
+        # ✅ found and gone through since Maps started, ⏳ found and not gone through yet, ❌ not found.
+        want = ('✅ ', '⏳ ') if found_hooks[hook] == '+' else ('❌ ',)
+        shown = next((t[:2] for t in diag if t.endswith(row) and t.startswith(('✅', '⏳', '❌'))), None)
         if shown is None:
             must.append(f'the Diagnose page has no row "{row}"')
-        elif shown != want:
+        elif shown not in want:
             must.append(f'the Diagnose page shows "{shown}{row}", but the patch reported the {hook} hook as "{found_hooks[hook]}"')
+    # What Maps went through before the page opened shows as in use: its map layer of places (pins) at least.
+    if found_hooks.get('pins') == '+' and re.search(r'pins: [1-9]\d* drawn', log.split('STEP diagnose')[0]):
+        if not any(t == '✅ Pins auf der Karte' for t in diag):
+            must.append('Maps drew its places with our pins before the Diagnose page opened, which does not show the pins hook as in use')
 if not blitzer(r'blitzer\.de: settings: page blitzer_map'):
     must.append('the settings page "blitzer_map" did not open')
 
