@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-30T07:02:36",
-  "description": "## [1.16.0](https://github.com/tro123N/morphe-patches/compare/v1.15.0...v1.16.0) (2026-11-30)\n\n### ✨ New Features\n\n* **maps:** Waze's alerts beside Blitzer.de, marked blue ([fb68b66](https://github.com/tro123N/morphe-patches/commit/fb68b66c4893fb6bddd99951a76dfd7b44a58922))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.16.0/patches-1.16.0.mpp",
+  "created_at": "2026-11-30T07:07:52",
+  "description": "## [1.17.0](https://github.com/tro123N/morphe-patches/compare/v1.16.0...v1.17.0) (2026-11-30)\n\n### ✨ New Features\n\n* **maps:** Blitzer.de's settings in a clear order ([8a82eb4](https://github.com/tro123N/morphe-patches/commit/8a82eb45febd05a7040331f4b4c140044c7a736b))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.17.0/patches-1.17.0.mpp",
   "signature_download_url": "",
-  "version": "1.16.0"
+  "version": "1.17.0"
 }
