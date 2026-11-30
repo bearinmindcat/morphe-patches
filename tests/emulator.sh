@@ -317,11 +317,13 @@ adb logcat -d -b crash > "$OUT/crash.txt" 2>&1
 
 # With bearinmind's settings in this Maps: Blitzer.de's rows on its "Waze & external data source" page, and the switch
 # that leaves Waze's alerts to Blitzer.de (bearinmind's Waze pins and chime off). The page is not exported: as root.
-if adb shell dumpsys package "$PKG" | grep -q "org.ungoogled.ui.CustomizationActivity"; then
+adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
+adb logcat -c
+adb shell am start -W -n "$PKG/org.ungoogled.ui.CustomizationActivity" --es org.ungoogled.ui.page waze > /tmp/waze-page-start.txt 2>&1
+cat /tmp/waze-page-start.txt
+if ! grep -qiE "Error|does not exist|Exception" /tmp/waze-page-start.txt; then
     step "bearinmind's waze page"
-    adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
-    adb logcat -c
-    adb shell am start -W -n "$PKG/org.ungoogled.ui.CustomizationActivity" --es org.ungoogled.ui.page waze > "$OUT/waze-page-start.txt" 2>&1
+    mv /tmp/waze-page-start.txt "$OUT/waze-page-start.txt"
     sleep 8
     shot 12-waze-page
     dump 12-waze-page
