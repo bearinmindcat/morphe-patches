@@ -1,3 +1,9 @@
+## [1.11.0](https://github.com/tro123N/morphe-patches/compare/v1.10.1...v1.11.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** routes steer around Blitzer.de's closures; pins far out by default ([64b4a78](https://github.com/tro123N/morphe-patches/commit/64b4a78c2c0f72336832d3a39b136618e7dfe879))
+
 ## [1.10.1](https://github.com/tro123N/morphe-patches/compare/v1.10.0...v1.10.1) (2026-11-30)
 
 ### 🐛 Bug Fixes
