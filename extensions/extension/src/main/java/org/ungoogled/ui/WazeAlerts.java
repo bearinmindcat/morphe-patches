@@ -203,8 +203,8 @@ public final class WazeAlerts {
 
     /** At every Activity attach and after a change in Waze & external data source: re-reads the settings. */
     static void refresh(Context c) {
-        // "Only Blitzer.de's data": with Blitzer.de on, Waze's alerts stay off -- pins, downloads and chimes.
-        ON = enabled(c) && !BlitzerDe.only(c);
+        // With Blitzer.de on too, Waze's alerts come besides, marked blue; one Blitzer.de has as well shows once (its own).
+        ON = enabled(c);
         MAP = ON && onMap(c);
         CHIME = ON && chime(c);
         START = ON && startWaze(c);
@@ -587,6 +587,8 @@ public final class WazeAlerts {
         if (shown == null) Ahead.none(Ahead.WAZE);
         else Ahead.report(Ahead.WAZE, KIND_EMOJI[shown.kind], label(shown), shownDistance);
         if (best == null) return;
+        // Blitzer.de has it too: its warning is the one.
+        if (blitzerOn() && BlitzerDe.blitzerFor(best.lat, best.lng, best.kind) != null) return;
         long now = SystemClock.elapsedRealtime();
         Long at = alerted.get(best.id);
         if (at != null && now - at < 10 * 60 * 1000L) return;
@@ -609,21 +611,51 @@ public final class WazeAlerts {
     static List<Object> mapItems() {
         List<Object> out = new ArrayList<>();
         if (!MAP) return out;
+        boolean blitzer = blitzerOn();
         Map<Integer, Object> lists = new HashMap<>();
-        List<Alert> all = new ArrayList<>(alerts);
-        all.addAll(kept);
-        for (Alert a : all) {
-            if ((KINDS & (1 << a.kind)) == 0) continue;
+        for (Alert a : current()) {
+            // One Blitzer.de shows too is shown once, as Blitzer.de's (marked "+ Waze" there).
+            if (blitzer && BlitzerDe.blitzerFor(a.lat, a.lng, a.kind) != null) continue;
             Object list = lists.get(a.kind);
+            String symbol = blitzer ? BLUE + KIND_EMOJI[a.kind] : KIND_EMOJI[a.kind];
             if (list == null && !lists.containsKey(a.kind)) {
-                list = SavedOnMap.listInfo("ungoogled:waze:" + a.kind, "CUSTOM", KIND_LABELS[a.kind], KIND_EMOJI[a.kind]);
+                list = SavedOnMap.listInfo("ungoogled:waze:" + a.kind + (blitzer ? ":blue" : ""), "CUSTOM", "Waze · " + kindName(a.kind), symbol);
                 lists.put(a.kind, list);
             }
-            String name = label(a);
-            Object item = SavedOnMap.item(0, 0, a.lat, a.lng, name, a.description.isEmpty() ? "From Waze" : a.description, 0, list, false);
+            String name = blitzer ? "Waze · " + name(a) : label(a);
+            String more = a.description.isEmpty() ? (blitzer && BlitzerDe.GERMAN ? "Von Waze" : "From Waze") : "Waze · " + a.description;
+            Object item = SavedOnMap.item(0, 0, a.lat, a.lng, name, more, 0, list, false);
             if (item != null) out.add(item);
         }
         return out;
+    }
+
+    /** Waze's pins beside Blitzer.de's carry a blue mark in front of their symbol. */
+    static final String BLUE = "🔵";
+
+    /** With Blitzer.de on: Waze's alerts are marked blue, named in its language, and shown once with it. */
+    private static boolean blitzerOn() {
+        return Shapes.blitzerCamerasPatched() && BlitzerDe.ON;
+    }
+
+    /** The alerts shown now: Waze's list and the ones kept until passed, of the kinds chosen. */
+    static List<Alert> current() {
+        List<Alert> all = new ArrayList<>(alerts);
+        all.addAll(kept);
+        all.removeIf(a -> (KINDS & (1 << a.kind)) == 0);
+        return all;
+    }
+
+    private static final String[] KIND_NAMES_DE = {"Polizei", "Unfall", "Gefahr", "Stau", "Sperrung oder Baustelle", "Blitzer", "Meldung"};
+
+    /** A kind's name, German beside Blitzer.de's German texts. */
+    static String kindName(int kind) {
+        return blitzerOn() && BlitzerDe.GERMAN ? KIND_NAMES_DE[kind] : KIND_NAMES[kind];
+    }
+
+    /** An alert's name beside Blitzer.de: its kind in Blitzer.de's language (Waze's own title is English). */
+    static String name(Alert a) {
+        return blitzerOn() && BlitzerDe.GERMAN ? KIND_NAMES_DE[a.kind] : label(a);
     }
 
     // ---- Maps open or not --------------------------------------------------------------

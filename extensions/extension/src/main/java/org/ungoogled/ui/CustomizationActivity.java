@@ -767,9 +767,20 @@ public final class CustomizationActivity extends Activity {
                         ? BlitzerDe.t("Die gesperrte Strecke als rote Linie zwischen den beiden ⛔, wie bei Blitzer.de",
                                 "The closed stretch as a red line between its two ⛔, as on Blitzer.de")
                         : BlitzerDe.t("Gerade nicht: ", "Not now: ") + linesProblem);
-        blitzerSwitch(body, BlitzerDe.KEY_ONLY, BlitzerDe.t("Nur Daten von Blitzer.de", "Only Blitzer.de's data"),
-                BlitzerDe.t("Blitzer aus OpenStreetMap und Waze-Meldungen bleiben aus, solange Blitzer.de an ist",
-                        "Cameras from OpenStreetMap and Waze alerts stay off while Blitzer.de is on"));
+        blitzerSwitch(body, BlitzerDe.KEY_ONLY, BlitzerDe.t("Keine Blitzer aus OpenStreetMap", "No cameras from OpenStreetMap"),
+                BlitzerDe.t("Nur die Blitzer von Blitzer.de, solange Blitzer.de an ist (Waze-Meldungen: der Schalter darunter)",
+                        "Only Blitzer.de's cameras while Blitzer.de is on (Waze's alerts: the switch below)"));
+        if (Shapes.wazeAlertsPatched()) {
+            Switch waze = new Switch(this);
+            waze.setChecked(WazeAlerts.enabled(this) && WazeAlerts.onMap(this));
+            body.addView(toggleRow(BlitzerDe.t("Waze-Meldungen dazu, blau markiert 🔵", "Waze's alerts besides, marked blue 🔵"),
+                    BlitzerDe.t("Mit 🔵 vor dem Symbol und „Waze ·“ im Namen. Meldet Blitzer.de dasselbe, gibt es nur den Blitzer.de-Pin, mit „+ Waze“, und nur eine Warnung. Braucht Waze mit „Meldungen mit Maps teilen“, offen (auch im Hintergrund)",
+                            "With 🔵 before the symbol and \"Waze ·\" in the name. Where Blitzer.de has the same, only its pin shows, with \"+ Waze\", and one warning. Needs Waze with Share alerts with Maps, open (the background is enough)"), waze));
+            waze.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+                WazeAlerts.setEnabled(this, checked);
+                if (checked) WazeAlerts.setOnMap(this, true);
+            });
+        }
         if (BlitzerDe.pinZoomHooked()) {
             blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 3);
         }

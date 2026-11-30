@@ -348,7 +348,7 @@ public final class BlitzerDe {
         } catch (Throwable t) {
             log("settings: " + t);
         }
-        // Waze alerts read "only Blitzer.de" too (SpeedCameras' own cameras read it in their refresh).
+        // Waze's alerts mark themselves blue beside Blitzer.de (SpeedCameras' own cameras read "only Blitzer.de").
         try {
             if (Shapes.wazeAlertsPatched()) WazeAlerts.refresh(c);
         } catch (Throwable t) {
@@ -357,9 +357,9 @@ public final class BlitzerDe {
     }
 
     /**
-     * Only Blitzer.de's data: while Blitzer.de is on, the cameras from OpenStreetMap (and Flock's) and Waze's
-     * alerts stay off -- their pins, downloads and alerts. Read straight from the settings (SpeedCameras and
-     * WazeAlerts ask before Blitzer.de has read its own).
+     * Only Blitzer.de's cameras: while Blitzer.de is on, the cameras from OpenStreetMap (and Flock's) stay off --
+     * their pins, downloads and alerts. Waze's alerts come besides, marked blue (WazeAlerts). Read straight from the
+     * settings (SpeedCameras asks before Blitzer.de has read its own).
      */
     public static boolean only(Context c) {
         return c != null && Shapes.blitzerCamerasPatched() && enabled(c) && pref(c, KEY_ONLY);
@@ -2750,6 +2750,7 @@ public final class BlitzerDe {
         }
         List<Cam> picked = pick();
         long minute = System.currentTimeMillis() / 60_000L;
+        List<WazeAlerts.Alert> waze = Shapes.wazeAlertsPatched() && WazeAlerts.MAP ? WazeAlerts.current() : Collections.emptyList();
         Map<String, Object> lists = new HashMap<>();
         Map<Long, Object[]> was = ITEMS, keep = new HashMap<>();
         Set<Object> keys = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -2758,8 +2759,9 @@ public final class BlitzerDe {
             if (cam.hazard() && ++hazards > MAX_HAZARD_PINS) continue;
             int key = listKey(cam);
             String emoji = pinSymbol(cam);
-            // What the pin shows: its list and symbol, the language, the "new" mark, a reported camera's age.
-            String look = key + "|" + emoji + "|" + GERMAN + "|" + NEW + (fixed(cam) ? "" : "|" + minute);
+            boolean both = !waze.isEmpty() && wazeHas(cam, waze);
+            // What the pin shows: its list and symbol, the language, the "new" mark, a reported camera's age, Waze too.
+            String look = key + "|" + emoji + "|" + GERMAN + "|" + NEW + (fixed(cam) ? "" : "|" + minute) + (both ? "|w" : "");
             Object[] made = was.get(cam.id);
             Object item;
             if (made != null && made[0] == cam && look.equals(made[1])) {
@@ -2772,7 +2774,12 @@ public final class BlitzerDe {
                     list = SavedOnMap.listInfo(listId, "CUSTOM", "Blitzer.de · " + listName(cam), emoji);
                     lists.put(listId, list);
                 }
-                item = SavedOnMap.item(0, 0, cam.lat, cam.lng, pinTitle(cam), details(cam), 0, list, false);
+                String title = pinTitle(cam), more = details(cam);
+                if (both) {
+                    title += " · + Waze";
+                    more += t(" · auch bei Waze gemeldet", " · reported on Waze too");
+                }
+                item = SavedOnMap.item(0, 0, cam.lat, cam.lng, title, more, 0, list, false);
             }
             if (item == null) continue;
             keep.put(cam.id, new Object[]{cam, look, item});
@@ -3061,6 +3068,50 @@ public final class BlitzerDe {
         String name = groupName(cam.group);
         boolean both = cam.group == G_RED || cam.group == G_SECTION || cam.group == G_POLICE;
         return both ? name + (f ? t(" (fest)", " (fixed)") : t(" (mobil)", " (mobile)")) : name;
+    }
+
+    // ---- Waze besides -------------------------------------------------------------------------------
+
+    /** Whether a Waze alert of [wazeKind] (WazeAlerts' kinds) is the same as Blitzer.de's [cam]: police, a camera, a jam ... */
+    static boolean sameAsWaze(Cam cam, int wazeKind) {
+        switch (wazeKind) {
+            case WazeAlerts.POLICE: return !cam.hazard() && !fixed(cam);
+            case WazeAlerts.CAMERA: return !cam.hazard();
+            case WazeAlerts.JAM: return "20".equals(cam.code);
+            case WazeAlerts.CRASH: return "21".equals(cam.code);
+            case WazeAlerts.HAZARD: return "23".equals(cam.code) || "24".equals(cam.code) || "25".equals(cam.code) || "29".equals(cam.code);
+            case WazeAlerts.CLOSURE: return "closure".equals(cam.code) || "22".equals(cam.code) || "26".equals(cam.code) || "vwd".equals(cam.code);
+            default: return false;
+        }
+    }
+
+    /** How far apart Waze's and Blitzer.de's report of the same thing may be: a jam's end moves, a closure is long. */
+    private static double sameWithin(int wazeKind) {
+        return wazeKind == WazeAlerts.JAM ? 400 : wazeKind == WazeAlerts.CLOSURE ? 250 : 150;
+    }
+
+    /** Blitzer.de's report of what a Waze alert of [wazeKind] at [lat],[lng] says, shown on the map; null when it has none. */
+    static Cam blitzerFor(double lat, double lng, int wazeKind) {
+        if (!ON) return null;
+        double within = sameWithin(wazeKind);
+        Set<Long> keys = new LinkedHashSet<>();
+        ring(keys, lat, lng, 1);
+        for (long key : keys) {
+            for (Cam cam : merged(key)) {
+                if (Math.abs(cam.lat - lat) > 0.005 || !sameAsWaze(cam, wazeKind) || !shown(cam)) continue;
+                if (metres(lat, lng, cam.lat, cam.lng) <= within) return cam;
+            }
+        }
+        return null;
+    }
+
+    /** Whether Waze reports [cam] too (its pin then says so, and Waze's own pin is left out). */
+    private static boolean wazeHas(Cam cam, List<WazeAlerts.Alert> waze) {
+        for (WazeAlerts.Alert a : waze) {
+            if (Math.abs(a.lat - cam.lat) > 0.005 || !sameAsWaze(cam, a.kind)) continue;
+            if (metres(a.lat, a.lng, cam.lat, cam.lng) <= sameWithin(a.kind)) return true;
+        }
+        return false;
     }
 
     /** "Mobiler Blitzer · 50 km/h", "Stauende", "Stau · +12 Min." (as Blitzer.de's app: the delay). */
