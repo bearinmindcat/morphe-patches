@@ -1,0 +1,188 @@
+package io.github.tro123n.blitzer;
+
+import android.os.Handler;
+import android.os.Looper;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
+
+/**
+ * Blitzer.de's and Waze's pins on Maps' own map. Maps draws the account's personal places -- Home, Work, labels,
+ * saved places -- through one label generator; the patch routes that generator's place list through withPins(),
+ * which adds the pins, made the way Maps makes its own places, so they are drawn by Maps among its own labels.
+ *
+ * Maps hides the generator whenever a route is drawn, in directions and in navigation. While pins can be drawn,
+ * visible() keeps it shown and withPins() hands it only the pins: Maps' own places stay off the route, as Maps
+ * intends.
+ *
+ * Other patch bundles may hook the same generator (for their own places and pins): the patch puts these hooks after
+ * theirs, so what they hand on arrives here as Maps' list, and the pins are added last.
+ */
+public final class Pins {
+    private Pins() {}
+
+    private static WeakReference<Object> generator = new WeakReference<>(null);
+    /** Our pins in the generator's list now: taken out before the next ones go in. */
+    private static final Set<Object> ours = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    /** Generators Maps wants hidden for a route, kept shown for the pins (weakly; generators keep identity). */
+    private static final Set<Object> routeOnly = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Generators turned on now (weakly). */
+    private static final Set<Object> generatorsOn = Collections.newSetFromMap(new WeakHashMap<>());
+    /** Each generator's own places (the list without ours), to draw again once the route is gone. */
+    private static final Map<Object, Object> mapsPlaces = new WeakHashMap<>();
+    /** Pins handed to Maps since the start (the tests read it from the log). */
+    private static volatile int drawn;
+    private static volatile long lastDrawLog;
+
+    /** From the generator's place setter: [places] (Maps') with the pins added -- only the pins while a route is drawn. */
+    public static Object withPins(Object labels, Object places) {
+        try {
+            // Without the patch's stubs (a half-patched Maps), Maps' list goes on as it came.
+            if (immutable(new ArrayList<>()) instanceof ArrayList) return places;
+            generator = new WeakReference<>(labels);
+            boolean route;
+            synchronized (routeOnly) {
+                route = routeOnly.contains(labels);
+            }
+            List<Object> maps = new ArrayList<>();
+            synchronized (ours) {
+                if (places instanceof Iterable) for (Object o : (Iterable<?>) places) if (!ours.contains(o)) maps.add(o);
+                ours.clear();
+            }
+            synchronized (routeOnly) {
+                mapsPlaces.put(labels, immutable(new ArrayList<>(maps)));
+            }
+            List<Object> out = route ? new ArrayList<>() : maps;
+            List<Object> pins = new ArrayList<>();
+            try {
+                BlitzerDe.pins(pins);
+            } catch (Throwable t) {
+                BlitzerDe.log("pins: " + t);
+            }
+            try {
+                pins.addAll(WazeAlerts.mapItems());
+            } catch (Throwable t) {
+                BlitzerDe.log("waze pins: " + t);
+            }
+            synchronized (ours) {
+                ours.addAll(pins);
+            }
+            out.addAll(pins);
+            drawn = pins.size();
+            long now = android.os.SystemClock.uptimeMillis();
+            if (now - lastDrawLog > 30_000L) {
+                lastDrawLog = now;
+                BlitzerDe.log("pins: " + pins.size() + " drawn" + (route ? " on the route" : "") + ", " + maps.size() + " of Maps' places");
+            }
+            return immutable(out);
+        } catch (Throwable t) {
+            BlitzerDe.log("pins: " + t);
+            return places;
+        }
+    }
+
+    /**
+     * From the route visibility toggle, with its generator (null while it is not created): Maps [wanted] it shown,
+     * or hidden for a route. Hidden only when no pin could be drawn on the route.
+     */
+    public static boolean visible(Object labels, boolean wanted) {
+        if (labels == null) return wanted;
+        try {
+            boolean changed;
+            synchronized (routeOnly) {
+                if (wanted) changed = routeOnly.remove(labels);
+                else if (pinsOnRoute()) changed = routeOnly.add(labels);
+                else {
+                    routeOnly.remove(labels);    // hidden for real: it comes back with everything
+                    return false;
+                }
+            }
+            if (changed) {
+                generator = new WeakReference<>(labels);
+                refresh();
+            }
+            return true;
+        } catch (Throwable t) {
+            BlitzerDe.log("pins: " + t);
+            return wanted;
+        }
+    }
+
+    /** Whether a pin may be drawn on a route: Blitzer.de's or Waze's turned on for the map. */
+    private static boolean pinsOnRoute() {
+        return BlitzerDe.MAP || WazeAlerts.MAP;
+    }
+
+    /** From the generator's redraw: the list to draw again -- its own places, not a route's pins only. */
+    public static Object placesFor(Object labels, Object current) {
+        synchronized (routeOnly) {
+            Object kept = mapsPlaces.get(labels);
+            return kept != null ? kept : current;
+        }
+    }
+
+    /** From the generator turning on or off, with the map: on, it draws the pins too. */
+    public static void shown(Object labels, boolean on) {
+        // Maps asks again and again while a route is drawn (kept on by visible()): draw only when it comes on.
+        synchronized (routeOnly) {
+            if (on ? !generatorsOn.add(labels) : !generatorsOn.remove(labels)) return;
+        }
+        if (!on) return;
+        generator = new WeakReference<>(labels);
+        refresh();
+    }
+
+    /** Whether Maps' generator has been seen (the pins hook works in this Maps). */
+    static boolean seen() {
+        return generator.get() != null;
+    }
+
+    static int drawn() {
+        return drawn;
+    }
+
+    /** Draws the pins again: after new data, a setting change, a new route. */
+    static void refresh() {
+        Object labels = generator.get();
+        if (labels == null) return;
+        main.post(() -> {
+            try {
+                redraw(labels);
+            } catch (Throwable t) {
+                BlitzerDe.log("pins: " + t);
+            }
+        });
+    }
+
+    /** Rewritten by the patch: the generator draws its place list again (through withPins). */
+    static void redraw(Object labels) {}
+
+    /** Rewritten by the patch: Maps' own immutable list of [places]. */
+    static Object immutable(List<Object> places) {
+        return places;
+    }
+
+    /**
+     * Rewritten by the patch: Maps' description of the list [id] -- [type] is its kind's name (FAVORITES,
+     * CUSTOM, ...); a CUSTOM list with an [emoji] is drawn with it.
+     */
+    static Object listInfo(String id, String type, String name, String emoji) {
+        return null;
+    }
+
+    /**
+     * Rewritten by the patch: one of Maps' personal places at [lat],[lng] with feature id [high]:[low]
+     * (0:0 for a bare spot), named [title]; [alias] Home, Work or a label, [list] a listInfo or null,
+     * [starred] for Starred places.
+     */
+    static Object item(long high, long low, double lat, double lng, String title, String subtitle, int alias, Object list, boolean starred) {
+        return null;
+    }
+}

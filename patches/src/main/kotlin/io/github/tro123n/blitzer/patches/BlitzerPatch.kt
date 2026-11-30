@@ -1,0 +1,222 @@
+package io.github.tro123n.blitzer.patches
+
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.ApkFileType
+import app.morphe.patcher.patch.BytecodePatchContext
+import app.morphe.patcher.patch.Compatibility
+import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.resourcePatch
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.logging.Logger
+
+private val logger = Logger.getLogger("BlitzerPatch")
+
+/** Google Maps, any version: every hook into Maps' own code is found by what it does, not by its name. */
+internal val COMPATIBILITY_MAPS = Compatibility(
+    name = "Google Maps",
+    packageName = "com.google.android.apps.maps",
+    apkFileType = ApkFileType.APKM,
+    appIconColor = 0xFFFFFF,
+)
+
+private const val INIT = "io.github.tro123n.blitzer.Init"
+private const val SETTINGS = "io.github.tro123n.blitzer.BlitzerSettings"
+private const val TILE = "io.github.tro123n.blitzer.BlitzerTile"
+private const val SERVICE = "io.github.tro123n.blitzer.BlitzerService"
+
+/** What the manifest names, read by the manifest patch for the start and screen hooks. */
+private var applicationClass: String? = null
+private var componentFactory: String? = null
+
+private fun Document.application() = getElementsByTagName("application").item(0) as Element
+
+private fun Element.hasChildNamed(tag: String, name: String): Boolean {
+    val nodes = getElementsByTagName(tag)
+    return (0 until nodes.length).any { (nodes.item(it) as Element).getAttribute("android:name") == name }
+}
+
+/**
+ * Declares what Blitzer.de brings into Maps' manifest: the provider that starts it as Maps starts, its settings
+ * screen (also opened by a long press on the Quick Settings tile), the tile, and the service that keeps warning in
+ * the background. Names of our own package only; permissions Maps lacks are added.
+ */
+private val blitzerManifestPatch = resourcePatch(description = "Declares Blitzer.de's start, settings screen, tile and background service.") {
+    execute {
+        document("AndroidManifest.xml").use { manifest ->
+            val root = manifest.documentElement
+            val application = manifest.application()
+            val pkg = root.getAttribute("package").ifEmpty { "com.google.android.apps.maps" }
+            applicationClass = application.getAttribute("android:name").takeIf { it.isNotEmpty() }
+                ?.let { if (it.startsWith(".")) pkg + it else it }
+            componentFactory = application.getAttribute("android:appComponentFactory").takeIf { it.isNotEmpty() }
+
+            val permissions = manifest.getElementsByTagName("uses-permission")
+            val have = (0 until permissions.length).map { (permissions.item(it) as Element).getAttribute("android:name") }.toSet()
+            for (p in listOf(
+                "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_LOCATION", "android.permission.VIBRATE",
+                "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.INTERNET",
+            )) {
+                if (p in have) continue
+                val e = manifest.createElement("uses-permission")
+                e.setAttribute("android:name", p)
+                root.insertBefore(e, application)
+            }
+
+            if (!application.hasChildNamed("provider", INIT)) {
+                val provider = manifest.createElement("provider")
+                provider.setAttribute("android:name", INIT)
+                // The package in it: two patched copies of Maps on one phone must not claim the same authority.
+                provider.setAttribute("android:authorities", "$pkg.tro123n.blitzer")
+                provider.setAttribute("android:exported", "false")
+                application.appendChild(provider)
+            }
+            if (!application.hasChildNamed("activity", SETTINGS)) {
+                val activity = manifest.createElement("activity")
+                activity.setAttribute("android:name", SETTINGS)
+                activity.setAttribute("android:label", "Blitzer.de")
+                activity.setAttribute("android:theme", "@android:style/Theme.DeviceDefault.DayNight")
+                activity.setAttribute("android:exported", "true")
+                activity.setAttribute("android:configChanges", "orientation|screenSize|screenLayout|keyboardHidden")
+                val filter = manifest.createElement("intent-filter")
+                val action = manifest.createElement("action")
+                action.setAttribute("android:name", "android.service.quicksettings.action.QS_TILE_PREFERENCES")
+                filter.appendChild(action)
+                activity.appendChild(filter)
+                application.appendChild(activity)
+            }
+            if (!application.hasChildNamed("service", TILE)) {
+                val tile = manifest.createElement("service")
+                tile.setAttribute("android:name", TILE)
+                tile.setAttribute("android:exported", "true")
+                tile.setAttribute("android:label", "Blitzer")
+                tile.setAttribute("android:icon", "@android:drawable/ic_menu_camera")
+                tile.setAttribute("android:permission", "android.permission.BIND_QUICK_SETTINGS_TILE")
+                val filter = manifest.createElement("intent-filter")
+                val action = manifest.createElement("action")
+                action.setAttribute("android:name", "android.service.quicksettings.action.QS_TILE")
+                filter.appendChild(action)
+                tile.appendChild(filter)
+                application.appendChild(tile)
+            }
+            if (!application.hasChildNamed("service", SERVICE)) {
+                val service = manifest.createElement("service")
+                service.setAttribute("android:name", SERVICE)
+                service.setAttribute("android:exported", "false")
+                service.setAttribute("android:foregroundServiceType", "location")
+                application.appendChild(service)
+            }
+        }
+    }
+}
+
+/** Maps' Application.onCreate starts Blitzer.de too: on root mount installs the provider is not there. */
+private fun BytecodePatchContext.hookStart() {
+    val name = applicationClass ?: throw PatchException("the manifest names no Application class")
+    val type = "L" + name.replace('.', '/') + ";"
+    val app = mutableClassDefByOrNull(type) ?: throw PatchException("$type not found")
+    val onCreate = app.methods.singleOrNull { it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V" }
+        ?: throw PatchException("$type has no onCreate()")
+    onCreate.addInstructions(
+        onCreate.afterForeignHooks(),
+        "invoke-static/range { p0 .. p0 }, ${PKG}Init;->application(Landroid/content/Context;)V",
+    )
+}
+
+/**
+ * Maps' component factory makes every Activity: asked for the licences screen with our action, it makes the settings
+ * instead -- how they open on root mount installs, where the manifest entry of ours does not exist.
+ */
+private fun BytecodePatchContext.hookScreen() {
+    val name = componentFactory ?: throw PatchException("the manifest names no component factory")
+    val type = "L" + name.replace('.', '/') + ";"
+    val factory = mutableClassDefByOrNull(type) ?: throw PatchException("$type not found")
+    val instantiate = factory.methods.singleOrNull {
+        it.name == "instantiateActivity" && it.returnType == "Landroid/app/Activity;" &&
+            it.params() == listOf("Ljava/lang/ClassLoader;", "Ljava/lang/String;", "Landroid/content/Intent;")
+    } ?: throw PatchException("$type->instantiateActivity not found")
+    instantiate.addInstructions(
+        0,
+        """
+            invoke-static { p2, p3 }, ${PKG}Init;->activityFor(Ljava/lang/String;Landroid/content/Intent;)Ljava/lang/String;
+            move-result-object p2
+        """,
+    )
+}
+
+@Suppress("unused")
+val blitzerPatch = bytecodePatch(
+    name = "Blitzer.de Morphe patch",
+    description = "Blitzer.de in Google Maps: Live-Blitzer, Kontrollen, feste Blitzer, Staus, Baustellen, Sperrungen und " +
+        "Gefahren als Pins auf Maps' eigener Karte, Warnungen auf der Route (Karte oben rechts mit Countdown, Ton, " +
+        "Ansage, Vibration), Sperrungen umfahren, optional Waze-Meldungen (blau markiert). Alles in den eigenen " +
+        "Einstellungen schaltbar (lange auf die Karte oben rechts drücken, Kachel in den Schnelleinstellungen oder " +
+        "\"Blitzer.de\" am Maps-Symbol). Läuft mit jeder Maps-Version und neben den bearinmind-Patches: was eine " +
+        "Version nicht hergibt, fällt einzeln weg (Einstellungen > Diagnose).",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_MAPS)
+    dependsOn(blitzerManifestPatch)
+    extendWith("extensions/tro123n-blitzer.mpe")
+
+    execute {
+        // Each hook on its own: one that does not find its place in this Maps version is left out, and what it
+        // serves is switched off in the settings (Diagnose says which); the patch itself always applies.
+        val results = LinkedHashMap<String, String?>()
+        fun hook(name: String, block: () -> Unit) {
+            try {
+                block()
+                results[name] = null
+                logger.info("Blitzer.de: hook $name: ok")
+            } catch (e: Throwable) {
+                val why = (e.message ?: e.toString()).lines().first()
+                results[name] = why
+                logger.warning("Blitzer.de: hook $name: not found: $why")
+            }
+        }
+        hook("start") { hookStart() }
+        hook("screen") { hookScreen() }
+        hook("pins") { hookPins() }
+        hook("zoom") { hookPinZoom() }
+        hook("camera") { hookCamera() }
+        hook("directions") { hookDirections() }
+        hook("navigation") { hookNavigation() }
+        hook("mute") { hookMute() }
+        hook("route") {
+            val segments = try {
+                hookRouteColour()
+            } catch (e: Throwable) {
+                runCatching {
+                    replaceStub(ROUTE, "problem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(e.message ?: e.toString())}\"\nreturn-object v0")
+                }
+                throw e
+            }
+            if (segments != null) {
+                try {
+                    hookRouteStyle(segments)
+                } catch (e: Throwable) {
+                    logger.warning("Blitzer.de: no own route colours: $e")
+                    runCatching {
+                        replaceStub(ROUTE, "paintProblem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(e.message ?: e.toString())}\"\nreturn-object v0")
+                    }
+                }
+            } else {
+                runCatching { replaceStub(ROUTE, "paintProblem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"styled segments not found\"\nreturn-object v0") }
+            }
+        }
+        hook("lines") { hookClosureLines() }
+
+        val applied = results.entries.joinToString(" ") { (name, why) -> name + if (why == null) "+" else "-" }
+        val problems = results.entries.filter { it.value != null }.joinToString("\n") { "${it.key}: ${it.value}" }
+        val version = runCatching { packageMetadata.versionName }.getOrDefault("?")
+        val patched = "Maps $version · " + SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(Date())
+        replaceStub(HOOKS, "applied", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(applied, 400)}\"\nreturn-object v0")
+        replaceStub(HOOKS, "problems", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(problems, 2000)}\"\nreturn-object v0")
+        replaceStub(HOOKS, "patched", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(patched)}\"\nreturn-object v0")
+        logger.info("Blitzer.de: hooks $applied ($patched)")
+    }
+}

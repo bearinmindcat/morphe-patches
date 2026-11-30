@@ -1,0 +1,34 @@
+#!/bin/bash
+# Patches every Maps APKM in $APKM_DIR four ways, as Morphe Manager would:
+#   ours       this bundle alone
+#   theirs     bearinmind's bundle alone (its default patches)
+#   both       bearinmind's, then this one (two -p: one class loader for both, bearinmind's first on it)
+#   both-rev   this one, then bearinmind's (ours first on the class loader)
+# and leaves each run's APK, JSON report and log in $OUT_DIR/<apkm name>/, for tests/check_patch.py.
+#
+# Needs: CLI_JAR (morphe-cli), OURS_MPP, THEIRS_MPP, APKM_DIR, OUT_DIR. THEIRS_MPP may be empty: then only "ours".
+set -uo pipefail
+mkdir -p "$OUT_DIR"
+for apkm in "$APKM_DIR"/*.apkm; do
+    [ -f "$apkm" ] || continue
+    name=$(basename "$apkm" .apkm)
+    dir="$OUT_DIR/$name"
+    mkdir -p "$dir"
+    runs=("ours")
+    [ -n "${THEIRS_MPP:-}" ] && runs+=("theirs" "both" "both-rev")
+    for run in "${runs[@]}"; do
+        case $run in
+            ours) bundles=(-p "$OURS_MPP") ;;
+            theirs) bundles=(-p "$THEIRS_MPP") ;;
+            both) bundles=(-p "$THEIRS_MPP" -p "$OURS_MPP") ;;
+            both-rev) bundles=(-p "$OURS_MPP" -p "$THEIRS_MPP") ;;
+        esac
+        echo "== $name: $run"
+        start=$(date +%s)
+        timeout 2400 java -Xmx6g -jar "$CLI_JAR" patch "${bundles[@]}" --continue-on-error \
+            -o "$dir/$run.apk" -r "$dir/$run.json" -t "$dir/tmp-$run" "$apkm" > "$dir/$run.log" 2>&1
+        echo "exit $? after $(( $(date +%s) - start )) s" | tee -a "$dir/$run.log"
+        rm -rf "$dir/tmp-$run"
+        grep -E "Blitzer.de: hook|SEVERE|failed|Failed" "$dir/$run.log" | head -40 || true
+    done
+done

@@ -1,0 +1,136 @@
+#!/bin/bash
+# Runs a patched Maps on the emulator and records what happens, for tests/check_emulator.py:
+# installs it with every permission, puts the phone in Duisburg, opens the map there, moves a little, opens
+# Blitzer.de's settings and their Diagnose page, starts navigation and drives a few hundred metres -- with
+# screenshots, UI dumps and the log of each step in OUT.
+#
+#   tests/emulator.sh <patched apk> <out dir>
+set -uo pipefail
+APK=$1
+OUT=$2
+PKG=com.google.android.apps.maps
+mkdir -p "$OUT"
+step() { echo "[$(date +%T)] $*"; echo "=== STEP $* ===" | adb shell log -t BlitzerTest - 2>/dev/null || adb shell log -t BlitzerTest "STEP $*"; }
+shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
+dump() {
+    adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
+    adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null 2>&1
+}
+fix() { adb emu geo fix "$2" "$1" > /dev/null 2>&1; }   # lat lng (geo fix takes longitude first)
+# Taps the first element whose text contains $1 (from a fresh UI dump); false when there is none.
+tap_text() {
+    dump tap
+    python3 - "$OUT/tap.xml" "$1" <<'EOF' | { read -r x y && [ -n "$x" ] && adb shell input tap "$x" "$y"; }
+import re, sys
+xml = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    node = m.group(0)
+    t = re.search(r' text="([^"]*)"', node)
+    d = re.search(r' content-desc="([^"]*)"', node)
+    if sys.argv[2] in (t.group(1) if t else '') or sys.argv[2] in (d.group(1) if d else ''):
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+        x1, y1, x2, y2 = map(int, b.groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+EOF
+}
+
+step "setup"
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb shell settings put secure location_mode 3
+adb shell cmd location set-location-enabled true 2>/dev/null
+adb shell svc power stayon true
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard 2>/dev/null
+adb shell pm uninstall --user 0 "$PKG" > /dev/null 2>&1
+adb uninstall "$PKG" > /dev/null 2>&1
+
+step "install"
+adb install -r -g "$APK" > "$OUT/install.txt" 2>&1
+cat "$OUT/install.txt"
+adb shell appops set "$PKG" android:mock_location allow 2>/dev/null
+adb shell dumpsys package "$PKG" | grep -E "versionName|tro123n" > "$OUT/package.txt"
+
+adb logcat -c
+adb logcat -v threadtime > "$OUT/logcat.txt" 2>&1 &
+LOGCAT=$!
+
+step "map"
+fix 51.4800 6.7800
+adb shell am start -W -a android.intent.action.VIEW -d "geo:51.48,6.78?z=14" -p "$PKG" > "$OUT/start.txt" 2>&1
+sleep 40
+shot 01-map-start
+dump 01-map-start
+# Past a first-run screen, if Maps shows one (Accept, Skip, Got it, Not now ...).
+for label in "Accept" "Akzeptieren" "Skip" "Überspringen" "Got it" "OK" "Not now" "Nicht jetzt" "Agree" "Zustimmen"; do
+    tap_text "$label" && sleep 3
+done
+for i in $(seq 1 12); do
+    fix "$(python3 -c "print(51.48 + $i * 0.0003)")" "$(python3 -c "print(6.78 + $i * 0.0005)")"
+    sleep 2
+done
+sleep 20
+shot 02-map
+dump 02-map
+
+step "zoom out"
+adb shell input swipe 500 1200 500 1400 300 2>/dev/null
+adb shell input keyevent KEYCODE_ZOOM_OUT 2>/dev/null
+sleep 10
+shot 03-map-moved
+
+step "card long press"
+tap_text "Blitzer.de" && sleep 2
+shot 04-card-tap
+
+step "settings"
+adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" > "$OUT/settings-start.txt" 2>&1
+sleep 6
+shot 05-settings
+dump 05-settings
+adb shell input swipe 500 1500 500 400 400
+sleep 2
+shot 06-settings-scrolled
+dump 06-settings-scrolled
+
+step "diagnose"
+adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" --es io.github.tro123n.blitzer.page blitzer_diag > /dev/null 2>&1
+sleep 5
+shot 07-diagnose
+dump 07-diagnose
+
+step "settings toggle"
+adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" --es io.github.tro123n.blitzer.page blitzer_map > /dev/null 2>&1
+sleep 4
+tap_text "Neue Meldungen markieren" && sleep 2
+tap_text "Neue Meldungen markieren" && sleep 2
+shot 08-settings-map
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_BACK
+adb shell input keyevent KEYCODE_BACK
+
+step "navigation"
+fix 51.4836 6.7860
+adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350&mode=d" -p "$PKG" > /dev/null 2>&1
+sleep 25
+for label in "Start" "Starten" "Got it" "OK"; do
+    tap_text "$label" && sleep 3
+done
+shot 09-navigation
+step "drive"
+for i in $(seq 1 30); do
+    fix "$(python3 -c "print(51.4836 - $i * 0.0004)")" "$(python3 -c "print(6.7860 + $i * 0.0016)")"
+    sleep 2
+done
+shot 10-driving
+dump 10-driving
+sleep 10
+
+step "end"
+adb shell am force-stop "$PKG"
+sleep 2
+kill "$LOGCAT" 2>/dev/null
+adb logcat -d -b crash > "$OUT/crash.txt" 2>&1
+echo "done: $(ls "$OUT" | wc -l) files"

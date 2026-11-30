@@ -3,10 +3,20 @@ name: Release
 on:
   workflow_dispatch:
   push:
+    branches: [main, dev]
 
 jobs:
+  # Build, unit tests and patching Maps (alone and with bearinmind's bundle) first: no release when any fails.
+  test:
+    name: Test
+    uses: ./.github/workflows/test.yml
+    secrets: inherit
+    permissions:
+      contents: write
+
   release:
     name: Release
+    needs: test
     permissions:
       contents: write
       packages: write

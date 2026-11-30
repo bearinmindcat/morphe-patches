@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Checks what tests/emulator.sh recorded for one patched Maps.
+
+Must hold (else the test fails):
+  - it installed, and Blitzer.de started in Maps' process (App.start's line in the log);
+  - nothing of ours crashed or failed to load: no FATAL EXCEPTION in Maps, no VerifyError, NoSuchMethodError,
+    IllegalAccessError, ClassCastException or NoClassDefFoundError naming our classes;
+  - the settings and their Diagnose page opened and show what they should.
+Reported (depend on the emulator's network and Google Play services, so they warn rather than fail, unless STRICT):
+  - Blitzer.de answered (items kept), the pins went onto Maps' map, the card is on the map, navigation was seen.
+
+Usage: tests/check_emulator.py <out dir> <label>
+"""
+import os
+import pathlib
+import re
+import sys
+
+out = pathlib.Path(sys.argv[1])
+label = sys.argv[2] if len(sys.argv) > 2 else out.name
+strict = os.environ.get('STRICT') == '1'
+log = (out / 'logcat.txt').read_text(errors='replace') if (out / 'logcat.txt').exists() else ''
+crash = (out / 'crash.txt').read_text(errors='replace') if (out / 'crash.txt').exists() else ''
+install = (out / 'install.txt').read_text(errors='replace') if (out / 'install.txt').exists() else ''
+must, may, info = [], [], []
+
+
+def xml(name):
+    p = out / f'{name}.xml'
+    return p.read_text(errors='replace') if p.exists() else ''
+
+
+def texts(name):
+    return re.findall(r' (?:text|content-desc)="([^"]+)"', xml(name))
+
+
+def blitzer(pattern):
+    return re.findall(r'Blitzer\s*:\s*' + pattern, log)
+
+
+if 'Success' not in install:
+    must.append('install failed: ' + install.strip()[-300:])
+started = re.findall(r'Blitzer\s*: started in (\S+), hooks: ([^\n]*)', log)
+if started:
+    info.append(f'started in {started[0][0]}, hooks: {started[0][1]}')
+else:
+    must.append('Blitzer.de did not start (no "started in" line)')
+ours = r'io\.github\.tro123n'
+for kind in ('VerifyError', 'NoSuchMethodError', 'NoSuchFieldError', 'IllegalAccessError', 'ClassCastException', 'NoClassDefFoundError',
+             'AbstractMethodError', 'IncompatibleClassChangeError'):
+    for m in re.finditer(kind + r'[^\n]*', log + '\n' + crash):
+        context = (log + crash)[max(0, m.start() - 200):m.end() + 1500]
+        if re.search(ours, context):
+            must.append(f'{kind}: {m.group(0)[:300]}')
+for m in re.finditer(r'FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,40}', log + '\n' + crash):
+    block = m.group(0)
+    if 'com.google.android.apps.maps' in block or re.search(ours, block):
+        must.append('crash: ' + ' | '.join(block.strip().splitlines()[:12])[:1500])
+if re.search(r'Rejecting re-init on previously-failed class[^\n]*tro123n', log):
+    must.append('a class of ours failed to load (see "Rejecting re-init")')
+
+settings = texts('05-settings') + texts('06-settings-scrolled')
+if not any('Blitzer.de' in t for t in settings):
+    must.append('the settings did not open (no "Blitzer.de" on screen)')
+elif not any('Warnen' in t for t in settings) or not any('Auf der Karte' in t for t in settings):
+    must.append('the settings opened without their rows ("Warnen", "Auf der Karte")')
+else:
+    info.append(f'settings: {len(settings)} texts on screen')
+diag = texts('07-diagnose')
+if not any('Pins auf der Karte' in t for t in diag):
+    must.append('the Diagnose page did not show its rows')
+else:
+    info.append('diagnose: ' + ', '.join(t for t in diag if t.startswith(('✅', '❌'))))
+if not blitzer(r'blitzer\.de: settings: page blitzer_map'):
+    must.append('the settings page "blitzer_map" did not open')
+
+loaded = [int(n) for n in re.findall(r'loaded: (\d+) items kept', log)]
+(info if loaded and max(loaded) > 0 else may).append(f'Blitzer.de answered: up to {max(loaded) if loaded else 0} items kept')
+failed = blitzer(r'blitzer\.de: failed: ([^\n]*)')
+if failed:
+    may.append(f'downloads failed {len(failed)} times, last: {failed[-1][:200]}')
+pins = [int(n) for n in re.findall(r'pins: (\d+) drawn', log)]
+if pins:
+    (info if max(pins) > 0 else may).append(f'pins on Maps\' map: up to {max(pins)} (the pins hook works)')
+else:
+    may.append('Maps never drew its personal places layer (no "pins: N drawn"): the map did not show, or the hook is not called')
+if blitzer(r'blitzer\.de: location: listening'):
+    info.append('location: listening')
+else:
+    may.append('location never listened')
+card = any(t.startswith('Blitzer.de') for t in texts('02-map') + texts('03-map-moved'))
+(info if card else may).append('the card is on the map' if card else 'no card on the map (Maps\' map screen not reached?)')
+nav = blitzer(r'blitzer\.de: navigation started')
+(info if nav else may).append('navigation seen by the navigation hook' if nav else 'navigation not seen (not started on the emulator?)')
+camera = re.findall(r'map view read as ([^\n]*)', log)
+(info if camera else may).append('map camera followed: ' + camera[0][:120] if camera else 'the map camera was not followed')
+errors = re.findall(r'Blitzer\s*: [^\n]*(?:Exception|Error)[^\n]*', log)
+if errors:
+    may.append(f'{len(errors)} logged exceptions of ours, first: {errors[0][:300]}')
+
+if strict:
+    must += may
+    may = []
+lines = [f'### Emulator: {label}'] + [f'- ✅ {i}' for i in info] + [f'- ⚠️ {m}' for m in may] + [f'- ❌ {m}' for m in must]
+text = '\n'.join(lines)
+print(text)
+if os.environ.get('SUMMARY'):
+    with open(os.environ['SUMMARY'], 'a') as f:
+        f.write(text + '\n')
+sys.exit(1 if must else 0)

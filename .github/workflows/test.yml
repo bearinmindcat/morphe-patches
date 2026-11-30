@@ -1,0 +1,176 @@
+name: Test
+
+# Everything that can be checked without a phone, then on the emulator:
+#   build      the bundle; the extension's unit tests; patch and extension fit together; no texts other bundles look for
+#   patch      every Maps APKM of the draft release "maps-apk" patched with this bundle alone, bearinmind's alone, and
+#              both together in either order, with Morphe's own CLI -- as Morphe Manager does it
+#   emulator   the patched Maps (this bundle alone, and both bundles) run on an Android emulator: starts, settings,
+#              data, pins, navigation; screenshots and logs as artifacts
+# A new Maps version is tested by adding its APKM to the "maps-apk" release and running this workflow.
+
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      emulator:
+        description: Also run the emulator test
+        type: boolean
+        default: true
+  workflow_call:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: test-${{ github.ref }}-${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build the bundle
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: ./gradlew :patches:buildAndroid --no-daemon
+
+      - name: Unit tests
+        run: bash tests/run.sh
+
+      - name: Patch and extension fit together
+        run: python3 tests/check_stubs.py build/tests/main
+
+      - name: No texts other bundles look for
+        run: |
+          tag=$(git ls-remote --tags --refs https://github.com/bearinmindcat/morphe-patches | awk -F/ '{print $3}' | sort -V | tail -1)
+          echo "bearinmind $tag"
+          git clone -q --depth 1 --branch "$tag" https://github.com/bearinmindcat/morphe-patches build/bearinmind
+          python3 tests/check_strings.py build/tests/main build/bearinmind/patches/src/main/kotlin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle
+          path: patches/build/libs/*.mpp
+          if-no-files-found: error
+
+  patch:
+    name: Patch Maps
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6.0.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle
+          path: bundle
+
+      - name: Morphe CLI, bearinmind's bundle and the Maps APKMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p tools/bearinmind apks
+          gh release download -R MorpheApp/morphe-cli --pattern '*-all.jar' -D tools
+          gh release download -R bearinmindcat/morphe-patches --pattern '*.mpp' -D tools/bearinmind
+          id=$(gh api "repos/$REPO/releases" --jq '.[] | select(.tag_name=="maps-apk") | .id' | head -1)
+          gh api "repos/$REPO/releases/$id/assets" --jq '.[] | select(.name|endswith(".apkm")) | "\(.id) \(.name)"' |
+            while read -r aid name; do
+              gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$aid" > "apks/$name"
+            done
+          ls -la tools tools/bearinmind apks bundle
+
+      - name: Patch, four ways for each APKM
+        run: |
+          export CLI_JAR=$(ls tools/*-all.jar | head -1)
+          export OURS_MPP=$(ls bundle/*.mpp | head -1)
+          export THEIRS_MPP=$(ls tools/bearinmind/*.mpp | head -1)
+          export APKM_DIR=apks OUT_DIR=patched
+          bash tests/patch_test.sh
+
+      - name: Check the results
+        run: SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_patch.py patched
+
+      - name: Keep the reference version's APKs for the emulator
+        if: always()
+        run: |
+          mkdir -p emulator-apks
+          ref=$(ls -d patched/*26.44.06* 2>/dev/null | head -1)
+          [ -z "$ref" ] && ref=$(ls -d patched/* | head -1)
+          for v in ours both; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
+          find patched -name '*.apk' -delete
+          ls -la emulator-apks
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: patch-reports
+          path: patched
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-apks
+          path: emulator-apks
+          retention-days: 3
+
+  emulator:
+    name: Emulator
+    needs: patch
+    if: github.workflow == 'Test' && (github.event_name != 'workflow_dispatch' || inputs.emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-apks
+          path: emulator-apks
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run Maps on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 8000M
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: bash tests/emulator_all.sh
+
+      - name: Check
+        if: always()
+        run: |
+          rc=0
+          for d in emulator-results/*/; do
+            SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_emulator.py "$d" "$(basename "$d")" || rc=1
+          done
+          exit $rc
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-results
+          path: emulator-results
