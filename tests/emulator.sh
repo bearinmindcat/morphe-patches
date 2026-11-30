@@ -41,21 +41,25 @@ EOF2
 shot() { unblock; adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
 dump() { unblock; raw_dump "$1"; }
 fix() { adb emu geo fix "$2" "$1" > /dev/null 2>&1; }   # lat lng (geo fix takes longitude first)
-# Taps the first element whose text contains $1 (from a fresh UI dump); false when there is none.
+# Taps the element whose text is $1, else the first whose text contains it (from a fresh UI dump); false when none.
 tap_text() {
     dump tap
     python3 - "$OUT/tap.xml" "$1" <<'EOF' | { read -r x y && [ -n "$x" ] && adb shell input tap "$x" "$y"; }
-import re, sys
+import html, re, sys
 xml = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+nodes = []
 for m in re.finditer(r'<node [^>]*>', xml):
     node = m.group(0)
     t = re.search(r' text="([^"]*)"', node)
     d = re.search(r' content-desc="([^"]*)"', node)
-    if sys.argv[2] in (t.group(1) if t else '') or sys.argv[2] in (d.group(1) if d else ''):
-        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
-        x1, y1, x2, y2 = map(int, b.groups())
-        print((x1 + x2) // 2, (y1 + y2) // 2)
-        break
+    b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+    if b:
+        nodes.append((html.unescape(t.group(1)) if t else '', html.unescape(d.group(1)) if d else '', b))
+want = sys.argv[2]
+hit = next((n for n in nodes if want in (n[0], n[1])), None) or next((n for n in nodes if want in n[0] or want in n[1]), None)
+if hit:
+    x1, y1, x2, y2 = map(int, hit[2].groups())
+    print((x1 + x2) // 2, (y1 + y2) // 2)
 EOF
 }
 # What Maps shows about a route, from the UI dump $1: guidance (navigation runs), route (a route came: its time and
