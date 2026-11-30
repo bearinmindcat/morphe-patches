@@ -2114,6 +2114,8 @@ public final class BlitzerDe {
                 .append(t(" mobil)", " mobile)")).append(hazards > 0 ? t(", " + hazards + " Gefahren", ", " + hazards + " hazards") : "")
                 .append(t(" geladen", " loaded"));
         if (lastSuccess > 0) b.append(" · ").append(t("aktualisiert ", "updated ")).append(clock(lastSuccess));
+        int grouped = GROUPED_LEFT.get();
+        if (grouped > 0) b.append(" · ").append(grouped).append(t(" an sehr dichten Stellen noch zusammengefasst", " still grouped at very busy spots"));
         if (asking != null) b.append(" · ").append(t("lädt von ", "downloading from ")).append(asking);
         long wait = retryAt - now;
         if (wait > 0) {
