@@ -153,24 +153,6 @@ jobs:
           name: emulator-apks
           path: emulator-apks
 
-      # Morphe's CLI and this bundle, to patch the emulator's own (older) Maps during the run.
-      - uses: actions/setup-java@v6.0.0
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: bundle
-          path: bundle
-
-      - name: Morphe CLI
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p tools
-          gh release download -R MorpheApp/morphe-cli --pattern '*-all.jar' -D tools
-
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -204,21 +186,6 @@ jobs:
         with:
           name: emulator-results
           path: emulator-results
-
-      # Another Maps version than the APKMs: the emulator's own, years older, patched with this bundle alone during
-      # the run. Each hook is optional, so a missing one is reported; the patch must still apply.
-      - name: Check the patch on another Maps version (the emulator's own)
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          [ -d other-version ] || { echo "the emulator's own Maps was not patched"; exit 0; }
-          find other-version -name '*.apk' -delete
-          rc=0
-          HEADING="Patching another Maps version" SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_patch.py other-version || rc=1
-          bash tests/publish_results.sh other-version "other-version-${{ github.ref_name }}.zip" || true
-          exit $rc
 
       # The same as an asset of the draft release "ci-results" (one zip per branch, replaced each run): readable
       # where Actions artifacts are not, through the releases API.

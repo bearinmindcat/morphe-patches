@@ -17,6 +17,6 @@ Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen
 
 ## Testen
 
-Jeder Push baut, testet und patcht Maps automatisch (allein, mit bearinmind in beiden Reihenfolgen, auf bearinminds fertigem APK und auf einer Jahre älteren Maps-Version), danach läuft Maps im Emulator. Routen und Navigation gibt Google dem Emulator nicht, auch nicht dem Original-Maps: die nur am Handy prüfen. Neue Maps-Version prüfen: APKM im Release `maps-apk` hochladen → *Actions* → *Test* → *Run workflow*.
+Jeder Push baut, testet und patcht Maps automatisch (allein, mit bearinmind in beiden Reihenfolgen und auf bearinminds fertigem APK), danach läuft Maps im Emulator. Routen und Navigation gibt Google dem Emulator nicht, auch nicht dem Original-Maps: die nur am Handy prüfen. Neue Maps-Version prüfen: APKM im Release `maps-apk` hochladen → *Actions* → *Test* → *Run workflow*.
 
 > In Deutschland dürfen Fahrer Blitzer-Warner während der Fahrt nicht benutzen (§ 23 Abs. 1c StVO).
