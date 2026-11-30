@@ -761,6 +761,12 @@ public final class CustomizationActivity extends Activity {
                         "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
 
 
+        String linesProblem = BlitzerLines.problem();
+        blitzerSwitch(body, BlitzerDe.KEY_CLOSURE_LINES, BlitzerDe.t("Sperrungen als Linie", "Closures as lines"),
+                linesProblem.isEmpty()
+                        ? BlitzerDe.t("Die gesperrte Strecke als rote Linie zwischen den beiden ⛔, wie bei Blitzer.de",
+                                "The closed stretch as a red line between its two ⛔, as on Blitzer.de")
+                        : BlitzerDe.t("Gerade nicht: ", "Not now: ") + linesProblem);
         blitzerSwitch(body, BlitzerDe.KEY_ONLY, BlitzerDe.t("Nur Daten von Blitzer.de", "Only Blitzer.de's data"),
                 BlitzerDe.t("Blitzer aus OpenStreetMap und Waze-Meldungen bleiben aus, solange Blitzer.de an ist",
                         "Cameras from OpenStreetMap and Waze alerts stay off while Blitzer.de is on"));

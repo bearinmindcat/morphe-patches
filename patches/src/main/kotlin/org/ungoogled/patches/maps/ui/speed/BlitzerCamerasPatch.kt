@@ -838,6 +838,146 @@ private fun BytecodePatchContext.hookRouteStyle(segments: Segments) {
 }
 
 /** The pin label builder's smallest zoom for a list's pins, handed to BlitzerDe.pinZoom with the pin. */
+private const val LINES = "Lorg/ungoogled/ui/BlitzerLines;"
+
+private val INVOKES = setOf(
+    Opcode.INVOKE_STATIC, Opcode.INVOKE_VIRTUAL, Opcode.INVOKE_DIRECT, Opcode.INVOKE_INTERFACE, Opcode.INVOKE_SUPER,
+    Opcode.INVOKE_STATIC_RANGE, Opcode.INVOKE_VIRTUAL_RANGE, Opcode.INVOKE_DIRECT_RANGE, Opcode.INVOKE_INTERFACE_RANGE, Opcode.INVOKE_SUPER_RANGE,
+)
+
+/**
+ * Closures as lines (BlitzerLines), drawn by Maps' simple-line helper: an abstract class turning a number into a
+ * line style (abstract, (I) -> style) with a method drawing a polyline in it ((polyline, I) -> drawn line). Two of
+ * its kinds take the number as the colour (their style method hands it straight to the line builder); Maps makes
+ * them through the base constructor, whose two arguments BlitzerLines.made is handed, and so does newHelper. Maps'
+ * point from degrees is what the polyline maker from a point list casts to; a drawn line is taken off by the pair of
+ * no-argument calls Maps makes on the ones it removes.
+ */
+private fun BytecodePatchContext.hookClosureLines() {
+    fun missing(what: String): Nothing = throw PatchException("closure lines: $what not found")
+    val polyline = LinePolylineFingerprint.method.definingClass
+
+    var baseRef: ClassDef? = null
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/") || !AccessFlags.ABSTRACT.isSet(cd.accessFlags) || AccessFlags.INTERFACE.isSet(cd.accessFlags)) return@classDefForEach
+        val styleOf = cd.methods.any { it.implementation == null && !isStatic(it.accessFlags) && it.parameterNames() == listOf("I") && it.returnType.startsWith("L") }
+        val drawsLine = cd.methods.any { it.implementation != null && !isStatic(it.accessFlags) && it.parameterNames() == listOf(polyline, "I") && it.returnType.startsWith("L") }
+        if (!styleOf || !drawsLine) return@classDefForEach
+        if (baseRef != null) throw PatchException("closure lines: more than one line helper")
+        baseRef = cd
+    }
+    val base = baseRef ?: missing("Maps' line helper")
+    val drawRef = base.methods.single { it.implementation != null && !isStatic(it.accessFlags) && it.parameterNames() == listOf(polyline, "I") }
+    val handle = drawRef.returnType
+    val ctor = base.methods.singleOrNull { it.name == "<init>" && it.parameterNames().size == 2 } ?: missing("the line helper's constructor")
+    val ctorParams = ctor.parameterNames()
+
+    // The colour kind: its style method hands the number (its one parameter) straight to a static line builder.
+    var kindRef: ClassDef? = null
+    classDefForEach { cd ->
+        if (cd.superclass != base.type || kindRef != null || !isPublic(cd.accessFlags)) return@classDefForEach
+        val styleOf = cd.methods.firstOrNull { it.implementation != null && !isStatic(it.accessFlags) && it.parameterNames() == listOf("I") } ?: return@classDefForEach
+        val impl = styleOf.implementation!!
+        val first = impl.instructions.firstOrNull { it.opcode in INVOKES } ?: return@classDefForEach
+        if (first.opcode != Opcode.INVOKE_STATIC) return@classDefForEach
+        val five = first as FiveRegisterInstruction
+        if (five.registerCount >= 5 && five.registerC == impl.registerCount - 1) kindRef = cd
+    }
+    val kind = kindRef ?: missing("a colour line helper")
+
+    // Maps' point: what the polyline maker from a point list casts its items to; made from degrees.
+    val polylineClass = classDefBy(polyline)
+    var pointType: String? = null
+    val lineOf = polylineClass.methods.firstOrNull { m ->
+        if (!isStatic(m.accessFlags) || m.parameterNames() != listOf("Ljava/util/List;") || m.returnType != polyline) return@firstOrNull false
+        val cast = m.implementation?.instructions?.firstNotNullOfOrNull { i ->
+            if (i.opcode == Opcode.CHECK_CAST) ((i as ReferenceInstruction).reference as TypeReference).type else null
+        }
+        if (cast != null) pointType = cast
+        cast != null
+    } ?: missing("Maps' polyline from points")
+    val point = pointType!!
+    val pointOf = classDefBy(point).methods.singleOrNull { isStatic(it.accessFlags) && it.parameterNames() == listOf("D", "D") && it.returnType == point }
+        ?: missing("Maps' point from degrees")
+
+    // Taking a drawn line off: check-cast to the handle, then two no-argument interface calls on it.
+    val removals = mutableSetOf<Pair<String, String>>()
+    classDefForEach { cd ->
+        if (cd.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+        for (m in cd.methods) {
+            val c = m.implementation?.instructions?.toList() ?: continue
+            for (k in 0 until c.size - 2) {
+                if (c[k].opcode != Opcode.CHECK_CAST || ((c[k] as ReferenceInstruction).reference as TypeReference).type != handle) continue
+                val r = (c[k] as OneRegisterInstruction).registerA
+                val x = c[k + 1].methodOf()?.takeIf { c[k + 1].opcode == Opcode.INVOKE_INTERFACE && it.definingClass == handle && it.parameterTypes.isEmpty() && it.returnType == "V" } ?: continue
+                val y = c[k + 2].methodOf()?.takeIf { c[k + 2].opcode == Opcode.INVOKE_INTERFACE && it.definingClass == handle && it.parameterTypes.isEmpty() && it.returnType == "V" } ?: continue
+                if ((c[k + 1] as FiveRegisterInstruction).registerC != r || (c[k + 2] as FiveRegisterInstruction).registerC != r) continue
+                removals += x.name to y.name
+            }
+        }
+    }
+    val (removeFirst, removeThen) = removals.singleOrNull() ?: missing("removing a drawn line")
+
+    if (!isPublic(base.accessFlags) || !isPublic(ctor.accessFlags) || !isPublic(drawRef.accessFlags) || !isPublic(polylineClass.accessFlags) ||
+        !isPublic(lineOf.accessFlags) || !isPublic(classDefBy(point).accessFlags) || !isPublic(pointOf.accessFlags) || !isPublic(classDefBy(handle).accessFlags)
+    ) missing("public access to Maps' lines")
+
+    replaceStub(
+        LINES, "newHelper", listOf("Ljava/lang/Object;", "Ljava/lang/Object;"), "Ljava/lang/Object;", 3,
+        """
+            new-instance v0, ${kind.type}
+            check-cast p0, ${ctorParams[0]}
+            check-cast p1, ${ctorParams[1]}
+            invoke-direct { v0, p0, p1 }, ${base.type}-><init>(${ctorParams[0]}${ctorParams[1]})V
+            return-object v0
+        """,
+    )
+    replaceStub(
+        LINES, "point", listOf("D", "D"), "Ljava/lang/Object;", 5,
+        """
+            invoke-static { p0, p1, p2, p3 }, $point->${pointOf.name}(DD)$point
+            move-result-object v0
+            return-object v0
+        """,
+    )
+    replaceStub(
+        LINES, "line", listOf("Ljava/util/List;"), "Ljava/lang/Object;", 2,
+        """
+            invoke-static { p0 }, $polyline->${lineOf.name}(Ljava/util/List;)$polyline
+            move-result-object v0
+            return-object v0
+        """,
+    )
+    replaceStub(
+        LINES, "draw", listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "I"), "Ljava/lang/Object;", 4,
+        """
+            check-cast p0, ${base.type}
+            check-cast p1, $polyline
+            invoke-virtual { p0, p1, p2 }, ${base.type}->${drawRef.name}(${polyline}I)$handle
+            move-result-object v0
+            return-object v0
+        """,
+    )
+    replaceStub(
+        LINES, "erase", listOf("Ljava/lang/Object;"), "V", 1,
+        """
+            check-cast p0, $handle
+            invoke-interface { p0 }, $handle->$removeFirst()V
+            invoke-interface { p0 }, $handle->$removeThen()V
+            return-void
+        """,
+    )
+    // Whenever Maps makes a line helper: what it is made of, for ours.
+    val made = mutableClassDefBy(base.type).methods.single { it.name == "<init>" && it.parameterNames() == ctorParams }
+    val regs = made.implementation!!.registerCount
+    made.addInstructions(0, "invoke-static/range { v${regs - 2} .. v${regs - 1} }, $LINES->made(Ljava/lang/Object;Ljava/lang/Object;)V")
+    replaceStub(LINES, "hooked", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
+    logger.info(
+        "Blitzer.de: closure lines through ${kind.type} (${base.type}->${drawRef.name}), points $point->${pointOf.name}, " +
+            "line $polyline->${lineOf.name}, removal $handle->$removeFirst/$removeThen",
+    )
+}
+
 private fun BytecodePatchContext.hookPinZoom() {
     var found: Pair<String, Method>? = null
     var at = -1
@@ -1011,6 +1151,13 @@ val blitzerCamerasPatch = bytecodePatch(
             }
         } else {
             runCatching { replaceStub(ROUTE, "paintProblem", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"styled segments not found\"\nreturn-object v0") }
+        }
+
+        // Closures as lines, drawn by Maps' simple-line helper: best effort (the settings say when not found).
+        try {
+            hookClosureLines()
+        } catch (e: Exception) {
+            logger.warning("Blitzer.de: no closure lines: $e")
         }
 
         // Following the map: best effort. When Maps' camera position cannot be found, Blitzer.de still

@@ -87,14 +87,14 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES};
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES, KEY_CLOSURE_LINES};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -259,7 +259,7 @@ public final class BlitzerDe {
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
-            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES = true;
+            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES = true, CLOSURE_LINES = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
@@ -297,6 +297,10 @@ public final class BlitzerDe {
 
     static int choice(Context c, String key, int count, int fallback) {
         return Math.max(0, Math.min(count - 1, prefs(c).getInt(key, fallback)));
+    }
+
+    static void setPref(Context c, String key, boolean value) {
+        prefs(c).edit().putBoolean(key, value).commit();
     }
 
     static void setChoice(Context c, String key, int value) {
@@ -417,6 +421,7 @@ public final class BlitzerDe {
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
         PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 4);
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
+        CLOSURE_LINES = pref(c, KEY_CLOSURE_LINES);
         LIVE = pref(c, KEY_LIVE);
         DRAG = pref(c, KEY_DRAG);
         BADGE_VERTICAL = choice(c, KEY_BADGE_VERTICAL, 2, 0) == 1;
@@ -1729,6 +1734,41 @@ public final class BlitzerDe {
     }
 
     /** For BlitzerRoute: the cameras warned about (not hazards, not muted) loaded within the box. */
+    /** For BlitzerLines: up to [max] shown closures with a closed stretch, nearest the view (else you). */
+    static List<Cam> closuresNear(int max) {
+        View v = currentView();
+        double lat, lng, radius;
+        if (v != null) {
+            lat = v.lat;
+            lng = v.lng;
+            radius = Math.max(0.05, Math.min(1.0, Math.max(v.latSpan, v.lngSpan)));
+        } else if (!Double.isNaN(gpsLat)) {
+            lat = gpsLat;
+            lng = gpsLng;
+            radius = 0.15;
+        } else {
+            return Collections.emptyList();
+        }
+        List<Cam> near = new ArrayList<>();
+        double k = Math.cos(Math.toRadians(lat));
+        long a = tile(lat - radius, lng - radius / Math.max(0.3, k)), b = tile(lat + radius, lng + radius / Math.max(0.3, k));
+        if (((b >>> 32) - (a >>> 32) + 1) * ((b & 0xffffffffL) - (a & 0xffffffffL) + 1) > 4_000) return near;
+        for (long y = a >>> 32; y <= b >>> 32; y++) {
+            for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
+                for (Cam cam : hazardsOf(y << 32 | x)) {
+                    if ("closure".equals(cam.code) && !cam.line.isEmpty() && shown(cam)
+                            && Math.abs(cam.lat - lat) <= radius && Math.abs(cam.lng - lng) * k <= radius) near.add(cam);
+                }
+            }
+        }
+        if (near.size() > max) {
+            final double fl = lat, fg = lng, fk = k;
+            near.sort((p, q) -> Double.compare(Math.hypot(p.lat - fl, (p.lng - fg) * fk), Math.hypot(q.lat - fl, (q.lng - fg) * fk)));
+            near = new ArrayList<>(near.subList(0, max));
+        }
+        return near;
+    }
+
     /** A closed stretch's point this close to Google's route, going its way, puts the route on it. */
     private static final double CLOSURE_ON_ROUTE_M = 20;
 
@@ -2054,6 +2094,7 @@ public final class BlitzerDe {
             pinsQueued = false;
             boolean forced = pinsForced;
             pinsForced = false;
+            BlitzerLines.update();
             try {
                 if (!forced && MAP && lastPins != 0 && signature(pick()) == lastPins) return;
             } catch (Throwable t) {
