@@ -84,7 +84,9 @@ LOGCAT=$!
 
 step "map"
 fix 51.4800 6.7800
-adb shell am start -W -a android.intent.action.VIEW -d "geo:51.48,6.78?z=14" -p "$PKG" > "$OUT/start.txt" 2>&1
+# Straight to Maps' own screen: an alias of it takes the same links, and would bring up a chooser.
+MAPS="$PKG/com.google.android.maps.MapsActivity"
+adb shell am start -W -a android.intent.action.VIEW -d "geo:51.48,6.78?z=14" -n "$MAPS" > "$OUT/start.txt" 2>&1
 sleep 40
 shot 01-map-start
 dump 01-map-start
@@ -138,7 +140,7 @@ adb shell input keyevent KEYCODE_BACK
 
 step "navigation"
 fix 51.4836 6.7860
-adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350&mode=d" -p "$PKG" > /dev/null 2>&1
+adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350\&mode=d" -n "$MAPS" > "$OUT/navigation-start.txt" 2>&1
 sleep 25
 for label in "Start" "Starten" "Got it" "OK"; do
     tap_text "$label" && sleep 3
