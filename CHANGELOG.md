@@ -1,3 +1,9 @@
+## [1.15.0](https://github.com/tro123N/morphe-patches/compare/v1.14.0...v1.15.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** one card at the top right for Blitzer.de ([4c815c2](https://github.com/tro123N/morphe-patches/commit/4c815c22cfe6174ee90b73a1b53c9cc3ca8d0fbe))
+
 ## [1.14.0](https://github.com/tro123N/morphe-patches/compare/v1.13.0...v1.14.0) (2026-11-30)
 
 ### ✨ New Features
