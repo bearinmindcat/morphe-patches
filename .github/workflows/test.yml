@@ -4,8 +4,9 @@ name: Test
 #   build      the bundle; the extension's unit tests; patch and extension fit together; no texts other bundles look for
 #   patch      every Maps APKM of the draft release "maps-apk" patched with this bundle alone, bearinmind's alone, and
 #              both together in either order, with Morphe's own CLI -- as Morphe Manager does it
-#   emulator   the patched Maps (this bundle alone, and both bundles) run on an Android emulator: starts, settings,
-#              data, pins, navigation; screenshots and logs as artifacts
+#   emulator   the patched Maps (this bundle with only bearinmind's package name change, so it installs beside the
+#              emulator's own Maps; and both bundles) run on an Android emulator: start, settings, data, pins,
+#              navigation; screenshots and logs as artifacts and on the draft release "ci-results"
 # A new Maps version is tested by adding its APKM to the "maps-apk" release and running this workflow.
 
 on:
@@ -112,7 +113,7 @@ jobs:
           mkdir -p emulator-apks
           ref=$(ls -d patched/*26.44.06* 2>/dev/null | head -1)
           [ -z "$ref" ] && ref=$(ls -d patched/* | head -1)
-          for v in ours both; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
+          for v in renamed both; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
           find patched -name '*.apk' -delete
           ls -la emulator-apks
 
@@ -161,6 +162,7 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          profile: pixel_6
           ram-size: 4096M
           disk-size: 8000M
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none

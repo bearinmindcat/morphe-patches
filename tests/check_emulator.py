@@ -23,6 +23,8 @@ log = (out / 'logcat.txt').read_text(errors='replace') if (out / 'logcat.txt').e
 crash = (out / 'crash.txt').read_text(errors='replace') if (out / 'crash.txt').exists() else ''
 install = (out / 'install.txt').read_text(errors='replace') if (out / 'install.txt').exists() else ''
 must, may, info = [], [], []
+pkg_file = out / 'package-name.txt'
+pkg = pkg_file.read_text().split(':', 1)[-1].strip() if pkg_file.exists() else 'com.google.android.apps.maps'
 
 
 def xml(name):
@@ -54,7 +56,7 @@ for kind in ('VerifyError', 'NoSuchMethodError', 'NoSuchFieldError', 'IllegalAcc
             must.append(f'{kind}: {m.group(0)[:300]}')
 for m in re.finditer(r'FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,40}', log + '\n' + crash):
     block = m.group(0)
-    if 'com.google.android.apps.maps' in block or re.search(ours, block):
+    if f'Process: {pkg}' in block or re.search(ours, block):
         must.append('crash: ' + ' | '.join(block.strip().splitlines()[:12])[:1500])
 if re.search(r'Rejecting re-init on previously-failed class[^\n]*tro123n', log):
     must.append('a class of ours failed to load (see "Rejecting re-init")')

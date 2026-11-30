@@ -87,6 +87,16 @@ for d in sorted(p for p in out_dir.iterdir() if p.is_dir()):
                             + ', '.join(f'{k} {our_hooks.get(k)} -> {h.get(k)}' for k in sorted(changed)))
         lines.append(f'- {run}: ours {"applied" if OURS in applied(res) else "NOT applied"}, '
                      f'{len(applied(res))} applied in all, {len(failed(res))} failed, success {res.get("success")}')
+    renamed, log = load(d, 'renamed')
+    if renamed is None:
+        problems.append(f'{d.name}: renamed: no report')
+    else:
+        if not {OURS, 'Change package name'} <= applied(renamed) or not renamed.get('success'):
+            problems.append(f'{d.name}: renamed: {sorted(applied(renamed))} applied, failed {failed(renamed)}')
+        h = hooks(log)
+        if {k for k, v in h.items() if v == 'ok'} != {k for k, v in our_hooks.items() if v == 'ok'}:
+            problems.append(f'{d.name}: renamed: our hooks differ from alone: {h}')
+        lines.append(f'- renamed (ours + Change package name): {", ".join(sorted(applied(renamed)))}')
 
 lines.append('')
 lines += [f'❌ {p}' for p in problems] or ['✅ All patching checks passed']

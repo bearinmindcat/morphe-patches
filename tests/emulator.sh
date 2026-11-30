@@ -8,9 +8,13 @@
 set -uo pipefail
 APK=$1
 OUT=$2
-PKG=com.google.android.apps.maps
 mkdir -p "$OUT"
-step() { echo "[$(date +%T)] $*"; echo "=== STEP $* ===" | adb shell log -t BlitzerTest - 2>/dev/null || adb shell log -t BlitzerTest "STEP $*"; }
+# The package the APK installs as: com.google.android.apps.maps, or what a package name change made of it.
+AAPT2=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+PKG=$("$AAPT2" dump packagename "$APK" 2>/dev/null | tr -d '\r' | tail -1)
+[ -n "$PKG" ] || PKG=com.google.android.apps.maps
+echo "package: $PKG" | tee "$OUT/package-name.txt"
+step() { echo "[$(date +%T)] $*"; adb shell log -t BlitzerTest "\"STEP $*\"" 2>/dev/null; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
 dump() {
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -44,7 +48,6 @@ adb shell cmd location set-location-enabled true 2>/dev/null
 adb shell svc power stayon true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard 2>/dev/null
-adb shell pm uninstall --user 0 "$PKG" > /dev/null 2>&1
 adb uninstall "$PKG" > /dev/null 2>&1
 
 step "install"

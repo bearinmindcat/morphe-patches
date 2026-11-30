@@ -4,6 +4,8 @@
 #   theirs     bearinmind's bundle alone (its default patches)
 #   both       bearinmind's, then this one (two -p: one class loader for both, bearinmind's first on it)
 #   both-rev   this one, then bearinmind's (ours first on the class loader)
+#   renamed    this one plus only bearinmind's "Change package name": Blitzer.de alone, installable beside the
+#              Maps built into the phone (what the emulator runs, as most phones cannot replace their Maps)
 # and leaves each run's APK, JSON report and log in $OUT_DIR/<apkm name>/, for tests/check_patch.py.
 #
 # Needs: CLI_JAR (morphe-cli), OURS_MPP, THEIRS_MPP, APKM_DIR, OUT_DIR. THEIRS_MPP may be empty: then only "ours".
@@ -15,13 +17,14 @@ for apkm in "$APKM_DIR"/*.apkm; do
     dir="$OUT_DIR/$name"
     mkdir -p "$dir"
     runs=("ours")
-    [ -n "${THEIRS_MPP:-}" ] && runs+=("theirs" "both" "both-rev")
+    [ -n "${THEIRS_MPP:-}" ] && runs+=("theirs" "both" "both-rev" "renamed")
     for run in "${runs[@]}"; do
         case $run in
             ours) bundles=(-p "$OURS_MPP") ;;
             theirs) bundles=(-p "$THEIRS_MPP") ;;
             both) bundles=(-p "$THEIRS_MPP" -p "$OURS_MPP") ;;
             both-rev) bundles=(-p "$OURS_MPP" -p "$THEIRS_MPP") ;;
+            renamed) bundles=(-p "$OURS_MPP" -e "Blitzer.de Morphe patch" -p "$THEIRS_MPP" -e "Change package name" --exclusive) ;;
         esac
         echo "== $name: $run"
         start=$(date +%s)
