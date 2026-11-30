@@ -183,9 +183,31 @@ public final class BlitzerSettings extends Activity {
         body.addView(h);
     }
 
+    /** The patch's hook each of these settings works through (Hooks): without it, the setting says so. */
+    private static final java.util.Map<String, String> HOOK_OF = new java.util.HashMap<>();
+
+    static {
+        HOOK_OF.put(BlitzerDe.KEY_MAP, "pins");
+        HOOK_OF.put(BlitzerDe.KEY_FOLLOW, "camera");
+        HOOK_OF.put(BlitzerDe.KEY_SEARCH_BUTTON, "camera");
+        HOOK_OF.put(BlitzerDe.KEY_AVOID_CLOSURES, "directions");
+        HOOK_OF.put(BlitzerDe.KEY_AVOID, "directions");
+        HOOK_OF.put(BlitzerDe.KEY_AVOID_ALL, "directions");
+        HOOK_OF.put(BlitzerDe.KEY_ALTERNATIVES, "directions");
+    }
+
+    /** " · Not available in this Maps version" when [key]'s hook did not find its place there. */
+    private static String availability(String key) {
+        String hook = HOOK_OF.get(key);
+        if (hook == null || Hooks.applied().isEmpty() || Hooks.has(hook)) return "";
+        return BlitzerDe.t("In dieser Maps-Version nicht verfügbar (Diagnose)", "Not available in this Maps version (Diagnostics)");
+    }
+
     private Switch blitzerSwitch(LinearLayout body, String key, String label, String sub) {
         Switch sw = new Switch(this);
         sw.setChecked(BlitzerDe.KEY_ON.equals(key) ? BlitzerDe.enabled(this) : BlitzerDe.pref(this, key));
+        String missing = availability(key);
+        if (!missing.isEmpty()) sub = sub == null ? missing : sub + " · " + missing;
         body.addView(toggleRow(label, sub, sw));
         sw.setOnCheckedChangeListener((CompoundButton b, boolean on) -> BlitzerDe.set(this, key, on));
         return sw;

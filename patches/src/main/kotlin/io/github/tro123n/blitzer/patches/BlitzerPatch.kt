@@ -7,6 +7,10 @@ import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import com.android.tools.smali.dexlib2.AccessFlags
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import java.text.SimpleDateFormat
@@ -114,16 +118,44 @@ private val blitzerManifestPatch = resourcePatch(description = "Declares Blitzer
     }
 }
 
-/** Maps' Application.onCreate starts Blitzer.de too: on root mount installs the provider is not there. */
+/**
+ * Maps' Application.onCreate starts Blitzer.de too: on root mount installs the provider is not there. The onCreate
+ * Maps' Application runs is the nearest one up its class chain (GoogleMapsApplication inherits it); when none of Maps'
+ * classes has one, the Application gets one that calls Android's first.
+ */
 private fun BytecodePatchContext.hookStart() {
     val name = applicationClass ?: throw PatchException("the manifest names no Application class")
     val type = "L" + name.replace('.', '/') + ";"
+    var owner: String? = type
+    while (owner != null) {
+        val cls = classDefByOrNull(owner) ?: break
+        val found = cls.methods.firstOrNull { it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V" }
+        if (found != null) {
+            if (found.implementation == null) throw PatchException("$owner->onCreate() has no code")
+            val onCreate = mutableClassDefBy(owner).methods.single { it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V" }
+            onCreate.addInstructions(
+                onCreate.afterForeignHooks(),
+                "invoke-static/range { p0 .. p0 }, ${PKG}Init;->application(Landroid/content/Context;)V",
+            )
+            return
+        }
+        owner = cls.superclass
+    }
+    // Only Android's own Application.onCreate: one of ours on Maps' Application, calling it first.
     val app = mutableClassDefByOrNull(type) ?: throw PatchException("$type not found")
-    val onCreate = app.methods.singleOrNull { it.name == "onCreate" && it.parameterTypes.isEmpty() && it.returnType == "V" }
-        ?: throw PatchException("$type has no onCreate()")
-    onCreate.addInstructions(
-        onCreate.afterForeignHooks(),
-        "invoke-static/range { p0 .. p0 }, ${PKG}Init;->application(Landroid/content/Context;)V",
+    val parent = app.superclass ?: throw PatchException("$type has no superclass")
+    app.methods.add(
+        ImmutableMethod(type, "onCreate", emptyList(), "V", AccessFlags.PUBLIC.value, null, null, MutableMethodImplementation(1))
+            .toMutable().apply {
+                addInstructions(
+                    0,
+                    """
+                        invoke-super { p0 }, $parent->onCreate()V
+                        invoke-static { p0 }, ${PKG}Init;->application(Landroid/content/Context;)V
+                        return-void
+                    """,
+                )
+            },
     )
 }
 
