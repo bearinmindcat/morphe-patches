@@ -912,9 +912,12 @@ public final class CustomizationActivity extends Activity {
                 () -> BlitzerBanner.routeList(this));
         blitzerSwitch(body, BlitzerDe.KEY_ALTERNATIVES, BlitzerDe.t("Blitzer pro Alternativroute", "Cameras per alternative route"),
                 BlitzerDe.t("Bei der Routenplanung: Anzahl je Route als Hinweis und auf dem Blitzer-Knopf", "When planning: the count of each route in a note and on the button"));
+        blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen umfahren", "Steer around closures"),
+                BlitzerDe.t("Führt Googles Route in eine Straßensperrung von Blitzer.de (in gesperrter Richtung), plant Google sie drumherum, wenn es höchstens die Hälfte länger dauert. Für den Umweg gehen Start, Ziel und die Sperrung an brouter.de",
+                        "When Google's route runs into a Blitzer.de closure (the closed way), Google plans around it if it takes at most half again as long. For the detour, start, end and the closure go to brouter.de"));
         blitzerSwitch(body, BlitzerDe.KEY_AVOID, BlitzerDe.t("Mobile Blitzer umfahren", "Steer around mobile traps"),
-                BlitzerDe.t("Google plant die Route an mobilen Blitzern, Anhängern und Kontrollen vorbei, wenn es höchstens die Hälfte länger dauert (braucht den Patch „Avoid Flock cameras“)",
-                        "Google routes around mobile traps, trailers and checks when it takes at most half again as long (needs the Avoid Flock cameras patch)"));
+                BlitzerDe.t("Google plant die Route an mobilen Blitzern, Anhängern und Kontrollen vorbei, wenn es höchstens die Hälfte länger dauert",
+                        "Google routes around mobile traps, trailers and checks when it takes at most half again as long"));
         blitzerSwitch(body, BlitzerDe.KEY_AVOID_ALL, BlitzerDe.t("Auch feste Blitzer umfahren", "Fixed cameras too"), null);
 
     }

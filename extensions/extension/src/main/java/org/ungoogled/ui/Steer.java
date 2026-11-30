@@ -124,7 +124,17 @@ public final class Steer {
     }
 
     private static boolean on() {
-        return Shapes.flockAvoidPatched() && (SpeedCameras.FLOCK_AVOID || BlitzerDe.AVOID);
+        return (Shapes.flockAvoidPatched() && SpeedCameras.FLOCK_AVOID) || blitzer();
+    }
+
+    /** Blitzer.de steers: its cameras or its closures avoided (its patch brings these hooks along). */
+    private static boolean blitzer() {
+        return Shapes.blitzerCamerasPatched() && BlitzerDe.ON && (BlitzerDe.AVOID || BlitzerDe.AVOID_CLOSURES);
+    }
+
+    /** A note in German when Blitzer.de steers (its texts are German), else Flock's English one. */
+    private static String say(String en, String de) {
+        return blitzer() && BlitzerDe.GERMAN ? de : en;
     }
 
     /** What to steer around on [google]: Flock cameras when they are avoided, Blitzer.de's when they are (BlitzerDe). */
@@ -138,6 +148,12 @@ public final class Steer {
         if (blitzer != null) {
             if (out == null) out = new ArrayList<>();
             out.addAll(blitzer);
+        }
+        // Closures Google's route drives into the closed way, as points along each closed stretch.
+        List<SpeedCameras.Camera> closed = BlitzerDe.closuresAlong(google);
+        if (closed != null) {
+            if (out == null) out = new ArrayList<>();
+            out.addAll(closed);
         }
         return out;
     }
@@ -291,7 +307,8 @@ public final class Steer {
                 // give the trip up and ask for Google's own route again.
                 Trip t = current;
                 if (n[1] > 0 && t != null) {
-                    WORK.execute(() -> giveUp(t, "Couldn't steer around the " + plural() + " on this route"));
+                    WORK.execute(() -> giveUp(t, say("Couldn't steer around the " + plural() + " on this route",
+                            "Konnte die Route nicht um Blitzer und Sperrungen lenken")));
                 }
                 return;
             }
@@ -342,7 +359,8 @@ public final class Steer {
                 armed = null;
                 declined.add(key);
                 current = null;
-                tellOnce(key + "#declined", "Couldn't steer around the " + plural() + " on this route");
+                tellOnce(key + "#declined", say("Couldn't steer around the " + plural() + " on this route",
+                        "Konnte die Route nicht um Blitzer und Sperrungen lenken"));
             }
             return;
         }
@@ -351,11 +369,11 @@ public final class Steer {
         List<SpeedCameras.Camera> hits = onRoute(google, cams);
         android.util.Log.i("UA", "avoid flock: Google's route " + key + " passes " + hits.size() + " Flock cameras");
         if (hits.isEmpty()) {
-            tellOnce(key, "No " + plural() + " on this route");
+            tellOnce(key, say("No " + plural() + " on this route", "Keine Blitzer oder Sperrungen auf dieser Route"));
             return;
         }
         if (SpeedCameras.navigatingNow()) {
-            tellOnce(key, count(hits.size()) + " on this route");
+            tellOnce(key, say(count(hits.size()) + " on this route", "Blitzer oder Sperrungen auf dieser Route"));
             return;
         }
         // Asked before (Maps refreshes its directions now and then): the same points again.
@@ -371,7 +389,8 @@ public final class Steer {
         double[] path = cleanPath(google, cams, hits);
         if (path == null) {
             declined.add(key);
-            tellOnce(key, count(hits.size()) + " on this route; no way around them within 10 minutes or half again the time");
+            tellOnce(key, say(count(hits.size()) + " on this route; no way around them within 10 minutes or half again the time",
+                    "Blitzer oder Sperrungen auf dieser Route; kein Umweg innerhalb von 10 Minuten oder der Hälfte mehr Zeit"));
             return;
         }
         List<double[]> points = detours(path, google);
@@ -396,20 +415,23 @@ public final class Steer {
         android.util.Log.i("UA", String.format(Locale.ROOT, "avoid flock: steered route %.1f km, plain %.1f km",
                 steeredLength / 1000, t.plainLength / 1000));
         if (t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
-            giveUp(t, "Avoiding the " + plural() + " on this route would make it too long");
+            giveUp(t, say("Avoiding the " + plural() + " on this route would make it too long",
+                    "Der Umweg um Blitzer und Sperrungen wäre zu lang"));
             return;
         }
         if (hits.size() >= t.before && lastRound) {
-            giveUp(t, "Couldn't steer around the " + plural() + " on this route");
+            giveUp(t, say("Couldn't steer around the " + plural() + " on this route",
+                    "Konnte die Route nicht um Blitzer und Sperrungen lenken"));
             return;
         }
         String extra = t.plainLength > 0 ? " (" + extra(steeredLength - t.plainLength) + ")" : "";
         if (hits.isEmpty() || lastRound) {
             done.put(t.key, t);
             steered = t;
-            tellOnce(t.key + "#steered", (hits.isEmpty()
+            tellOnce(t.key + "#steered", say(hits.isEmpty()
                     ? "Route steered around " + count(t.before)
-                    : "Route steered: " + count(hits.size()) + " left of " + t.before) + extra);
+                    : "Route steered: " + count(hits.size()) + " left of " + t.before,
+                    hits.isEmpty() ? "Route führt um Blitzer und Sperrungen herum" : "Route umgelenkt, ein Teil liegt noch auf dem Weg") + extra);
             return;
         }
         // Where Google still strayed from the camera-free path, pin it to that path as well.
@@ -422,7 +444,8 @@ public final class Steer {
         if (all.size() == t.asked.size()) {
             done.put(t.key, t);
             steered = t;
-            tellOnce(t.key + "#steered", "Route steered: " + count(hits.size()) + " left of " + t.before + extra);
+            tellOnce(t.key + "#steered", say("Route steered: " + count(hits.size()) + " left of " + t.before,
+                    "Route umgelenkt, ein Teil liegt noch auf dem Weg") + extra);
             return;
         }
         t.rounds++;

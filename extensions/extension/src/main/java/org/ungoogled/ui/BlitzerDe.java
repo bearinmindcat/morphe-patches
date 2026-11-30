@@ -87,14 +87,14 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom2", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY};
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -185,8 +185,8 @@ public final class BlitzerDe {
 
     static String[] pinZoomLabels() {
         return new String[]{t("Ab Stadt-Zoom (wie Maps)", "From city zoom (as Maps)"), t("Etwas weiter raus", "A bit further out"),
-                t("Region", "Region"), t("Wie Blitzer.de: bis ca. 80 km Ausschnitt (Standard)", "As Blitzer.de: up to about 80 km across (default)"),
-                t("Immer", "Always")};
+                t("Region", "Region"), t("Wie Blitzer.de: bis ca. 80 km Ausschnitt", "As Blitzer.de: up to about 80 km across"),
+                t("Immer, auch ganz weit raus (Standard)", "Always, far out too (default)")};
     }
 
     static String[] routeWidthLabels() {
@@ -259,11 +259,11 @@ public final class BlitzerDe {
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
-            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true;
+            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
-            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 3;
+            ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 4;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
     static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
@@ -415,7 +415,8 @@ public final class BlitzerDe {
         // Its own key since 1.7.1: the own colours drew a gap in the route before.
         ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, BlitzerRoute.COLOURS.length, 1);
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
-        PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 3);
+        PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 4);
+        AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
         LIVE = pref(c, KEY_LIVE);
         DRAG = pref(c, KEY_DRAG);
         BADGE_VERTICAL = choice(c, KEY_BADGE_VERTICAL, 2, 0) == 1;
@@ -460,8 +461,8 @@ public final class BlitzerDe {
     static final int CAMS = 0, HAZ = 1, FIXED = 2, MOB = 3;
 
     static final double TILE = 0.25;
-    private static final int MAX_PINS = 1500, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 800, MAX_TILES_KEPT = 800, MAX_VIEW_TILES = 64;
-    private static final int MAX_JOBS_A_RUN = 12, BUDGET = 120, OFFLINE_HEADROOM = 40;
+    private static final int MAX_PINS = 2500, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 1500, MAX_TILES_KEPT = 800, MAX_VIEW_TILES = 64;
+    private static final int MAX_JOBS_A_RUN = 12, BUDGET = 160, OFFLINE_HEADROOM = 40;
     private static final long BUDGET_WINDOW = 5 * 60_000L, GAP_MS = 1500;
     static final float MIN_LOAD_ZOOM = 8f;
     private static final long PLACE_KEEP = 30 * 60_000L, ROUTE_KEEP = 3 * 3600_000L, ROUTE_REFETCH = 30 * 60_000L;
@@ -486,6 +487,8 @@ public final class BlitzerDe {
         final String where;
         /** Blitzer.de's own words: a closure's reason and until when, a traffic message; "" for none. */
         final String note;
+        /** A closure's closed stretch, in its direction of travel (Google's encoded polyline); "" for none. */
+        String line = "";
 
         Cam(long id, double lat, double lng, String code, int vmax, long reported, boolean confirmed, String where, int group) {
             this(id, lat, lng, code, vmax, reported, confirmed, where, group, "");
@@ -948,6 +951,17 @@ public final class BlitzerDe {
      * "cluster"). The quarters of the box holding grouped points are asked again, at most [maxDepth] levels down.
      */
     private static void ask(String types, double s, double w, double n, double e, int depth, int maxDepth, int family, List<Cam> out) throws Exception {
+        String box = family + ":" + depth + ":" + String.format(Locale.ROOT, "%.5f,%.5f", s, w);
+        Long busy = BUSY.get(box);
+        if (busy != null && depth < maxDepth && System.currentTimeMillis() - busy < BUSY_KEEP) {
+            // Every quarter held grouped points last time: asking the whole box again would only say so.
+            double mLat = (s + n) / 2, mLng = (w + e) / 2;
+            ask(types, s, w, mLat, mLng, depth + 1, maxDepth, family, out);
+            ask(types, s, mLng, mLat, e, depth + 1, maxDepth, family, out);
+            ask(types, mLat, w, n, mLng, depth + 1, maxDepth, family, out);
+            ask(types, mLat, mLng, n, e, depth + 1, maxDepth, family, out);
+            return;
+        }
         long now = System.currentTimeMillis();
         while (!SENT.isEmpty() && now - SENT.peekFirst() > BUDGET_WINDOW) SENT.pollFirst();
         int cap = family == FIXED ? BUDGET - OFFLINE_HEADROOM : BUDGET;
@@ -983,6 +997,12 @@ public final class BlitzerDe {
             }
             quarter[(lat >= mLat ? 2 : 0) + (lng >= mLng ? 1 : 0)] = true;
         }
+        if (quarter[0] && quarter[1] && quarter[2] && quarter[3] && depth < maxDepth) {
+            if (BUSY.size() > 20_000) BUSY.clear();
+            BUSY.put(box, System.currentTimeMillis());
+        } else {
+            BUSY.remove(box);
+        }
         if (grouped == 0) return;
         if (depth >= maxDepth) {
             GROUPED_LEFT.addAndGet(grouped);
@@ -993,6 +1013,10 @@ public final class BlitzerDe {
         if (quarter[2]) ask(types, mLat, w, n, mLng, depth + 1, maxDepth, family, out);
         if (quarter[3]) ask(types, mLat, mLng, n, e, depth + 1, maxDepth, family, out);
     }
+
+    /** Boxes whose four quarters all held grouped points (busy towns), with when that was seen. */
+    private static final Map<String, Long> BUSY = new ConcurrentHashMap<>();
+    private static final long BUSY_KEEP = 12 * 3600_000L;
 
     /** A grouped point in Blitzer.de's answer: many points close together, sent as one. */
     private static boolean isGroup(String code) {
@@ -1103,7 +1127,9 @@ public final class BlitzerDe {
                 String street = address.optString("street", "").trim(), city = address.optString("city", "").trim();
                 where = street.isEmpty() ? city : city.isEmpty() ? street : street + ", " + city;
             }
-            out.add(new Cam(id, lat, lng, code, vmax, reported(p, now), confirmed, where, group, note(p, info)));
+            Cam cam = new Cam(id, lat, lng, code, vmax, reported(p, now), confirmed, where, group, note(p, info));
+            if ("closure".equals(code)) cam.line = p.optString("polyline", "").trim();
+            out.add(cam);
         }
     }
 
@@ -1179,7 +1205,7 @@ public final class BlitzerDe {
             JSONArray a = new JSONArray();
             for (Cam cam : cams) {
                 a.put(new JSONArray().put(cam.id).put(cam.lat).put(cam.lng).put(cam.code).put(cam.vmax)
-                        .put(cam.reported).put(cam.confirmed ? 1 : 0).put(cam.where).put(cam.note));
+                        .put(cam.reported).put(cam.confirmed ? 1 : 0).put(cam.where).put(cam.note).put(cam.line));
             }
             try (OutputStream out = new FileOutputStream(file(dir, key))) {
                 out.write(a.toString().getBytes(StandardCharsets.UTF_8));
@@ -1197,8 +1223,10 @@ public final class BlitzerDe {
             String code = x.getString(3);
             int group = groupFor(code, family);
             if (group < 0) continue;
-            cams.add(new Cam(x.getLong(0), x.getDouble(1), x.getDouble(2), code, x.optInt(4),
-                    x.optLong(5), x.optInt(6) == 1, x.optString(7, ""), group, x.optString(8, "")));
+            Cam cam = new Cam(x.getLong(0), x.getDouble(1), x.getDouble(2), code, x.optInt(4),
+                    x.optLong(5), x.optInt(6) == 1, x.optString(7, ""), group, x.optString(8, ""));
+            cam.line = x.optString(9, "");
+            cams.add(cam);
         }
         return Collections.unmodifiableList(cams);
     }
@@ -1701,6 +1729,104 @@ public final class BlitzerDe {
     }
 
     /** For BlitzerRoute: the cameras warned about (not hazards, not muted) loaded within the box. */
+    /** A closed stretch's point this close to Google's route, going its way, puts the route on it. */
+    private static final double CLOSURE_ON_ROUTE_M = 20;
+
+    /**
+     * For Steer: the closures Google's route [line] (lat/lng pairs) drives into in their closed direction (Blitzer.de
+     * sends each closed direction on its own), as points along each closed stretch -- BRouter keeps out of a circle
+     * around each, and Google is asked for a route around them. Null when closures are not avoided.
+     */
+    static List<SpeedCameras.Camera> closuresAlong(double[] line) {
+        if (!ON || !AVOID_CLOSURES || line == null || line.length < 4) return null;
+        double s = 90, w = 180, n = -90, e = -180;
+        for (int i = 0; i + 1 < line.length; i += 2) {
+            s = Math.min(s, line[i]); n = Math.max(n, line[i]);
+            w = Math.min(w, line[i + 1]); e = Math.max(e, line[i + 1]);
+        }
+        double pad = 0.003;
+        s -= pad; w -= pad; n += pad; e += pad;
+        List<SpeedCameras.Camera> out = new ArrayList<>();
+        long a = tile(s, w), b = tile(n, e);
+        if (((b >>> 32) - (a >>> 32) + 1) * ((b & 0xffffffffL) - (a & 0xffffffffL) + 1) > 20_000) return out;
+        for (long y = a >>> 32; y <= b >>> 32; y++) {
+            for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
+                for (Cam cam : hazardsOf(y << 32 | x)) {
+                    if (!"closure".equals(cam.code) || cam.line.isEmpty()) continue;
+                    if (cam.lat < s || cam.lat > n || cam.lng < w || cam.lng > e) continue;
+                    double[] stretch = decodePolyline(cam.line);
+                    if (stretch.length < 4 || !drivenAlong(line, stretch)) continue;
+                    for (int i = 0; i + 1 < stretch.length; i += 2) {
+                        out.add(new SpeedCameras.Camera(cam.id ^ (i + 1), stretch[i], stretch[i + 1], -1, ""));
+                    }
+                    log("avoid closure: " + nameOf(cam) + (cam.note.isEmpty() ? "" : " (" + cam.note + ")"));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Whether [route] drives along a stretch of [closed] (lat/lng pairs, its closed direction) its way. */
+    private static boolean drivenAlong(double[] route, double[] closed) {
+        for (int i = 0; i + 3 < closed.length; i += 2) {
+            double aLat = closed[i], aLng = closed[i + 1], bLat = closed[i + 2], bLng = closed[i + 3];
+            double k = Math.cos(Math.toRadians(aLat));
+            double dx = (bLng - aLng) * k, dy = bLat - aLat;
+            if (Math.hypot(dx, dy) * 111_320 < 5) continue;   // a repeated point
+            double mLat = (aLat + bLat) / 2, mLng = (aLng + bLng) / 2;
+            double best = Double.MAX_VALUE, rdx = 0, rdy = 0;
+            for (int j = 0; j + 3 < route.length; j += 2) {
+                double pLat = route[j], pLng = route[j + 1], qLat = route[j + 2], qLng = route[j + 3];
+                double ux = (qLng - pLng) * k, uy = qLat - pLat;
+                double len2 = ux * ux + uy * uy;
+                if (len2 == 0) continue;
+                double t = Math.max(0, Math.min(1, (((mLng - pLng) * k) * ux + (mLat - pLat) * uy) / len2));
+                double ex = (pLng - mLng) * k + t * ux, ey = (pLat - mLat) + t * uy;
+                double d = Math.hypot(ex, ey) * 111_320;
+                if (d < best) {
+                    best = d;
+                    rdx = ux;
+                    rdy = uy;
+                }
+            }
+            if (best > CLOSURE_ON_ROUTE_M) continue;
+            // Going the closed way: the route's direction within 60 degrees of the stretch's.
+            double cos = (rdx * dx + rdy * dy) / (Math.hypot(rdx, rdy) * Math.hypot(dx, dy));
+            if (cos > 0.5) return true;
+        }
+        return false;
+    }
+
+    /** Google's encoded polyline as lat/lng pairs; empty when it does not read. */
+    static double[] decodePolyline(String enc) {
+        List<Double> pts = new ArrayList<>();
+        try {
+            int index = 0, lat = 0, lng = 0, len = enc.length();
+            while (index < len) {
+                int[] v = new int[2];
+                for (int c = 0; c < 2; c++) {
+                    int b, shift = 0, result = 0;
+                    do {
+                        if (index >= len) return new double[0];
+                        b = enc.charAt(index++) - 63;
+                        result |= (b & 0x1f) << shift;
+                        shift += 5;
+                    } while (b >= 0x20);
+                    v[c] = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+                }
+                lat += v[0];
+                lng += v[1];
+                pts.add(lat / 1e5);
+                pts.add(lng / 1e5);
+            }
+        } catch (RuntimeException x) {
+            return new double[0];
+        }
+        double[] out = new double[pts.size()];
+        for (int i = 0; i < out.length; i++) out[i] = pts.get(i);
+        return out;
+    }
+
     static List<Cam> routeCameras(double s, double w, double n, double e) {
         List<Cam> out = new ArrayList<>();
         long a = tile(s, w), b = tile(n, e);
