@@ -726,29 +726,27 @@ public final class BlitzerDe {
         List<long[]> jobs = new ArrayList<>();
         Set<Long> queued = new HashSet<>();
         Set<Long> toLoad = new LinkedHashSet<>();
+        // The live ones first, one light request each -- unless the whole square is due anyway.
+        for (long key : live) {
+            if (fresh(MFETCHED, key, now, LIVE_MS) || !fresh(FETCHED, key, now, TTL)) continue;
+            job(jobs, queued, MOB, block(key));
+        }
+        // Then each square its cameras and its hazards together, nearest the view first: the hazards no longer
+        // wait behind every camera (a busy square takes many requests).
         for (long key : want) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            if (idle && mine.contains(key) && FETCHED.containsKey(key)) continue;
-            if (!fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
+            boolean still = idle && mine.contains(key);
+            if (!(still && FETCHED.containsKey(key)) && !fresh(FETCHED, key, now, TTL)) job(jobs, queued, CAMS, block(key));
+            if (hazards && !(still && HFETCHED.containsKey(key)) && !fresh(HFETCHED, key, now, TTL)) job(jobs, queued, HAZ, block(key));
         }
         // The route ahead (the next squares from where you are) as fresh as around you, mobile traps included;
         // the rest of it every half hour.
         Set<Long> ahead = routeOn ? routeAhead() : Collections.emptySet();
         if (routeOn) for (long key : routeTiles) {
             if (!TILES.containsKey(key) && !FTILES.containsKey(key) && !FMISSING.contains(key)) toLoad.add(key);
-            if (!fresh(FETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, CAMS, block(key));
-        }
-        // The live ones: unless the whole square is asked for anyway.
-        for (long key : live) {
-            if (queued.contains(block(key) * 4 + CAMS) || fresh(MFETCHED, key, now, LIVE_MS) || !fresh(FETCHED, key, now, TTL)) continue;
-            job(jobs, queued, MOB, block(key));
-        }
-        if (hazards) {
-            for (long key : want) {
-                if (idle && mine.contains(key) && HFETCHED.containsKey(key)) continue;
-                if (!fresh(HFETCHED, key, now, TTL)) job(jobs, queued, HAZ, block(key));
-            }
-            if (routeOn) for (long key : routeTiles) if (!fresh(HFETCHED, key, now, ahead.contains(key) ? TTL : ROUTE_REFETCH)) job(jobs, queued, HAZ, block(key));
+            long ttl = ahead.contains(key) ? TTL : ROUTE_REFETCH;
+            if (!fresh(FETCHED, key, now, ttl)) job(jobs, queued, CAMS, block(key));
+            if (hazards && !fresh(HFETCHED, key, now, ttl)) job(jobs, queued, HAZ, block(key));
         }
         if (jobs.isEmpty() && now >= offlineNotBefore) {
             Long box = nextOfflineBox();
@@ -1592,7 +1590,12 @@ public final class BlitzerDe {
 
     static boolean young(Cam cam) {
         int max = MAX_AGE_MINUTES[MAX_AGE];
-        return max == 0 || cam.reported == 0 || fixed(cam) || System.currentTimeMillis() - cam.reported <= max * 60_000L;
+        return max == 0 || cam.reported == 0 || fixed(cam) || lasting(cam) || System.currentTimeMillis() - cam.reported <= max * 60_000L;
+    }
+
+    /** Roadworks, closures and traffic messages: set up for days or months, not reports that go stale. */
+    private static boolean lasting(Cam cam) {
+        return cam.hazard() && ("22".equals(cam.code) || "26".equals(cam.code) || "closure".equals(cam.code) || "vwd".equals(cam.code));
     }
 
     /** On the map. */
