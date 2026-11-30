@@ -97,6 +97,11 @@ else:
     may.append('location never listened')
 card = any(t.startswith('Blitzer.de') for t in texts('02-map') + texts('03-map-moved'))
 (info if card else may).append('the card is on the map' if card else 'no card on the map (Maps\' map screen not reached?)')
+if blitzer(r'blitzer\.de: steer: Maps builds its directions requests through the hook'):
+    info.append('Maps built a directions request through the directions hook (no error)')
+routes = re.findall(r'blitzer\.de: (route[^\n]*)', log)
+if routes:
+    info.append(f'routes seen: {len(routes)}, first: {routes[0][:120]}')
 nav = blitzer(r'blitzer\.de: navigation started')
 (info if nav else may).append('navigation seen by the navigation hook' if nav else 'navigation not seen (not started on the emulator?)')
 camera = re.findall(r'map view read as ([^\n]*)', log)

@@ -73,7 +73,29 @@ adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher > /dev/
 adb uninstall "$PKG" > /dev/null 2>&1
 
 step "install"
-adb install -r -g "$APK" > "$OUT/install.txt" 2>&1
+if [ -n "${MOUNT_APKM:-}" ]; then
+    # As Morphe Manager's root "mount" install: Google's own Maps of the same version is installed (keeping Google's
+    # signature, so Google's servers answer, and the stock manifest, so none of our manifest entries exist), and the
+    # patched APK is bind-mounted over its base.apk, for every zygote too, then compiled again.
+    rm -rf /tmp/apkm && mkdir -p /tmp/apkm && unzip -q -o "$MOUNT_APKM" -d /tmp/apkm
+    splits=(/tmp/apkm/base.apk /tmp/apkm/split_config.arm64_v8a.apk)
+    for s in xxhdpi en de; do [ -f "/tmp/apkm/split_config.$s.apk" ] && splits+=("/tmp/apkm/split_config.$s.apk"); done
+    adb install-multiple -r -g "${splits[@]}" > "$OUT/install.txt" 2>&1
+    adb root > /dev/null 2>&1
+    sleep 3
+    adb wait-for-device
+    stock=$(adb shell pm path "$PKG" | tr -d '\r' | grep '/base.apk' | head -1 | sed 's/package://')
+    echo "stock base: $stock" | tee -a "$OUT/install.txt"
+    adb push "$APK" /data/local/tmp/patched.apk > /dev/null
+    adb shell "mkdir -p /data/adb/morphe && mv /data/local/tmp/patched.apk /data/adb/morphe/$PKG.apk && \
+        chmod 644 /data/adb/morphe/$PKG.apk && chown system:system /data/adb/morphe/$PKG.apk && \
+        chcon u:object_r:apk_data_file:s0 /data/adb/morphe/$PKG.apk && \
+        mount -o bind /data/adb/morphe/$PKG.apk $stock && \
+        for z in \$(pidof zygote zygote64); do nsenter -t \$z -m -- mount -o bind /data/adb/morphe/$PKG.apk $stock; done; \
+        pm compile --reset $PKG > /dev/null 2>&1; am force-stop $PKG; echo mounted" >> "$OUT/install.txt" 2>&1
+else
+    adb install -r -g "$APK" > "$OUT/install.txt" 2>&1
+fi
 cat "$OUT/install.txt"
 adb shell appops set "$PKG" android:mock_location allow 2>/dev/null
 adb shell dumpsys package "$PKG" | grep -E "versionName|tro123n" > "$OUT/package.txt"
@@ -112,8 +134,19 @@ step "card long press"
 tap_text "Blitzer.de" && sleep 2
 shot 04-card-tap
 
+# Blitzer.de's settings at page $1: our activity where the manifest declares it, else in the licences screen's place.
+settings() {
+    local extra=()
+    [ -n "${1:-}" ] && extra=(--es io.github.tro123n.blitzer.page "$1")
+    adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" "${extra[@]}" > "$OUT/settings-start.txt" 2>&1
+    if grep -q "does not exist" "$OUT/settings-start.txt"; then
+        adb shell am start -W -a io.github.tro123n.blitzer.SETTINGS \
+            -n "$PKG/com.google.android.libraries.social.licenses.LicenseActivity" "${extra[@]}" >> "$OUT/settings-start.txt" 2>&1
+    fi
+}
+
 step "settings"
-adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" > "$OUT/settings-start.txt" 2>&1
+settings
 sleep 6
 shot 05-settings
 dump 05-settings
@@ -123,13 +156,13 @@ shot 06-settings-scrolled
 dump 06-settings-scrolled
 
 step "diagnose"
-adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" --es io.github.tro123n.blitzer.page blitzer_diag > /dev/null 2>&1
+settings blitzer_diag
 sleep 5
 shot 07-diagnose
 dump 07-diagnose
 
 step "settings toggle"
-adb shell am start -W -n "$PKG/io.github.tro123n.blitzer.BlitzerSettings" --es io.github.tro123n.blitzer.page blitzer_map > /dev/null 2>&1
+settings blitzer_map
 sleep 4
 tap_text "Neue Meldungen markieren" && sleep 2
 tap_text "Neue Meldungen markieren" && sleep 2

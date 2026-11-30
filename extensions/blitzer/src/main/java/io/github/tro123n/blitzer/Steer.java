@@ -206,7 +206,13 @@ public final class Steer {
      * empty, and whatever another bundle put in): the list to go through instead -- the same, plus our points.
      * Always one of Maps' immutable lists (the patch's iterator stub casts it).
      */
+    private static volatile boolean builderSeen;
+
     static Object viasFrom(Object params, Object iterator) {
+        if (!builderSeen) {
+            builderSeen = true;
+            BlitzerDe.log("steer: Maps builds its directions requests through the hook");
+        }
         List<Object> list = new ArrayList<>();
         if (iterator instanceof java.util.Iterator) {
             java.util.Iterator<?> it = (java.util.Iterator<?>) iterator;

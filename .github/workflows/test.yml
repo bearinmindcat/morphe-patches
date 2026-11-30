@@ -113,7 +113,10 @@ jobs:
           mkdir -p emulator-apks
           ref=$(ls -d patched/*26.44.06* 2>/dev/null | head -1)
           [ -z "$ref" ] && ref=$(ls -d patched/* | head -1)
-          for v in renamed both; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
+          for v in renamed both ours; do [ -f "$ref/$v.apk" ] && mv "$ref/$v.apk" "emulator-apks/$v.apk"; done
+          # The stock APKM of that version too, for the root mount run.
+          apkm="apks/$(basename "$ref").apkm"
+          [ -f "$apkm" ] && cp "$apkm" emulator-apks/stock.apkm
           find patched -name '*.apk' -delete
           ls -la emulator-apks
 
