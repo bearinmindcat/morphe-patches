@@ -320,9 +320,12 @@ val gmailMicrogSupportPatch: BytecodePatch = bytecodePatch(
         required = true,
     ) { it != null && it >= 0 }
     category("microG-RE")
-    // A mount install keeps stock Gmail's manifest, so microG never learns whom to vouch for.
+    // A mount install keeps stock Gmail's manifest, so microG never learns whom to vouch for. On any other
+    // install the default (stock-package) build is root/mount-only (issue #249: it crashes once an account is
+    // added, GMS or not) -- on by default so Simple mode produces something installable, including beside a
+    // phone's built-in Gmail (issue #258), which a same-package re-signed APK can never replace or sit next to.
     availability(AvailabilityResolver { installer, _ ->
-        if (installer == InstallerType.MOUNT) PatchAvailability.UNAVAILABLE else PatchAvailability.DISABLED
+        if (installer == InstallerType.MOUNT) PatchAvailability.UNAVAILABLE else PatchAvailability.ENABLED
     })
     // Google's "isn't Play Protect certified" verdict shut microG Gmail down (issue #70).
     dependsOn(gmailMicrogResourcesPatch, gmailPlayProtectScreenCorePatch)
