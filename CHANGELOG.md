@@ -1,3 +1,9 @@
+## [1.10.0](https://github.com/tro123N/morphe-patches/compare/v1.9.2...v1.10.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de's symbols - the speed limit in the pin, closure details ([b5542b8](https://github.com/tro123N/morphe-patches/commit/b5542b8800743e5eb9a35a4a2b27f224a8bd1340))
+
 ## [1.9.2](https://github.com/tro123N/morphe-patches/compare/v1.9.1...v1.9.2) (2026-11-30)
 
 ### 🐛 Bug Fixes
