@@ -1,3 +1,9 @@
+## [1.14.0](https://github.com/tro123N/morphe-patches/compare/v1.13.0...v1.14.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** closures avoided for real, warnings for the route you are on ([d319965](https://github.com/tro123N/morphe-patches/commit/d3199658e4a6900408311c2dd71bf2d1ab6331d2))
+
 ## [1.13.0](https://github.com/tro123N/morphe-patches/compare/v1.12.0...v1.13.0) (2026-11-30)
 
 ### ✨ New Features

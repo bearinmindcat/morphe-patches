@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-30T06:31:48",
-  "description": "## [1.13.0](https://github.com/tro123N/morphe-patches/compare/v1.12.0...v1.13.0) (2026-11-30)\n\n### ✨ New Features\n\n* **maps:** Blitzer.de in real time, what the map shows first ([c0928c8](https://github.com/tro123N/morphe-patches/commit/c0928c89a0afe7d2a1125a3d8286e817d32df230))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.13.0/patches-1.13.0.mpp",
+  "created_at": "2026-11-30T06:43:38",
+  "description": "## [1.14.0](https://github.com/tro123N/morphe-patches/compare/v1.13.0...v1.14.0) (2026-11-30)\n\n### ✨ New Features\n\n* **maps:** closures avoided for real, warnings for the route you are on ([d319965](https://github.com/tro123N/morphe-patches/commit/d3199658e4a6900408311c2dd71bf2d1ab6331d2))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v1.14.0/patches-1.14.0.mpp",
   "signature_download_url": "",
-  "version": "1.13.0"
+  "version": "1.14.0"
 }
