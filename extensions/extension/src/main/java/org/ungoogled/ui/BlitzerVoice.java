@@ -106,7 +106,12 @@ final class BlitzerVoice {
             Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
             if (v == null || !v.hasVibrator()) return;
             long[] pattern = shortOne ? new long[]{0, 120} : new long[]{0, 250, 150, 250};
-            v.vibrate(VibrationEffect.createWaveform(pattern, -1));
+            // As an alarm's: Android drops other vibrations from an app in the background or with the screen off,
+            // and where touch vibration is turned down -- the warnings came only now and then.
+            android.media.AudioAttributes alarm = new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            v.vibrate(VibrationEffect.createWaveform(pattern, -1), alarm);
         } catch (Throwable t) {
             BlitzerDe.log("vibrate: " + t);
         }

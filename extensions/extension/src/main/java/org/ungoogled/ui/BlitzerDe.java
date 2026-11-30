@@ -105,9 +105,9 @@ public final class BlitzerDe {
     static final int[] VOLUME_PERCENT = {100, 75, 50, 25};
     static final int[] CARD_ALPHA_PERCENT = {100, 90, 75, 60};
     static final int[] MAX_AGE_MINUTES = {0, 60, 120, 240, 480};
-    /** The badge: from how far ahead on the route, how high on the right of the screen. */
+    /** The preview: from how far ahead on the route; the card: how high on the right of the screen (under Maps' layers button). */
     static final int[] BADGE_METRES = {1000, 2000, 3000, 5000};
-    static final float[] BADGE_TOP = {0.20f, 0.30f, 0.45f};
+    static final float[] BADGE_TOP = {0.25f, 0.33f, 0.45f};
     /** The last stretch before a camera: badge in colour, screen edges glowing; 0 = off. */
     static final int[] STRETCH_METRES = {0, 100, 200, 300};
     static final int[] STRETCH_COLORS = {0xFFFB8C00, 0xFFEA4335, 0xFFFBBC04, 0xFFA142F4};

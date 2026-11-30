@@ -38,6 +38,9 @@ final class BlitzerWarn {
     private static BlitzerDe.Cam lastCam;
     private static double lastMetres = Double.MAX_VALUE;
     private static float speedKmh;
+    /** Since when you are slower than 11 km/h (0: not), and fixes in a row without anything ahead. */
+    private static long slowSince;
+    private static int missed;
 
     /** Moving faster than walking in the last two minutes (for the data saver and the background service). */
     static boolean moving() {
@@ -98,16 +101,27 @@ final class BlitzerWarn {
             return;
         }
         country(l);
-        if (countryMuted() || (speed < 3f && !SpeedCameras.navigatingNow())) {   // about 11 km/h: walking, or parked
+        if (countryMuted()) {
             clear();
             return;
         }
+        if (speed < 3f && !SpeedCameras.navigatingNow()) {   // about 11 km/h: at a light, walking, or parked
+            long now = SystemClock.elapsedRealtime();
+            if (slowSince == 0) slowSince = now;
+            // Standing at a light, what is shown stays (it would go and come back); parked a while, it goes.
+            if (now - slowSince > 90_000L) clear();
+            return;
+        }
+        slowSince = 0;
         double reach = BlitzerDe.WARN_METRES[BlitzerDe.WARN] > 0 ? BlitzerDe.WARN_METRES[BlitzerDe.WARN] : Math.max(300, Math.min(1200, speed * 25.0));
         // On the route the badge looks further ahead than the warning; off it, as far as the warning.
         double ahead = BlitzerDe.BADGE ? Math.max(reach, BlitzerDe.BADGE_METRES[BlitzerDe.BADGE_RANGE]) : reach;
         Hit hit = routeHit(l, ahead);
         if (hit == null && !Float.isNaN(heading)) hit = headingHit(l, heading, reach);
         // The camera warned about last is behind you now.
+        // One fix off the route or without a heading (the GPS wanders): what is shown stays, unless it was just passed.
+        if (hit == null && lastCam != null && lastMetres >= 80 && ++missed < 3) return;
+        missed = 0;
         if (lastCam != null && (hit == null || hit.cam.id != lastCam.id) && lastMetres < 80) passed(lastCam);
         if (hit == null) {
             lastCam = null;
