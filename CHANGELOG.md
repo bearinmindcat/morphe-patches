@@ -1,3 +1,9 @@
+## [1.9.2](https://github.com/tro123N/morphe-patches/compare/v1.9.1...v1.9.2) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* **maps:** status tells when a busy spot is still grouped ([fe04691](https://github.com/tro123N/morphe-patches/commit/fe04691e02d33a030600ada94423b238a28ee7b9))
+
 ## [1.9.1](https://github.com/tro123N/morphe-patches/compare/v1.9.0...v1.9.1) (2026-11-29)
 
 ### 🐛 Bug Fixes
