@@ -1,3 +1,9 @@
+## [1.17.0](https://github.com/tro123N/morphe-patches/compare/v1.16.0...v1.17.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de's settings in a clear order ([8a82eb4](https://github.com/tro123N/morphe-patches/commit/8a82eb45febd05a7040331f4b4c140044c7a736b))
+
 ## [1.16.0](https://github.com/tro123N/morphe-patches/compare/v1.15.0...v1.16.0) (2026-11-30)
 
 ### ✨ New Features
