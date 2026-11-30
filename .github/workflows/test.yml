@@ -107,6 +107,12 @@ jobs:
       - name: Check the results
         run: SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_patch.py patched
 
+      - name: Renamed APKs declare nothing under Google's package name
+        run: |
+          AAPT2=$(ls -d $ANDROID_HOME/build-tools/*/aapt2 | sort -V | tail -1)
+          python3 tests/check_manifest.py "$AAPT2" $(ls patched/*/{theirs,renamed,both,both-rev,seq}.apk 2>/dev/null) | tee patched/manifest.txt
+          exit ${PIPESTATUS[0]}
+
       - name: Keep the reference version's APKs for the emulator
         if: always()
         run: |
