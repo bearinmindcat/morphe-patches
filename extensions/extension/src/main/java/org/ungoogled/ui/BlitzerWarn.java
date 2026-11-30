@@ -148,7 +148,8 @@ final class BlitzerWarn {
             return;
         }
         StringBuilder more = new StringBuilder(hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
-        if (cam.reported > 0 && !BlitzerDe.fixed(cam)) more.append(" · ").append(BlitzerDe.ago(cam.reported));
+        String when = BlitzerDe.shortTime(cam);
+        if (!when.isEmpty()) more.append(" · ").append(when);
         String speedLine = null;
         boolean tooFast = false;
         if (BlitzerDe.SPEED_CARD && !cam.hazard()) {

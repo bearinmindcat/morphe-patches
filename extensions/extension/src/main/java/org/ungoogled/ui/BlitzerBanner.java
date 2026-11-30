@@ -699,8 +699,8 @@ final class BlitzerBanner {
         for (int i = 0; i < items.length; i++) {
             BlitzerDe.Cam cam = (BlitzerDe.Cam) route.get(i)[0];
             double d = (Double) route.get(i)[1];
-            items[i] = BlitzerDe.distance(d) + "  " + BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam)
-                    + (cam.reported > 0 && !BlitzerDe.fixed(cam) ? " · " + BlitzerDe.ago(cam.reported) : "");
+            String when = BlitzerDe.shortTime(cam);
+            items[i] = BlitzerDe.distance(d) + "  " + BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam) + (when.isEmpty() ? "" : " · " + when);
         }
         new AlertDialog.Builder(a)
                 .setTitle(BlitzerDe.t("Blitzer auf der Route", "Cameras on the route"))

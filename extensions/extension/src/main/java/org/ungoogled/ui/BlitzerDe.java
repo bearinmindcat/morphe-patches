@@ -3073,15 +3073,64 @@ public final class BlitzerDe {
         return NEW && isNew(cam) ? "🆕 " + title(cam) : title(cam);
     }
 
-    /** "Blitzer.de · gemeldet vor 25 Min. · bestätigt · Hauptstraße, Berlin" */
+    /**
+     * What a tapped pin says under its name: "Blitzer.de · gemeldet 06:25 (vor 17 Min.) · bestätigt 06:42 ·
+     * Franz-Lenze-Straße, Duisburg"; a closure "gesperrt seit 26.10.2026 · Vollgesperrt · bis 20.12.2026"; a fixed
+     * camera "fest · Ecke August-Thyssen-Straße, PoliScan, 6-22 Uhr 50 km/h ...".
+     */
     static String details(Cam cam) {
         StringBuilder b = new StringBuilder("Blitzer.de");
-        if (cam.reported > 0 && !fixed(cam)) b.append(" · ").append(t("gemeldet ", "reported ")).append(ago(cam.reported));
-        if (cam.confirmed && !fixed(cam) && !cam.hazard()) b.append(" · ").append(t("bestätigt", "confirmed"));
+        String when = times(cam);
+        if (!when.isEmpty()) b.append(" · ").append(when);
+        else if (fixed(cam)) b.append(" · ").append(t("fest", "fixed"));
+        if (cam.confirmed && !fixed(cam) && !cam.hazard() && cam.confirmedAt == 0) b.append(" · ").append(t("bestätigt", "confirmed"));
         if (cam.km > 0) b.append(" · ").append(distance(cam.km * 1000)).append(t(" Stau", " jam"));
+        if (!cam.desc.isEmpty()) b.append(" · ").append(cam.desc);
         if (!cam.note.isEmpty()) b.append(" · ").append(cam.note);
         else if (!cam.where.isEmpty()) b.append(" · ").append(cam.where);
         return b.toString();
+    }
+
+    /**
+     * When it was added and last confirmed: "gemeldet 06:25 (vor 17 Min.) · bestätigt 06:42"; a closure "gesperrt
+     * seit 26.10.2026"; "" for what Blitzer.de gives no times for (fixed cameras).
+     */
+    static String times(Cam cam) {
+        StringBuilder b = new StringBuilder();
+        if ("closure".equals(cam.code) && cam.from > 0) {
+            b.append(t("gesperrt seit ", "closed since ")).append(new SimpleDateFormat("d.M.yyyy", Locale.ROOT).format(new Date(cam.from)));
+        } else if (cam.reported > 0 && !fixed(cam)) {
+            b.append(t("gemeldet ", "reported ")).append(stamp(cam.reported)).append(since(cam.reported));
+        }
+        if (cam.confirmedAt > 0 && !fixed(cam) && cam.confirmedAt - cam.reported > 60_000L) {
+            if (b.length() > 0) b.append(" · ");
+            b.append(t("bestätigt ", "confirmed ")).append(stamp(cam.confirmedAt));
+        }
+        return b.toString();
+    }
+
+    /** "gemeldet 06:25" for the warning's short line; "seit 26.10." for a closure; "" without a time. */
+    static String shortTime(Cam cam) {
+        if ("closure".equals(cam.code) && cam.from > 0) return t("seit ", "since ") + new SimpleDateFormat("d.M.", Locale.ROOT).format(new Date(cam.from));
+        if (cam.reported <= 0 || fixed(cam)) return "";
+        long last = Math.max(cam.reported, cam.confirmedAt);
+        return (last > cam.reported + 60_000L ? t("bestätigt ", "confirmed ") : t("gemeldet ", "reported ")) + stamp(last) + since(last);
+    }
+
+    /** " (vor 17 Min.)", " (vor 3 Std.)"; "" for a day or more (the date says it). */
+    private static String since(long at) {
+        return System.currentTimeMillis() - at < 24 * 3600_000L ? " (" + ago(at) + ")" : "";
+    }
+
+    /** A time of day for today, "gestern 22:10", else "28.11. 14:10". */
+    static String stamp(long at) {
+        Calendar now = Calendar.getInstance(), then = Calendar.getInstance();
+        then.setTimeInMillis(at);
+        String clock = String.format(Locale.ROOT, "%02d:%02d", then.get(Calendar.HOUR_OF_DAY), then.get(Calendar.MINUTE));
+        int days = now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR) + 365 * (now.get(Calendar.YEAR) - then.get(Calendar.YEAR));
+        if (days == 0) return clock;
+        if (days == 1) return t("gestern ", "yesterday ") + clock;
+        return then.get(Calendar.DAY_OF_MONTH) + "." + (then.get(Calendar.MONTH) + 1) + ". " + clock;
     }
 
     static String ago(long at) {
