@@ -1,3 +1,9 @@
+## [1.12.0](https://github.com/tro123N/morphe-patches/compare/v1.11.0...v1.12.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de's closures as red lines on the map ([47235ab](https://github.com/tro123N/morphe-patches/commit/47235ab2647a1a0604a483d970d91de67b711fcf))
+
 ## [1.11.0](https://github.com/tro123N/morphe-patches/compare/v1.10.1...v1.11.0) (2026-11-30)
 
 ### ✨ New Features
