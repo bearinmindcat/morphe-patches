@@ -11,9 +11,9 @@ Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen
    Ohne Root lässt sich Maps nur neben das vorinstallierte Maps installieren: dafür bei bearinmind „Change package name“ angehakt lassen.
 5. Maps öffnen und den Standort erlauben.
 
-**Einstellungen:** das Blitzer-Kästchen oben rechts in Maps gedrückt halten → „Blitzer.de-Einstellungen“, oder das Maps-Symbol gedrückt halten → „Blitzer.de“. Unter *Diagnose* steht, was in deiner Maps-Version aktiv ist.
+**Einstellungen:** mit bearinminds Patches im Konto-Menü von Maps unter „Waze & external data source“ → „Blitzer.de“; sonst das Blitzer-Kästchen oben rechts gedrückt halten → „Blitzer.de-Einstellungen“, oder das Maps-Symbol gedrückt halten → „Blitzer.de“. Unter *Diagnose* steht, was in deiner Maps-Version aktiv ist.
 
-**Waze-Meldungen:** brauchen Waze mit dem bearinmind-Patch „Share alerts with Maps“.
+**Waze-Meldungen:** brauchen Waze mit dem bearinmind-Patch „Share alerts with Maps“. Damit nichts doppelt kommt: „Waze-Meldungen nur über Blitzer.de“ einschalten (blendet bearinminds Waze-Pins und -Ton aus).
 
 ## Testen
 

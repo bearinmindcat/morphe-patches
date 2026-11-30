@@ -161,6 +161,24 @@ errors = re.findall(r'Blitzer\s*: [^\n]*(?:Exception|Error)[^\n]*', log)
 if errors:
     may.append(f'{len(errors)} logged exceptions of ours, first: {errors[0][:300]}')
 
+# bearinmind's Waze page, where its settings are in this Maps: our rows, and the switch turning its Waze pins and chime off.
+if (out / 'waze-page-start.txt').exists():
+    page = texts('12-waze-page')
+    if not any(t == 'Blitzer.de' for t in page) or not any(t == 'Waze-Meldungen nur über Blitzer.de' for t in page):
+        must.append('bearinmind\'s "Waze & external data source" page does not show Blitzer.de\'s rows')
+    else:
+        info.append('bearinmind\'s Waze page shows Blitzer.de\'s rows')
+        theirs = (out / 'their-prefs.xml').read_text(errors='replace') if (out / 'their-prefs.xml').exists() else ''
+        ours_p = (out / 'our-prefs.xml').read_text(errors='replace') if (out / 'our-prefs.xml').exists() else ''
+        off = all(re.search(rf'name="{k}" value="false"', theirs) for k in ('waze_alerts_map', 'waze_alerts_chime'))
+        if 'name="waze_only_blitzer" value="true"' in ours_p and off:
+            info.append('"Waze-Meldungen nur über Blitzer.de" turned bearinmind\'s Waze pins and chime off')
+        else:
+            must.append('"Waze-Meldungen nur über Blitzer.de" did not turn bearinmind\'s Waze pins and chime off')
+    wlog = (out / 'waze-page-logcat.txt').read_text(errors='replace') if (out / 'waze-page-logcat.txt').exists() else ''
+    for m in re.finditer(r'FATAL EXCEPTION[^\n]*\n(?:[^\n]*\n){0,20}', wlog):
+        must.append('crash on bearinmind\'s Waze page: ' + ' | '.join(m.group(0).splitlines()[:8])[:800])
+
 if strict:
     must += may
     may = []

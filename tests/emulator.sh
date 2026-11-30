@@ -314,4 +314,23 @@ adb shell am force-stop "$PKG"
 sleep 2
 kill "$LOGCAT" 2>/dev/null
 adb logcat -d -b crash > "$OUT/crash.txt" 2>&1
+
+# With bearinmind's settings in this Maps: Blitzer.de's rows on its "Waze & external data source" page, and the switch
+# that leaves Waze's alerts to Blitzer.de (bearinmind's Waze pins and chime off). The page is not exported: as root.
+if adb shell dumpsys package "$PKG" | grep -q "org.ungoogled.ui.CustomizationActivity"; then
+    step "bearinmind's waze page"
+    adb root > /dev/null 2>&1; sleep 3; adb wait-for-device
+    adb logcat -c
+    adb shell am start -W -n "$PKG/org.ungoogled.ui.CustomizationActivity" --es org.ungoogled.ui.page waze > "$OUT/waze-page-start.txt" 2>&1
+    sleep 8
+    shot 12-waze-page
+    dump 12-waze-page
+    tap_text "Waze-Meldungen nur über Blitzer.de" && sleep 8
+    shot 13-waze-page-only
+    dump 13-waze-page-only
+    adb shell cat "/data/data/$PKG/shared_prefs/ungoogled_ui.xml" > "$OUT/their-prefs.xml" 2>&1
+    adb shell cat "/data/data/$PKG/shared_prefs/blitzer_de.xml" > "$OUT/our-prefs.xml" 2>&1
+    adb logcat -d -v threadtime > "$OUT/waze-page-logcat.txt" 2>&1
+    adb shell am force-stop "$PKG"
+fi
 echo "done: $(ls "$OUT" | wc -l) files"

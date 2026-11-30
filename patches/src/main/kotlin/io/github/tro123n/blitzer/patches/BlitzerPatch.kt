@@ -266,4 +266,31 @@ val blitzerPatch = bytecodePatch(
         replaceStub(HOOKS, "patched", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"${smaliText(patched)}\"\nreturn-object v0")
         logger.info("Blitzer.de: hooks $applied ($patched)")
     }
+
+    // After every patch of every bundle: bearinmind's settings classes are in the APK by then, when they are at all.
+    finalize {
+        try {
+            hookWazePage()
+            logger.info("Blitzer.de: bearinmind's Waze page: ok")
+        } catch (e: Throwable) {
+            logger.info("Blitzer.de: bearinmind's Waze page: ${reason(e)}")
+        }
+    }
+}
+
+private const val WAZE_HOST = "Lio/github/tro123n/blitzer/WazeHost;"
+
+/**
+ * Blitzer.de's rows on bearinmind's "Waze & external data source" page (org.ungoogled.ui.CustomizationActivity's
+ * buildWazePage): its settings, and Waze's alerts only through Blitzer.de. Nothing when bearinmind's settings are not
+ * in this Maps.
+ */
+private fun BytecodePatchContext.hookWazePage() {
+    val screen = mutableClassDefByOrNull("Lorg/ungoogled/ui/CustomizationActivity;")
+        ?: throw PatchException("bearinmind's settings are not in this Maps")
+    val page = screen.methods.firstOrNull {
+        it.name == "buildWazePage" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/widget/LinearLayout;")
+    } ?: throw PatchException("its Waze page not found")
+    if (page.implementation?.instructions?.any { it.methodRef()?.definingClass == WAZE_HOST } == true) return
+    page.addInstructions(0, "invoke-static/range {p0 .. p1}, $WAZE_HOST->page(Landroid/app/Activity;Landroid/widget/LinearLayout;)V")
 }

@@ -360,7 +360,10 @@ public final class BlitzerSettings extends Activity {
             waze.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
                 WazeAlerts.setEnabled(this, checked);
                 if (checked) WazeAlerts.setOnMap(this, true);
+                // Without Blitzer.de's Waze, bearinmind's own Waze display comes back.
+                if (!checked && WazeHost.only(this)) WazeHost.setOnly(this, false);
             });
+            wazeOnlyRow(body);
         }
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Karte oben rechts: Zähler und Status", "Card at the top right: counts and status"),
                 BlitzerDe.t("Blitzer und Gefahren in Sicht, „lädt …“ oder „aktuell“; bei einer Warnung klappt sie auf. Antippen: neu laden",
@@ -452,8 +455,26 @@ public final class BlitzerSettings extends Activity {
             waze.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
                 WazeAlerts.setEnabled(this, checked);
                 if (checked) WazeAlerts.setOnMap(this, true);
+                // Without Blitzer.de's Waze, bearinmind's own Waze display comes back.
+                if (!checked && WazeHost.only(this)) WazeHost.setOnly(this, false);
             });
+            wazeOnlyRow(body);
         }
+    }
+
+    /** With bearinmind's Waze display in this Maps too: Waze's alerts only through Blitzer.de (theirs off), or both. */
+    private void wazeOnlyRow(LinearLayout body) {
+        if (!WazeHost.theirsPresent()) return;
+        Switch only = new Switch(this);
+        only.setChecked(WazeHost.only(this));
+        body.addView(toggleRow(BlitzerDe.t("Waze nur hier, bearinminds Waze-Anzeige aus", "Waze only here, bearinmind's Waze display off"),
+                BlitzerDe.t("Die Waze-Pins und der Waze-Ton unter „Waze & external data source“ bleiben aus, damit nichts doppelt kommt; "
+                        + "die Verbindung zu Waze dort bleibt", "The Waze pins and chime under Waze & external data source stay off, "
+                        + "so nothing comes twice; the connection to Waze there stays"), only));
+        only.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+            WazeHost.setOnly(this, checked);
+            recreate();
+        });
     }
 
     /** Warnings in detail: about what, when, how loud, in the background, muting. */
