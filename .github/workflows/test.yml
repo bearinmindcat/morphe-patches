@@ -122,6 +122,13 @@ jobs:
           name: patch-reports
           path: patched
 
+      - name: Reports to the draft release "ci-results"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash tests/publish_results.sh patched "patch-reports-${{ github.ref_name }}.zip"
+
       - uses: actions/upload-artifact@v4
         with:
           name: emulator-apks
@@ -174,3 +181,12 @@ jobs:
         with:
           name: emulator-results
           path: emulator-results
+
+      # The same as an asset of the draft release "ci-results" (one zip per branch, replaced each run): readable
+      # where Actions artifacts are not, through the releases API.
+      - name: Results to the draft release "ci-results"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: bash tests/publish_results.sh emulator-results "emulator-results-${{ github.ref_name }}.zip"
