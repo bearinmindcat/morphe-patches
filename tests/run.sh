@@ -25,7 +25,8 @@ failed=()
 for t in "${TESTS[@]}"; do
     echo "== $t"
     set +e
-    timeout 600 java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT/fakes:$OUT/tests:$OUT/main:$ANDROID_JAR" \
+    # In a zone other than Germany's by default: Blitzer.de's days and times must not depend on the phone's zone.
+    timeout 600 java -Duser.timezone="${TEST_TZ:-America/New_York}" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT/fakes:$OUT/tests:$OUT/main:$ANDROID_JAR" \
         "io.github.tro123n.blitzer.$t" > "$OUT/$t.log" 2>&1
     rc=$?
     set -e

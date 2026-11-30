@@ -29,9 +29,17 @@ public final class Init extends ContentProvider {
         return true;
     }
 
-    /** From Maps' Application.onCreate (the patch's start hook), or the provider above. */
+    /**
+     * From Maps' Application.onCreate (the patch's start hook), or the provider above. Only in Maps' main process:
+     * the Application is made in each of its processes, and the others have no screens to warn on.
+     */
     public static void application(Context c) {
         try {
+            if (c == null) return;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                String process = android.app.Application.getProcessName();
+                if (process != null && !process.equals(c.getPackageName())) return;
+            }
             App.start(c);
         } catch (Throwable t) {
             android.util.Log.e(App.TAG, "not started", t);

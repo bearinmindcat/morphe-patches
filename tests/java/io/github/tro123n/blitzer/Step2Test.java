@@ -28,6 +28,8 @@ public class Step2Test {
     @SuppressWarnings("unchecked")
     public static void main(String[] args) throws Exception {
         android.util.Log.QUIET = true;
+        // The closures are given here, not by the server: it cannot be reached, so what is kept stays.
+        DownloadTest.OFFLINE = true;
         DownloadTest.set("ON", true); DownloadTest.set("LIVE", false); DownloadTest.set("MAP", false); DownloadTest.set("ALERT", true); DownloadTest.set("HAZARD_WARN", true);
         double[] S = {51.45, 6.70}, D = {51.45, 6.7144}, T = {51.46, 6.76};
         double[] A = line(S, D, new double[]{51.45, 6.743}, T);

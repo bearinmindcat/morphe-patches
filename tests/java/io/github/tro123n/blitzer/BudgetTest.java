@@ -6,7 +6,6 @@ import java.util.*;
 /** With a budget of 40 (whole squares 5): the squares stop early, what is near still loads, and the button says "aktuell". */
 public class BudgetTest {
     public static void main(String[] args) throws Exception {
-        URL.setURLStreamHandlerFactory(p -> "https".equals(p) ? new URLStreamHandler() { protected URLConnection openConnection(URL u) { return new DownloadTest.Conn(u); } } : null);
         android.util.Log.QUIET = true;
         DownloadTest.set("BUDGET", 40);
         Random rnd = new Random(3);

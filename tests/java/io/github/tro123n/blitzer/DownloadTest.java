@@ -7,6 +7,7 @@ import java.util.*;
 
 public class DownloadTest {
     // Requests 20 ms apart and no request limit, unless a test sets one (BudgetTest).
+    // Nothing goes online: every https request is answered by the fake server below (Conn), in every test.
     static {
         try {
             set("GAP_MS", 20L);
@@ -14,7 +15,12 @@ public class DownloadTest {
         } catch (Exception e) {
             throw new RuntimeException(e);
         }
+        URL.setURLStreamHandlerFactory(p -> "https".equals(p) || "http".equals(p) ? new URLStreamHandler() {
+            protected URLConnection openConnection(URL u) { return new Conn(u); }
+        } : null);
     }
+    /** The server cannot be reached: every request fails, what is kept stays as it is. */
+    static volatile boolean OFFLINE;
 
     static final List<String> URLS = Collections.synchronizedList(new ArrayList<>());
     static final List<Map<String, Object>> POINTS = Collections.synchronizedList(new ArrayList<>());
@@ -82,9 +88,13 @@ public class DownloadTest {
         public void connect() {}
         public void disconnect() {}
         public boolean usingProxy() { return false; }
-        public int getResponseCode() { if (TOO_MANY) { URLS.add(url.toString()); return 429; } return 200; }
+        public int getResponseCode() throws IOException {
+            if (OFFLINE) throw new IOException("offline (test)");
+            if (TOO_MANY) { URLS.add(url.toString()); return 429; }
+            return 200;
+        }
         public String getHeaderField(String k) { return TOO_MANY && "Retry-After".equals(k) ? "90" : null; }
-        public InputStream getInputStream() { return new ByteArrayInputStream(answer(url.toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        public InputStream getInputStream() throws IOException { if (OFFLINE) throw new IOException("offline (test)"); return new ByteArrayInputStream(answer(url.toString()).getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
     }
 
     static Object get(String f) throws Exception { Field x = BlitzerDe.class.getDeclaredField(f); x.setAccessible(true); return x.get(null); }
@@ -138,7 +148,6 @@ public class DownloadTest {
     static void check(String what, boolean ok) { System.out.println((ok ? "PASS " : "FAIL ") + what); if (!ok) fails++; }
 
     public static void main(String[] args) throws Exception {
-        URL.setURLStreamHandlerFactory(p -> "https".equals(p) ? new URLStreamHandler() { protected URLConnection openConnection(URL u) { return new Conn(u); } } : null);
         android.util.Log.QUIET = true;
         Random rnd = new Random(7);
         int id = 1000;

@@ -3168,7 +3168,7 @@ public final class BlitzerDe {
     static String times(Cam cam) {
         StringBuilder b = new StringBuilder();
         if ("closure".equals(cam.code) && cam.from > 0) {
-            b.append(t("gesperrt seit ", "closed since ")).append(new SimpleDateFormat("d.M.yyyy", Locale.ROOT).format(new Date(cam.from)));
+            b.append(t("gesperrt seit ", "closed since ")).append(calendarDate("d.M.yyyy", cam.from));
         } else if (cam.reported > 0 && !fixed(cam)) {
             b.append(t("gemeldet ", "reported ")).append(stamp(cam.reported)).append(since(cam.reported));
         }
@@ -3179,9 +3179,19 @@ public final class BlitzerDe {
         return b.toString();
     }
 
+    /**
+     * A closure's day ("2026-10-26" from Blitzer.de, read as midnight in Germany) as it was given: in German time, so
+     * it is the same day on a phone set to another zone.
+     */
+    static String calendarDate(String pattern, long at) {
+        SimpleDateFormat f = new SimpleDateFormat(pattern, Locale.ROOT);
+        f.setTimeZone(BlitzerText.BERLIN);
+        return f.format(new Date(at));
+    }
+
     /** "gemeldet 06:25" for the warning's short line; "seit 26.10." for a closure; "" without a time. */
     static String shortTime(Cam cam) {
-        if ("closure".equals(cam.code) && cam.from > 0) return t("seit ", "since ") + new SimpleDateFormat("d.M.", Locale.ROOT).format(new Date(cam.from));
+        if ("closure".equals(cam.code) && cam.from > 0) return t("seit ", "since ") + calendarDate("d.M.", cam.from);
         if (cam.reported <= 0 || fixed(cam)) return "";
         long last = Math.max(cam.reported, cam.confirmedAt);
         return (last > cam.reported + 60_000L ? t("bestätigt ", "confirmed ") : t("gemeldet ", "reported ")) + stamp(last) + since(last);

@@ -5,7 +5,6 @@ import java.util.*;
 
 public class RouteTest {
     public static void main(String[] args) throws Exception {
-        URL.setURLStreamHandlerFactory(p -> "https".equals(p) ? new URLStreamHandler() { protected URLConnection openConnection(URL u) { return new DownloadTest.Conn(u); } } : null);
         android.util.Log.QUIET = true;
         // A route from Duisburg to Essen, 30 km east; a closure and a mobile camera on it, a jam beside it.
         double[] line = new double[62];
