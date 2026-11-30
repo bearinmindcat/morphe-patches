@@ -1,3 +1,9 @@
+## [1.16.0](https://github.com/tro123N/morphe-patches/compare/v1.15.0...v1.16.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** Waze's alerts beside Blitzer.de, marked blue ([fb68b66](https://github.com/tro123N/morphe-patches/commit/fb68b66c4893fb6bddd99951a76dfd7b44a58922))
+
 ## [1.15.0](https://github.com/tro123N/morphe-patches/compare/v1.14.0...v1.15.0) (2026-11-30)
 
 ### ✨ New Features
