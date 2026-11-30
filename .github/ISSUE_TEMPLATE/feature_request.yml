@@ -6,12 +6,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        # bearinmind patches feature request
+        # Blitzer.de Morphe patch: Wunsch
 
         Before creating a new feature request, please keep the following in mind:
 
-        - **Do not submit a duplicate feature request**: Search for existing feature requests [here](https://github.com/bearinmindcat/morphe-patches/issues?q=label%3A%22Feature+request%22).
-        - **Review the contribution guidelines**: Make sure your feature request adheres to it. You can find the guidelines [here](https://github.com/bearinmindcat/morphe-patches/blob/main/README.md).
+        - **Do not submit a duplicate feature request**: Search for existing feature requests [here](https://github.com/tro123N/morphe-patches/issues?q=label%3A%22Feature+request%22).
+        - **Review the contribution guidelines**: Make sure your feature request adheres to it. You can find the guidelines [here](https://github.com/tro123N/morphe-patches/blob/main/README.md).
   - type: textarea
     attributes:
       label: Feature description
