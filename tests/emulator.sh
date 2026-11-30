@@ -15,11 +15,31 @@ PKG=$("$AAPT2" dump packagename "$APK" 2>/dev/null | tr -d '\r' | tail -1)
 [ -n "$PKG" ] || PKG=com.google.android.apps.maps
 echo "package: $PKG" | tee "$OUT/package-name.txt"
 step() { echo "[$(date +%T)] $*"; adb shell log -t BlitzerTest "\"STEP $*\"" 2>/dev/null; }
-shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
-dump() {
+raw_dump() {
     adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
     adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null 2>&1
 }
+# Taps "Wait" on a system "... isn't responding" dialog while one is up (the emulator's own apps, starved while Maps
+# runs under ARM translation, are not what is tested).
+unblock() {
+    for _ in 1 2 3; do
+        raw_dump unblock
+        grep -qE "isn&apos;t responding|isn't responding|reagiert nicht" "$OUT/unblock.xml" 2>/dev/null || return 0
+        python3 - "$OUT/unblock.xml" <<'EOF2' | { read -r x y && [ -n "$x" ] && adb shell input tap "$x" "$y"; }
+import re, sys
+xml = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+for m in re.finditer(r'<node [^>]*>', xml):
+    node = m.group(0)
+    if re.search(r' text="(Wait|Warten)"', node):
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        print((x1 + x2) // 2, (y1 + y2) // 2)
+        break
+EOF2
+        sleep 2
+    done
+}
+shot() { unblock; adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null; }
+dump() { unblock; raw_dump "$1"; }
 fix() { adb emu geo fix "$2" "$1" > /dev/null 2>&1; }   # lat lng (geo fix takes longitude first)
 # Taps the first element whose text contains $1 (from a fresh UI dump); false when there is none.
 tap_text() {
@@ -48,6 +68,8 @@ adb shell cmd location set-location-enabled true 2>/dev/null
 adb shell svc power stayon true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard 2>/dev/null
+# The emulator's launcher is not needed (every screen is opened by intent) and goes unresponsive under load.
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher > /dev/null 2>&1
 adb uninstall "$PKG" > /dev/null 2>&1
 
 step "install"

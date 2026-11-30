@@ -167,8 +167,7 @@ public final class BlitzerSettings extends Activity {
                 : l.getProvider() + String.format(java.util.Locale.ROOT, " %.4f, %.4f", l.getLatitude(), l.getLongitude()))
                 : BlitzerDe.t("nicht erlaubt", "not allowed"))
                 + "\n" + BlitzerDe.t("Navigation: ", "Navigation: ") + (Gps.navigatingNow() ? BlitzerDe.t("läuft", "running") : BlitzerDe.t("aus", "off"))
-                + "\n" + BlitzerDe.t("Pins: ", "Pins: ") + (Pins.seen() ? Pins.drawn() + BlitzerDe.t(" auf der Karte", " on the map")
-                : BlitzerDe.t("Maps' Kartenebene noch nicht gesehen", "Maps' map layer not seen yet"))
+                + (Pins.seen() ? "" : "\n" + BlitzerDe.t("Pins: Maps' Kartenebene noch nicht gesehen", "Pins: Maps' map layer not seen yet"))
                 + "\n" + BlitzerDe.status();
     }
 

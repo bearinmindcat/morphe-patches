@@ -139,7 +139,7 @@ public final class Steer {
             try {
                 plan(plain);
             } catch (Throwable t) {
-                android.util.Log.w("Blitzer", "avoid flock: replan", t);
+                android.util.Log.w("Blitzer", "steer: replan", t);
             }
         });
     }
@@ -224,7 +224,7 @@ public final class Steer {
     static Object vias(Object request, Object list) {
         try {
             if (debug()) {
-                android.util.Log.d("Blitzer", "avoid flock: request built here, with Maps' own "
+                android.util.Log.d("Blitzer", "steer: request built here, with Maps' own "
                         + (list instanceof List ? ((List<?>) list).size() : -1) + " pass-through points", new Throwable());
             }
             List<double[]> points = armed;
@@ -242,20 +242,20 @@ public final class Steer {
                 armed = null;
                 return list;
             }
-            if (reroute) android.util.Log.i("Blitzer", "avoid flock: " + points.size() + " pass-through points kept for navigation");
+            if (reroute) android.util.Log.i("Blitzer", "steer: " + points.size() + " pass-through points kept for navigation");
             // A trip with stops is never steered; Maps' own requests often fill the waypoints in later.
             List<?> waypoints = waypoints(request);
-            if (debug()) android.util.Log.d("Blitzer", "avoid flock: request mode " + requestMode(request) + ", "
+            if (debug()) android.util.Log.d("Blitzer", "steer: request mode " + requestMode(request) + ", "
                     + (waypoints == null ? "?" : String.valueOf(waypoints.size())) + " waypoints");
             if (waypoints != null && waypoints.size() > 2) return list;
             List<Object> out = new ArrayList<>();
             if (list instanceof List) out.addAll((List<?>) list);
             for (double[] p : points) out.add(via(p[0], p[1], 0));
             injectedAt = System.currentTimeMillis();
-            if (debug()) android.util.Log.d("Blitzer", "avoid flock: " + points.size() + " pass-through points in the request");
+            if (debug()) android.util.Log.d("Blitzer", "steer: " + points.size() + " pass-through points in the request");
             return immutable(out);
         } catch (Throwable t) {
-            android.util.Log.w("Blitzer", "avoid flock: vias", t);
+            android.util.Log.w("Blitzer", "steer: vias", t);
             return list;
         }
     }
@@ -284,7 +284,7 @@ public final class Steer {
     /** From the navigation camera hook: guidance started or ended. */
     static void navigation(boolean on) {
         navTrip = on ? steered : null;
-        if (on && navTrip != null) android.util.Log.i("Blitzer", "avoid flock: navigating the steered route, " + navTrip.asked.size() + " points");
+        if (on && navTrip != null) android.util.Log.i("Blitzer", "steer: navigating the steered route, " + navTrip.asked.size() + " points");
     }
 
     /**
@@ -320,7 +320,7 @@ public final class Steer {
                 try {
                     plan(route);
                 } catch (Throwable t) {
-                    android.util.Log.w("Blitzer", "avoid flock", t);
+                    android.util.Log.w("Blitzer", "steer", t);
                 }
             });
         }
@@ -352,7 +352,7 @@ public final class Steer {
                 }
                 if (!drives.isEmpty()) BlitzerDe.routes(drives);
             }
-            if (debug()) android.util.Log.d("Blitzer", "avoid flock: answer with " + trips + " trips to a request with "
+            if (debug()) android.util.Log.d("Blitzer", "steer: answer with " + trips + " trips to a request with "
                     + (n == null ? "?" : n[0] + " waypoints, " + n[1] + " pass-through points"));
             if (!on() || n == null || n[0] != 2) {           // off, no trip, or one with stops
                 if (n != null && n[1] == 0 && !Gps.navigatingNow()) steered = null;
@@ -377,7 +377,7 @@ public final class Steer {
                 List<double[]> asked = current != null ? current.asked : debugVias();
                 StringBuilder d = new StringBuilder();
                 if (asked != null) for (double[] p : asked) d.append(Math.round(distanceToLine(p[0], p[1], route))).append(" m ");
-                android.util.Log.i("Blitzer", "avoid flock: driving route passes its points at " + d);
+                android.util.Log.i("Blitzer", "steer: driving route passes its points at " + d);
             }
             final double[] google = route;
             final boolean steered = n[1] > 0;
@@ -392,11 +392,11 @@ public final class Steer {
                     if (steered) checkSteered(google);
                     else plan(google);
                 } catch (Throwable t) {
-                    android.util.Log.w("Blitzer", "avoid flock", t);
+                    android.util.Log.w("Blitzer", "steer", t);
                 }
             });
         } catch (Throwable t) {
-            android.util.Log.w("Blitzer", "avoid flock: response", t);
+            android.util.Log.w("Blitzer", "steer: response", t);
         }
     }
 
@@ -428,7 +428,7 @@ public final class Steer {
         List<Camera> cams = obstacles(google);
         if (cams == null) return;
         List<Camera> hits = onRoute(google, cams);
-        android.util.Log.i("Blitzer", "avoid flock: Google's route " + key + " passes " + hits.size() + " Flock cameras");
+        android.util.Log.i("Blitzer", "steer: Google's route " + key + " passes " + hits.size() + " Flock cameras");
         if (hits.isEmpty()) {
             tellOnce(key, say("No " + plural() + " on this route", "Keine Blitzer oder Sperrungen auf dieser Route"));
             return;
@@ -470,10 +470,10 @@ public final class Steer {
         List<Camera> cams = obstacles(google);
         if (cams == null) return;
         List<Camera> hits = onRoute(google, cams);
-        android.util.Log.i("Blitzer", "avoid flock: steered route passes " + hits.size() + " Flock cameras (round " + t.rounds + ", was " + t.before + ")");
+        android.util.Log.i("Blitzer", "steer: steered route passes " + hits.size() + " Flock cameras (round " + t.rounds + ", was " + t.before + ")");
         boolean lastRound = t.clean == null || t.rounds >= 2 || Gps.navigatingNow();
         double steeredLength = length(google);
-        android.util.Log.i("Blitzer", String.format(Locale.ROOT, "avoid flock: steered route %.1f km, plain %.1f km",
+        android.util.Log.i("Blitzer", String.format(Locale.ROOT, "steer: steered route %.1f km, plain %.1f km",
                 steeredLength / 1000, t.plainLength / 1000));
         if (t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
             giveUp(t, say("Avoiding the " + plural() + " on this route would make it too long",
@@ -556,13 +556,13 @@ public final class Steer {
         }
         armed = points;
         armedUntil = System.currentTimeMillis() + ARMED_MS;
-        android.util.Log.i("Blitzer", "avoid flock: asking again through " + points.size() + " points");
+        android.util.Log.i("Blitzer", "steer: asking again through " + points.size() + " points");
         refetchNow();
         // Maps can still be busy with the last answer: when no request has taken the points, once more.
         final long asked = t.askedAt;
         MAIN.postDelayed(() -> {
             if (armed != null && injectedAt < asked) {
-                android.util.Log.i("Blitzer", "avoid flock: no request took the points yet, asking once more");
+                android.util.Log.i("Blitzer", "steer: no request took the points yet, asking once more");
                 refetchNow();
             }
         }, 25_000);
@@ -574,13 +574,13 @@ public final class Steer {
             try {
                 Object s = session.get();
                 if (s == null) {
-                    android.util.Log.i("Blitzer", "avoid flock: no directions session to ask again");
+                    android.util.Log.i("Blitzer", "steer: no directions session to ask again");
                     return;
                 }
-                android.util.Log.i("Blitzer", "avoid flock: fetching the directions again");
+                android.util.Log.i("Blitzer", "steer: fetching the directions again");
                 refetch(s);
             } catch (Throwable e) {
-                android.util.Log.w("Blitzer", "avoid flock: refetch", e);
+                android.util.Log.w("Blitzer", "steer: refetch", e);
             }
         }, 1500);
     }
@@ -616,7 +616,7 @@ public final class Steer {
             if (path == null) break;
             List<Camera> around = Camera.none(path.points);
             List<Camera> on = onRoute(path.points, around == null ? cams : around);
-            android.util.Log.i("Blitzer", String.format(Locale.ROOT, "avoid flock: BRouter round %d, %d blocked, %d on its path, %.1f min (plain %.1f)",
+            android.util.Log.i("Blitzer", String.format(Locale.ROOT, "steer: BRouter round %d, %d blocked, %d on its path, %.1f min (plain %.1f)",
                     round + 1, nogos.size(), on.size(), path.seconds / 60, plain.seconds / 60));
             if (path.seconds > limit) break;
             if (on.size() < bestHits) {
@@ -770,7 +770,7 @@ public final class Steer {
                         why = text(http.getErrorStream());
                     } catch (Throwable ignored) {
                     }
-                    android.util.Log.w("Blitzer", "avoid flock: BRouter HTTP " + code + " " + why.replace('\n', ' ').trim());
+                    android.util.Log.w("Blitzer", "steer: BRouter HTTP " + code + " " + why.replace('\n', ' ').trim());
                     return null;
                 }
                 JSONObject feature = new JSONObject(text(http.getInputStream())).getJSONArray("features").getJSONObject(0);
@@ -786,7 +786,7 @@ public final class Steer {
                 http.disconnect();
             }
         } catch (Throwable t) {
-            android.util.Log.w("Blitzer", "avoid flock: BRouter " + t);
+            android.util.Log.w("Blitzer", "steer: BRouter " + t);
             return null;
         }
     }
@@ -815,7 +815,7 @@ public final class Steer {
     private static void tellOnce(String key, String text) {
         if (key.equals(told)) return;
         told = key;
-        android.util.Log.i("Blitzer", "avoid flock: " + text);
+        android.util.Log.i("Blitzer", "steer: " + text);
         MAIN.post(() -> {
             Context c = App.context();
             if (c != null) Toast.makeText(c, "📹 " + text, Toast.LENGTH_LONG).show();
