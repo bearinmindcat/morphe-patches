@@ -233,40 +233,114 @@ final class BlitzerWarn {
         return BlitzerDe.t(m + " Metern", m + " metres");
     }
 
-    /** The next camera or hazard on the route within reach ahead along it, while you are on the route. */
-    private static Hit routeHit(Location l, double reach) {
-        BlitzerDe.Route r = BlitzerDe.ROUTE;
-        if (r == null || System.currentTimeMillis() - BlitzerDe.routeAt > 3 * 3600_000L || r.along.isEmpty()) return null;
-        if (progressOn != r) {
-            progressOn = r;
-            progress = -1;
-        }
+    // ---- which route you are on ---------------------------------------------------------------
+
+    /**
+     * The routes offered (BlitzerDe.ROUTES, by their lines) and, per route: left (you drove off it while on another),
+     * fixes in a row off it, where you are on it. Maps does not say which route was chosen in the directions screen:
+     * you are on every route that you have not left. Routes that came while navigating (a reroute, a route check):
+     * the first is the one navigated.
+     */
+    private static List<double[]> lines = java.util.Collections.emptyList();
+    private static boolean[] left = new boolean[0];
+    private static int[] offFixes = new int[0];
+    private static double[] at = new double[0];
+    private static volatile BlitzerDe.Route current;
+
+    /** The route you are on as far as can be told: the first of those you have not left; null without a route. */
+    static BlitzerDe.Route currentRoute() {
+        return current;
+    }
+
+    /** Where on [r] you are (metres from its start), within 60 m of it; -1 off it. [last]: where you were. */
+    private static double position(BlitzerDe.Route r, Location l, double last) {
         List<Integer> near = r.segments.get(BlitzerDe.tile(l.getLatitude(), l.getLongitude()));
-        if (near == null) return null;
+        if (near == null) return -1;
         double here = -1, bestScore = Double.MAX_VALUE;
         for (int i : near) {
             double[] p = BlitzerDe.onSegment(l.getLatitude(), l.getLongitude(), r.line, r.cum, i);
             if (p[0] > 60) continue;
             // Where the route passes the same spot twice, the part nearest the last progress.
-            double score = progress < 0 ? p[0] : p[0] + Math.abs(p[1] - progress) * 0.5;
+            double score = last < 0 ? p[0] : p[0] + Math.abs(p[1] - last) * 0.5;
             if (score < bestScore) {
                 bestScore = score;
                 here = p[1];
             }
         }
-        if (here < 0) return null;   // off the route: the heading decides
-        progress = here;
+        return here;
+    }
+
+    /**
+     * The next camera or hazard within reach ahead on the route -- on every route you may be on: one only on a route
+     * you will not take (the directions screen offered several, another was chosen) is no warning. Off every route,
+     * null (the heading decides).
+     */
+    private static Hit routeHit(Location l, double reach) {
+        List<BlitzerDe.Route> routes = BlitzerDe.ROUTES;
+        if (routes.isEmpty() || System.currentTimeMillis() - BlitzerDe.routeAt > 3 * 3600_000L) {
+            current = null;
+            return null;
+        }
+        int n = routes.size();
+        boolean same = lines.size() == n;
+        for (int i = 0; same && i < n; i++) same = lines.get(i) == routes.get(i).line;
+        if (!same) {
+            List<double[]> ls = new java.util.ArrayList<>(n);
+            for (BlitzerDe.Route r : routes) ls.add(r.line);
+            lines = ls;
+            left = new boolean[n];
+            offFixes = new int[n];
+            at = new double[n];
+            java.util.Arrays.fill(at, -1);
+            // While navigating, the first route of an answer is the one navigated.
+            if (BlitzerDe.routesNavigated) for (int i = 1; i < n; i++) left[i] = true;
+        }
+        double[] here = new double[n];
+        int on = 0;
+        for (int i = 0; i < n; i++) {
+            here[i] = left[i] ? -1 : position(routes.get(i), l, at[i]);
+            if (here[i] >= 0) {
+                at[i] = here[i];
+                offFixes[i] = 0;
+                on++;
+            } else if (!left[i]) {
+                offFixes[i]++;
+            }
+        }
+        if (on == 0) return null;   // off every route: the heading decides
+        // A route you are off three fixes in a row, while on another, is not yours.
+        for (int i = 0; i < n; i++) if (!left[i] && here[i] < 0 && offFixes[i] >= 3) left[i] = true;
+        List<Integer> mine = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) if (here[i] >= 0) mine.add(i);
+        BlitzerDe.Route first = routes.get(mine.get(0));
+        current = first;
+        progressOn = first;
+        progress = here[mine.get(0)];
+        Map<Long, Double> ahead = aheadOn(first, here[mine.get(0)], reach, 0);
+        for (int k = 1; k < mine.size() && !ahead.isEmpty(); k++) {
+            ahead.keySet().retainAll(aheadOn(routes.get(mine.get(k)), here[mine.get(k)], reach, 200).keySet());
+        }
         BlitzerDe.Cam best = null;
         double bestAhead = Double.MAX_VALUE;
-        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
-            double ahead = e.getValue() - here;
-            if (ahead <= 5 || ahead >= bestAhead) continue;
-            BlitzerDe.Cam cam = r.cams.get(e.getKey());
-            if (cam == null || !BlitzerDe.warnable(cam) || muted(cam) || ahead > reachFor(cam, reach)) continue;
-            best = cam;
-            bestAhead = ahead;
+        for (Map.Entry<Long, Double> e : ahead.entrySet()) {
+            if (e.getValue() >= bestAhead) continue;
+            best = first.cams.get(e.getKey());
+            bestAhead = e.getValue();
         }
         return best == null ? null : new Hit(best, bestAhead, true);
+    }
+
+    /** The cameras and hazards warned about on [r] ahead of [here] within reach (plus [slack] metres): id -> metres. */
+    private static Map<Long, Double> aheadOn(BlitzerDe.Route r, double here, double reach, double slack) {
+        Map<Long, Double> out = new HashMap<>();
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            double ahead = e.getValue() - here;
+            if (ahead <= 5) continue;
+            BlitzerDe.Cam cam = r.cams.get(e.getKey());
+            if (cam == null || ahead > reachFor(cam, reach) + slack || !BlitzerDe.warnable(cam) || muted(cam)) continue;
+            out.put(e.getKey(), ahead);
+        }
+        return out;
     }
 
     /** Without a route: the nearest camera or hazard within reach on the line you are driving along. */
@@ -309,7 +383,7 @@ final class BlitzerWarn {
         sectionLast = null;
         sectionLength = 0;
         // Its end: the next section control on the route, within 25 km.
-        BlitzerDe.Route r = BlitzerDe.ROUTE;
+        BlitzerDe.Route r = BlitzerDe.route();
         Double from = r == null ? null : r.along.get(cam.id);
         if (r != null && from != null) {
             double best = Double.MAX_VALUE;

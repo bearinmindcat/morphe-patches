@@ -48,6 +48,11 @@ public final class Steer {
     private static final double ON_ROUTE_M = 25;
     /** No-go circle around a camera for BRouter. */
     private static final int NOGO_M = 30;
+    /**
+     * Around each point of a closed stretch (Blitzer.de's closures, kind -1, every 20 m along it): small, so the
+     * roads beside and across it stay open; and the route counts as on it only this close.
+     */
+    private static final int CLOSED_NOGO_M = 15, CLOSED_ON_ROUTE_M = 12;
     /** Where the camera-free path is this far from Google's route, it has left it. */
     private static final double LEFT_ROUTE_M = 60;
     private static final int MAX_VIAS = 12;
@@ -108,6 +113,42 @@ public final class Steer {
     }
 
     private static volatile Trip current;
+    /** Google's last plain route (asked for without pass-through points): planned again when a closure turns up on it. */
+    private static volatile double[] lastPlain;
+    private static volatile long replannedAt;
+
+    /**
+     * From BlitzerDe: a closure turned up on the route after it was planned (its data came later, or is new). The
+     * route is planned again -- in the directions screen, and while navigating (Maps' next reroute or route check
+     * then passes the points around it, as for a steered route).
+     */
+    static void closuresChanged(double[] route) {
+        boolean navigating = SpeedCameras.navigatingNow();
+        // Before navigating: Google's plain route of the directions screen; navigating: the rest of yours, from here.
+        final double[] plain = navigating ? route : lastPlain != null ? lastPlain : route;
+        if (plain == null || plain.length < 4 || !on() || !BlitzerDe.AVOID_CLOSURES) return;
+        if (!navigating && !sessionOpen()) return;
+        if (armed != null) return;   // a steered answer is on its way: it is checked as it comes
+        long now = System.currentTimeMillis();
+        if (now - replannedAt < 20_000) return;
+        replannedAt = now;
+        String key = tripKey(plain);
+        declined.remove(key);
+        done.remove(key);
+        WORK.execute(() -> {
+            try {
+                plan(plain);
+            } catch (Throwable t) {
+                android.util.Log.w("UA", "avoid flock: replan", t);
+            }
+        });
+    }
+
+    /** Whether any of [hits] is a point of a closed stretch (Blitzer.de's closures). */
+    private static boolean closed(List<SpeedCameras.Camera> hits) {
+        for (SpeedCameras.Camera c : hits) if (c.kind == -1) return true;
+        return false;
+    }
     /** Trips already worked out (their pass-through points), and trips given up on. */
     private static final Map<String, Trip> done = Collections.synchronizedMap(new HashMap<>());
     /**
@@ -321,6 +362,7 @@ public final class Steer {
             }
             final double[] google = route;
             final boolean steered = n[1] > 0;
+            if (!steered) lastPlain = google;
             if (!steered && !sessionOpen()) {
                 waiting = google;
                 return;
@@ -372,7 +414,7 @@ public final class Steer {
             tellOnce(key, say("No " + plural() + " on this route", "Keine Blitzer oder Sperrungen auf dieser Route"));
             return;
         }
-        if (SpeedCameras.navigatingNow()) {
+        if (SpeedCameras.navigatingNow() && !closed(hits)) {
             tellOnce(key, say(count(hits.size()) + " on this route", "Blitzer oder Sperrungen auf dieser Route"));
             return;
         }
@@ -484,6 +526,15 @@ public final class Steer {
         t.asked = points;
         t.askedAt = System.currentTimeMillis();
         t.plainSince = 0;
+        if (SpeedCameras.navigatingNow()) {
+            // Navigating: Maps' own next reroute or route check carries the points still ahead (navigationVias),
+            // never one behind you.
+            navTrip = t;
+            steered = t;
+            tellOnce(t.key + "#navigating", say("Closure on the route: the next reroute goes around it",
+                    "Sperrung auf der Route – die nächste Neuberechnung fährt drumherum"));
+            return;
+        }
         armed = points;
         armedUntil = System.currentTimeMillis() + ARMED_MS;
         android.util.Log.i("UA", "avoid flock: asking again through " + points.size() + " points");
@@ -646,7 +697,7 @@ public final class Steer {
         }
         for (SpeedCameras.Camera c : cams) {
             if (c.lat < minLat - 0.001 || c.lat > maxLat + 0.001 || c.lng < minLng - 0.001 || c.lng > maxLng + 0.001) continue;
-            if (distanceToLine(c.lat, c.lng, line) <= ON_ROUTE_M) out.add(c);
+            if (distanceToLine(c.lat, c.lng, line) <= (c.kind == -1 ? CLOSED_ON_ROUTE_M : ON_ROUTE_M)) out.add(c);
         }
         return out;
     }
@@ -684,7 +735,7 @@ public final class Steer {
             for (int i = 0; i < nogos.size(); i++) {
                 SpeedCameras.Camera c = nogos.get(i);
                 if (i > 0) url.append('|');
-                url.append(String.format(Locale.ROOT, "%.6f,%.6f,%d", c.lng, c.lat, NOGO_M));
+                url.append(String.format(Locale.ROOT, "%.6f,%.6f,%d", c.lng, c.lat, c.kind == -1 ? CLOSED_NOGO_M : NOGO_M));
             }
         }
         try {

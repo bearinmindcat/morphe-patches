@@ -487,7 +487,8 @@ public final class BlitzerDe {
     private static final long PLACE_KEEP = 30 * 60_000L, ROUTE_KEEP = 3 * 3600_000L, ROUTE_REFETCH = 30 * 60_000L;
     private static final long FIXED_KEEP = 30L * 24 * 3600_000L;
     static final long VIEW_KEEP = 30 * 60_000L;
-    private static final double ROUTE_MATCH_M = 80;
+    /** A camera or hazard this close to the route counts as on it (a closure: when the route drives along it). */
+    private static final double ROUTE_MATCH_M = 50;
     /** Our ids: never an OpenStreetMap node id in SpeedCameras' alert bookkeeping. */
     private static final long FLAG = 1L << 62;
 
@@ -597,6 +598,18 @@ public final class BlitzerDe {
     }
 
     static volatile Route ROUTE;
+    /** Every route offered (the first is ROUTE), for the warnings: which of them you are on decides. */
+    static volatile List<Route> ROUTES = Collections.emptyList();
+    /** Whether the routes came while navigating: then the first is the one navigated (a reroute, a route check). */
+    static volatile boolean routesNavigated;
+
+    /** The route you are on, as far as the warnings can tell (the first offered before that). */
+    static Route route() {
+        Route mine = BlitzerWarn.currentRoute();
+        List<Route> all = ROUTES;
+        if (mine != null && all.contains(mine)) return mine;
+        return ROUTE;
+    }
 
     // ---- the log, for "Share the log" ----------------------------------------------------------------
 
@@ -705,6 +718,7 @@ public final class BlitzerDe {
         Map<double[], double[]> cums = new IdentityHashMap<>();
         for (double[] d : drives) cums.put(d, cumulative(d));
         CUMS = cums;
+        routesNavigated = SpeedCameras.navigatingNow();
         routeLine = drives.get(0);
         alternatives = drives.size() > 1 ? new ArrayList<>(drives) : Collections.emptyList();
         alternativeTiles = altTiles;
@@ -832,11 +846,11 @@ public final class BlitzerDe {
 
     /** The route's next 15 km often, the rest of it and of the other routes offered now and then (all: what comes and goes). */
     private static void routeJobs(List<Job> add, boolean nav) {
-        double[] line = routeLine;
+        Route r = route();
+        double[] line = r != null ? r.line : routeLine;
         if (line == null || line.length < 4) return;
-        Route r = ROUTE;
-        double[] cum = r != null && r.line == line ? r.cum : cumOf(line);
-        double at = r != null && r.line == line ? Math.max(0, BlitzerWarn.progressOn(r)) : 0;
+        double[] cum = r != null ? r.cum : cumOf(line);
+        double at = r != null ? Math.max(0, BlitzerWarn.progressOn(r)) : 0;
         for (double[] box : routeBoxes(line, cum, at, at + 15_000, 3_000)) {
             boxJob(add, K_AHEAD, P_AHEAD, box, nav ? LIVE_MS : 3 * LIVE_MS, true, 3);
         }
@@ -2117,25 +2131,48 @@ public final class BlitzerDe {
     }
 
     /**
-     * Which loaded cameras and hazards lie on the route, how far along it, and how many each route has (network
+     * Which loaded cameras and hazards lie on each route offered, how far along it, and how many each has (network
      * thread); [touched]: only these squares changed (the rest is kept from last time), null: all of them.
      */
     private static synchronized void rematchRoute(Set<Long> touched) {
         double[] line = routeLine;
         if (line == null || line.length < 4 || System.currentTimeMillis() - routeAt > ROUTE_KEEP) {
             ROUTE = null;
+            ROUTES = Collections.emptyList();
             onRoute = Collections.emptySet();
             return;
         }
-        Route old = ROUTE;
-        boolean same = old != null && old.line == line;
-        double[] cum = same ? old.cum : cumOf(line);
-        Map<Long, List<Integer>> index = same ? old.segments : segmentIndex(line);
+        List<double[]> lines = new ArrayList<>();
+        lines.add(line);
+        for (double[] alt : alternatives) if (alt != line && lines.size() < 4) lines.add(alt);
+        Set<Long> routeSet = new HashSet<>(routeTiles);
+        List<Route> olds = ROUTES, made = new ArrayList<>(lines.size());
+        for (double[] l : lines) {
+            Route old = null;
+            for (Route o : olds) if (o.line == l) old = o;
+            made.add(match(l, old, touched, routeSet));
+        }
+        ROUTE = made.get(0);
+        ROUTES = Collections.unmodifiableList(made);
+        onRoute = Collections.unmodifiableSet(new HashSet<>(made.get(0).along.keySet()));
+        long up = SystemClock.uptimeMillis();
+        if (touched == null || up - countedAt > 5_000) {
+            countedAt = up;
+            countAlternatives();
+        }
+        closuresCheck();
+    }
+
+    private static long countedAt;
+
+    /** The cameras and hazards on [line]: [old]'s kept where its squares did not change ([touched]; null: none kept). */
+    private static Route match(double[] line, Route old, Set<Long> touched, Set<Long> routeSet) {
+        double[] cum = old != null ? old.cum : cumOf(line);
+        Map<Long, List<Integer>> index = old != null ? old.segments : segmentIndex(line);
         Map<Long, Double> along = new HashMap<>();
         Map<Long, Cam> cams = new HashMap<>();
-        Set<Long> routeSet = new HashSet<>(routeTiles);
         Set<Long> scan;
-        if (same && touched != null) {
+        if (old != null && touched != null) {
             for (Map.Entry<Long, Cam> e : old.cams.entrySet()) {
                 Cam cam = e.getValue();
                 if (touched.contains(tile(cam.lat, cam.lng))) continue;
@@ -2158,22 +2195,22 @@ public final class BlitzerDe {
                     double[] p = onSegment(cam.lat, cam.lng, line, cum, i);
                     if (best == null || p[0] < best[0]) best = p;
                 }
-                if (best != null && best[0] <= ROUTE_MATCH_M) {
-                    along.put(cam.id, best[1]);
-                    cams.put(cam.id, cam);
-                }
+                if (best == null || best[0] > ROUTE_MATCH_M) continue;
+                // A closure counts only where the route drives along it, its way -- not one on a road across.
+                if ("closure".equals(cam.code) && !closedOn(cam, line)) continue;
+                along.put(cam.id, best[1]);
+                cams.put(cam.id, cam);
             }
         }
-        ROUTE = new Route(line, cum, index, along, cams);
-        onRoute = Collections.unmodifiableSet(new HashSet<>(along.keySet()));
-        long up = SystemClock.uptimeMillis();
-        if (touched == null || up - countedAt > 5_000) {
-            countedAt = up;
-            countAlternatives();
-        }
+        return new Route(line, cum, index, along, cams);
     }
 
-    private static long countedAt;
+    /** Whether [line] drives along the closed stretch of [cam] its way (25 m, or 40 % of a short one); without a stretch, by its spot. */
+    private static boolean closedOn(Cam cam, double[] line) {
+        double[] stretch = cam.line.isEmpty() ? null : decodePolyline(cam.line);
+        if (stretch == null || stretch.length < 4) return Steer.distanceToLine(cam.lat, cam.lng, line) <= 25;
+        return closedAlong(line, stretch) >= Math.min(25, 0.4 * length(stretch));
+    }
 
     static Map<Long, List<Integer>> segmentIndex(double[] line) {
         Map<Long, List<Integer>> index = new HashMap<>();
@@ -2194,39 +2231,22 @@ public final class BlitzerDe {
 
     /** The cameras (shown kinds) on each of the directions' routes; told once in a note while not navigating. */
     private static void countAlternatives() {
-        List<double[]> alts = alternatives;
-        List<Set<Long>> tiles = alternativeTiles;
-        if (!ALTERNATIVES || alts.size() < 2 || tiles.size() != alts.size()) {
+        List<Route> routes = ROUTES;
+        if (!ALTERNATIVES || routes.size() < 2) {
             alternativeCounts = null;
             return;
         }
-        int[] counts = new int[alts.size()];
-        for (int r = 0; r < alts.size(); r++) {
-            double[] line = alts.get(r);
-            double[] cum = new double[line.length / 2];
-            Map<Long, List<Integer>> index = segmentIndex(line);
-            Set<Long> ids = new HashSet<>();
-            for (long key : tiles.get(r)) {
-                List<Integer> near = index.get(key);
-                if (near == null) continue;
-                for (Cam cam : camsOf(key)) {
-                    if (!shown(cam) || ids.contains(cam.id)) continue;
-                    for (int i : near) {
-                        if (onSegment(cam.lat, cam.lng, line, cum, i)[0] <= ROUTE_MATCH_M) {
-                            ids.add(cam.id);
-                            break;
-                        }
-                    }
-                }
-            }
-            counts[r] = ids.size();
+        int[] counts = new int[routes.size()];
+        for (int r = 0; r < routes.size(); r++) {
+            for (Cam cam : routes.get(r).cams.values()) if (!cam.hazard() && shown(cam)) counts[r]++;
         }
         alternativeCounts = counts;
         double[] main = routeLine;
+        List<Set<Long>> tiles = alternativeTiles;
         if (main != null && main != alternativesTold && !SpeedCameras.navigatingNow()) {
             boolean complete = true;
             long now = System.currentTimeMillis();
-            for (Set<Long> s : tiles) for (long k : s) if (!fresh(FETCHED, k, now, ROUTE_REFETCH)) complete = false;
+            for (Set<Long> t : tiles) for (long k : t) if (!fresh(FETCHED, k, now, ROUTE_REFETCH)) complete = false;
             if (!complete) return;
             alternativesTold = main;
             StringBuilder b = new StringBuilder(t("Blitzer auf den Routen: ", "Cameras on the routes: "));
@@ -2261,17 +2281,22 @@ public final class BlitzerDe {
      * comes and goes along all of [line] (mobile cameras, jams, closures), before anything else -- waiting up to [ms].
      */
     private static void loadRoute(double[] line, Set<Long> keys, long ms) {
+        loadRoute(line, keys, ms, LIVE);
+    }
+
+    /** As above; [keys] null: the corridor's squares are not waited for; [live]: what comes and goes, whatever the setting. */
+    private static void loadRoute(double[] line, Set<Long> keys, long ms, boolean live) {
         long now = System.currentTimeMillis();
         List<Job> jobs = new ArrayList<>();
         Set<Long> blocks = new HashSet<>();
-        for (long key : keys) {
+        if (keys != null) for (long key : keys) {
             long b = block(key);
             if (fresh(FETCHED, key, now, TTL) || !blocks.add(b)) continue;
             long ty0 = (b >>> 32) * 2, tx0 = (b & 0xffffffffL) * 2;
             double s = ty0 * TILE - 90, w = tx0 * TILE - 180;
             jobs.add(new Job(F_ALL, P_STEER, K_STEER, new double[]{s, w, s + 2 * TILE, w + 2 * TILE}, 5, b));
         }
-        if (LIVE) {
+        if (live) {
             for (double[] box : routeBoxes(line, cumulative(line), 0, Double.MAX_VALUE, 5_000)) {
                 double[] stale = staleCells(box, false, 5 * 60_000L, now);
                 if (stale == null) continue;
@@ -2425,7 +2450,7 @@ public final class BlitzerDe {
     }
 
     private static int routeCount() {
-        Route r = ROUTE;
+        Route r = route();
         if (r == null) return 0;
         int n = 0;
         for (Cam cam : r.cams.values()) if (!cam.hazard() && shown(cam)) n++;
@@ -2486,16 +2511,21 @@ public final class BlitzerDe {
         return near;
     }
 
-    /** A closed stretch's point this close to Google's route, going its way, puts the route on it. */
+    /** A closed stretch this close to the route (metres), going its way, has the route on it. */
     private static final double CLOSURE_ON_ROUTE_M = 20;
+    /** Closures the route was last told about (Steer re-plans when one more turns up on it). */
+    private static volatile Set<Long> closuresTold = Collections.emptySet();
 
     /**
-     * For Steer: the closures Google's route [line] (lat/lng pairs) drives into in their closed direction (Blitzer.de
-     * sends each closed direction on its own), as points along each closed stretch -- BRouter keeps out of a circle
-     * around each, and Google is asked for a route around them. Null when closures are not avoided.
+     * For Steer, on its own thread: the closures the route [line] (lat/lng pairs) drives into in their closed
+     * direction (Blitzer.de sends each closed direction on its own) -- along 25 m of it at least, or 40 % of a short
+     * one -- as points along each closed stretch, 20 m apart and clear of its ends (where the crossing roads stay
+     * open): BRouter keeps out of a small circle around each, and Google is asked for a route around them. What
+     * comes and goes along the route is downloaded first (up to 25 s). Null when closures are not avoided.
      */
     static List<SpeedCameras.Camera> closuresAlong(double[] line) {
         if (!ON || !AVOID_CLOSURES || line == null || line.length < 4) return null;
+        loadRoute(line, null, 25_000, true);
         double s = 90, w = 180, n = -90, e = -180;
         for (int i = 0; i + 1 < line.length; i += 2) {
             s = Math.min(s, line[i]); n = Math.max(n, line[i]);
@@ -2506,52 +2536,144 @@ public final class BlitzerDe {
         List<SpeedCameras.Camera> out = new ArrayList<>();
         long a = tile(s, w), b = tile(n, e);
         if (((b >>> 32) - (a >>> 32) + 1) * ((b & 0xffffffffL) - (a & 0xffffffffL) + 1) > 20_000) return out;
+        Set<Long> told = new HashSet<>();
         for (long y = a >>> 32; y <= b >>> 32; y++) {
             for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
                 for (Cam cam : hazardsOf(y << 32 | x)) {
                     if (!"closure".equals(cam.code) || cam.line.isEmpty() || !applies(cam)) continue;
                     if (cam.lat < s || cam.lat > n || cam.lng < w || cam.lng > e) continue;
                     double[] stretch = decodePolyline(cam.line);
-                    if (stretch.length < 4 || !drivenAlong(line, stretch)) continue;
-                    for (int i = 0; i + 1 < stretch.length; i += 2) {
-                        out.add(new SpeedCameras.Camera(cam.id ^ (i + 1), stretch[i], stretch[i + 1], -1, ""));
+                    if (stretch.length < 4) continue;
+                    double length = length(stretch), along = closedAlong(line, stretch);
+                    if (along < Math.min(25, 0.4 * length)) continue;
+                    told.add(cam.id);
+                    int k = 0;
+                    for (double[] p : pointsAlong(stretch, length)) {
+                        out.add(new SpeedCameras.Camera(cam.id ^ (++k), p[0], p[1], -1, ""));
                     }
-                    log("avoid closure: " + nameOf(cam) + (cam.note.isEmpty() ? "" : " (" + cam.note + ")"));
+                    log("avoid closure: " + nameOf(cam) + (cam.note.isEmpty() ? "" : " (" + cam.note + ")")
+                            + ", " + Math.round(along) + " of " + Math.round(length) + " m on the route");
                 }
             }
         }
+        closuresTold = told;
         return out;
     }
 
-    /** Whether [route] drives along a stretch of [closed] (lat/lng pairs, its closed direction) its way. */
-    private static boolean drivenAlong(double[] route, double[] closed) {
-        for (int i = 0; i + 3 < closed.length; i += 2) {
-            double aLat = closed[i], aLng = closed[i + 1], bLat = closed[i + 2], bLng = closed[i + 3];
-            double k = Math.cos(Math.toRadians(aLat));
-            double dx = (bLng - aLng) * k, dy = bLat - aLat;
-            if (Math.hypot(dx, dy) * 111_320 < 5) continue;   // a repeated point
-            double mLat = (aLat + bLat) / 2, mLng = (aLng + bLng) / 2;
-            double best = Double.MAX_VALUE, rdx = 0, rdy = 0;
-            for (int j = 0; j + 3 < route.length; j += 2) {
-                double pLat = route[j], pLng = route[j + 1], qLat = route[j + 2], qLng = route[j + 3];
-                double ux = (qLng - pLng) * k, uy = qLat - pLat;
-                double len2 = ux * ux + uy * uy;
-                if (len2 == 0) continue;
-                double t = Math.max(0, Math.min(1, (((mLng - pLng) * k) * ux + (mLat - pLat) * uy) / len2));
-                double ex = (pLng - mLng) * k + t * ux, ey = (pLat - mLat) + t * uy;
-                double d = Math.hypot(ex, ey) * 111_320;
-                if (d < best) {
-                    best = d;
-                    rdx = ux;
-                    rdy = uy;
-                }
-            }
-            if (best > CLOSURE_ON_ROUTE_M) continue;
-            // Going the closed way: the route's direction within 60 degrees of the stretch's.
-            double cos = (rdx * dx + rdy * dy) / (Math.hypot(rdx, rdy) * Math.hypot(dx, dy));
-            if (cos > 0.5) return true;
+    /** The rest of route [r] from where you are on it (all of it while that is not known). */
+    private static double[] ahead(Route r) {
+        double at = BlitzerWarn.progressOn(r);
+        if (at <= 0 || !SpeedCameras.navigatingNow()) return r.line;
+        int i = 0;
+        while (i + 1 < r.cum.length && r.cum[i + 1] < at) i++;
+        double[] p = r.line;
+        if (p.length - 2 * i < 4) return p;
+        return java.util.Arrays.copyOfRange(p, 2 * i, p.length);
+    }
+
+    /** The length of a polyline (lat/lng pairs) in metres. */
+    static double length(double[] p) {
+        double out = 0;
+        for (int i = 0; i + 3 < p.length; i += 2) out += metres(p[i], p[i + 1], p[i + 2], p[i + 3]);
+        return out;
+    }
+
+    /** Points along [stretch] every 20 m, from 25 m after its start to 25 m before its end (its middle when shorter). */
+    private static List<double[]> pointsAlong(double[] stretch, double length) {
+        List<double[]> out = new ArrayList<>();
+        if (length < 50) {
+            out.add(pointAt(stretch, length / 2));
+            return out;
         }
-        return false;
+        for (double d = 25; d <= length - 25 + 1e-6; d += 20) out.add(pointAt(stretch, d));
+        return out;
+    }
+
+    /** The point [d] metres along a polyline. */
+    private static double[] pointAt(double[] p, double d) {
+        double run = 0;
+        for (int i = 0; i + 3 < p.length; i += 2) {
+            double seg = metres(p[i], p[i + 1], p[i + 2], p[i + 3]);
+            if (run + seg >= d && seg > 0) {
+                double f = (d - run) / seg;
+                return new double[]{p[i] + (p[i + 2] - p[i]) * f, p[i + 1] + (p[i + 3] - p[i + 1]) * f};
+            }
+            run += seg;
+        }
+        return new double[]{p[p.length - 2], p[p.length - 1]};
+    }
+
+    /**
+     * How many metres of [route] run along [closed] (lat/lng pairs, its closed direction) its way: the route sampled
+     * every 10 m near the closed stretch, each sample within 20 m of it and heading within 60 degrees of it. Robust
+     * where the two lines follow a bend with points of their own, or lie a few metres apart (other maps).
+     */
+    static double closedAlong(double[] route, double[] closed) {
+        double s = 90, w = 180, n = -90, e = -180;
+        for (int i = 0; i + 1 < closed.length; i += 2) {
+            s = Math.min(s, closed[i]); n = Math.max(n, closed[i]);
+            w = Math.min(w, closed[i + 1]); e = Math.max(e, closed[i + 1]);
+        }
+        double k = Math.cos(Math.toRadians((s + n) / 2));
+        double padLat = 30 / 110_540.0, padLng = 30 / (111_320.0 * Math.max(0.2, k));
+        s -= padLat; n += padLat; w -= padLng; e += padLng;
+        double along = 0;
+        for (int j = 0; j + 3 < route.length; j += 2) {
+            double pLat = route[j], pLng = route[j + 1], qLat = route[j + 2], qLng = route[j + 3];
+            // Segments nowhere near the closed stretch's box are skipped.
+            if (Math.max(pLat, qLat) < s || Math.min(pLat, qLat) > n || Math.max(pLng, qLng) < w || Math.min(pLng, qLng) > e) continue;
+            double seg = metres(pLat, pLng, qLat, qLng);
+            if (seg < 0.5) continue;
+            double ux = (qLng - pLng) * k, uy = qLat - pLat;
+            int samples = (int) Math.max(1, Math.ceil(seg / 10));
+            double piece = seg / samples;
+            for (int t = 0; t < samples; t++) {
+                double f = (t + 0.5) / samples;
+                double mLat = pLat + (qLat - pLat) * f, mLng = pLng + (qLng - pLng) * f;
+                if (mLat < s || mLat > n || mLng < w || mLng > e) continue;
+                // The nearest piece of the closed stretch, and its direction.
+                double best = Double.MAX_VALUE, cdx = 0, cdy = 0;
+                for (int i = 0; i + 3 < closed.length; i += 2) {
+                    double aLat = closed[i], aLng = closed[i + 1], bLat = closed[i + 2], bLng = closed[i + 3];
+                    double vx = (bLng - aLng) * k, vy = bLat - aLat, len2 = vx * vx + vy * vy;
+                    if (len2 == 0) continue;
+                    double tt = Math.max(0, Math.min(1, (((mLng - aLng) * k) * vx + (mLat - aLat) * vy) / len2));
+                    double dx = (aLng - mLng) * k + tt * vx, dy = (aLat - mLat) + tt * vy;
+                    double d = Math.hypot(dx, dy) * 111_000;
+                    if (d < best) {
+                        best = d;
+                        cdx = vx;
+                        cdy = vy;
+                    }
+                }
+                if (best > CLOSURE_ON_ROUTE_M) continue;
+                double cos = (ux * cdx + uy * cdy) / (Math.hypot(ux, uy) * Math.hypot(cdx, cdy));
+                if (cos > 0.5) along += piece;
+            }
+        }
+        return along;
+    }
+
+    /**
+     * After the data changed (network thread): a closure on the route that Steer was not told about makes it plan
+     * the route again -- the directions screen's, or the one navigated.
+     */
+    private static void closuresCheck() {
+        if (!AVOID_CLOSURES) return;
+        Route r = route();
+        if (r == null) return;
+        Set<Long> told = closuresTold;
+        for (Cam cam : r.cams.values()) {
+            // On the route at all (rematchRoute checked it drives along it); new since Steer planned.
+            if ("closure".equals(cam.code) && applies(cam) && !told.contains(cam.id)) {
+                Set<Long> now = new HashSet<>(told);
+                now.add(cam.id);
+                closuresTold = now;
+                log("closure on the route: " + nameOf(cam) + ", planning again");
+                Steer.closuresChanged(ahead(r));
+                return;
+            }
+        }
     }
 
     /** Google's encoded polyline as lat/lng pairs; empty when it does not read. */
@@ -2601,7 +2723,7 @@ public final class BlitzerDe {
 
     /** For the route list: the route's cameras and hazards with their distance from the start (or from you). */
     static List<Object[]> routeList() {
-        Route r = ROUTE;
+        Route r = route();
         List<Object[]> out = new ArrayList<>();
         if (r == null || System.currentTimeMillis() - routeAt > ROUTE_KEEP) return out;
         double from = BlitzerWarn.progressOn(r);
@@ -2677,11 +2799,17 @@ public final class BlitzerDe {
     private static List<Cam> pick() {
         List<Cam> picked = new ArrayList<>();
         Set<Long> ids = new HashSet<>(), spots = new HashSet<>();
-        Route r = ROUTE;
-        if (r != null && System.currentTimeMillis() - routeAt < ROUTE_KEEP) {
-            for (Cam cam : r.cams.values()) {
-                if (picked.size() >= MAX_ROUTE_PINS) break;
-                if (shown(cam) && !repeated(cam, spots) && ids.add(cam.id)) picked.add(cam);
+        if (System.currentTimeMillis() - routeAt < ROUTE_KEEP) {
+            // While navigating the route you are on; before, every route offered.
+            List<Route> routes = new ArrayList<>();
+            Route mine = route();
+            if (mine != null) routes.add(mine);
+            if (!SpeedCameras.navigatingNow()) for (Route o : ROUTES) if (o != mine) routes.add(o);
+            for (Route r : routes) {
+                for (Cam cam : r.cams.values()) {
+                    if (picked.size() >= MAX_ROUTE_PINS) break;
+                    if (shown(cam) && !repeated(cam, spots) && ids.add(cam.id)) picked.add(cam);
+                }
             }
         }
         View v = currentView();
