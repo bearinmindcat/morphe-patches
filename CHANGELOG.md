@@ -1,3 +1,9 @@
+## [1.13.0](https://github.com/tro123N/morphe-patches/compare/v1.12.0...v1.13.0) (2026-11-30)
+
+### ✨ New Features
+
+* **maps:** Blitzer.de in real time, what the map shows first ([c0928c8](https://github.com/tro123N/morphe-patches/commit/c0928c89a0afe7d2a1125a3d8286e817d32df230))
+
 ## [1.12.0](https://github.com/tro123N/morphe-patches/compare/v1.11.0...v1.12.0) (2026-11-30)
 
 ### ✨ New Features
