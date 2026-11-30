@@ -142,8 +142,10 @@ step "navigation"
 fix 51.4836 6.7860
 adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350\&mode=d" -n "$MAPS" > "$OUT/navigation-start.txt" 2>&1
 sleep 25
-for label in "Start" "Starten" "Got it" "OK"; do
-    tap_text "$label" && sleep 3
+for round in 1 2; do
+    for label in "Dismiss" "Schließen" "Got it" "Verstanden" "OK" "Continue" "Weiter" "Start" "Starten"; do
+        tap_text "$label" && sleep 3
+    done
 done
 shot 09-navigation
 step "drive"

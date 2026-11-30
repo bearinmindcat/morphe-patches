@@ -79,7 +79,8 @@ public final class Pins {
             long now = android.os.SystemClock.uptimeMillis();
             if (now - lastDrawLog > 30_000L) {
                 lastDrawLog = now;
-                BlitzerDe.log("pins: " + pins.size() + " drawn" + (route ? " on the route" : "") + ", " + maps.size() + " of Maps' places");
+                BlitzerDe.log("pins: " + pins.size() + " drawn" + (route ? " on the route" : "") + ", " + maps.size() + " of Maps' places, "
+                        + BlitzerDe.labelled() + " labelled by Maps");
             }
             return immutable(out);
         } catch (Throwable t) {

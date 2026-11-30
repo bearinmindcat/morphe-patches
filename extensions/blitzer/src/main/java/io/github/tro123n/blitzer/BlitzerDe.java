@@ -2882,7 +2882,15 @@ public final class BlitzerDe {
         if (item == null) return zoom;
         Object key = pinKeyOf(item);
         if (key == null || !pinKeys.contains(key)) return zoom;
+        labelled++;
         return PIN_ZOOMS[Math.max(0, Math.min(PIN_ZOOMS.length - 1, PIN_ZOOM))];
+    }
+
+    /** How often Maps' own label builder took up one of our pins (racy, for the log and the tests). */
+    private static volatile int labelled;
+
+    static int labelled() {
+        return labelled;
     }
 
     /**

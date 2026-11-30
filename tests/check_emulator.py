@@ -86,6 +86,11 @@ if pins:
     (info if max(pins) > 0 else may).append(f'pins on Maps\' map: up to {max(pins)} (the pins hook works)')
 else:
     may.append('Maps never drew its personal places layer (no "pins: N drawn"): the map did not show, or the hook is not called')
+labelled = [int(n) for n in re.findall(r'(\d+) labelled by Maps', log)]
+if labelled and max(labelled) > 0:
+    info.append(f'Maps\' own label builder took up our pins {max(labelled)} times (pins are drawn by Maps)')
+elif pins and max(pins) > 0:
+    may.append('Maps took the pins but its label builder did not draw any yet')
 if blitzer(r'blitzer\.de: location: listening'):
     info.append('location: listening')
 else:
