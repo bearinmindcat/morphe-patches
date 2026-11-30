@@ -1,3 +1,9 @@
+## [1.10.1](https://github.com/tro123N/morphe-patches/compare/v1.10.0...v1.10.1) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* **maps:** roadworks and closures load with the cameras of each area ([b78ecca](https://github.com/tro123N/morphe-patches/commit/b78eccae512e5cf191712d5dd2bca689c11751bf))
+
 ## [1.10.0](https://github.com/tro123N/morphe-patches/compare/v1.9.2...v1.10.0) (2026-11-30)
 
 ### ✨ New Features
