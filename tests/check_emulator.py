@@ -110,15 +110,38 @@ routes = re.findall(r'blitzer\.de: (route[^\n]*)', log)
 if routes:
     info.append(f'routes seen: {len(routes)}, first: {routes[0][:120]}')
 nav = blitzer(r'blitzer\.de: navigation started')
-stock_nav = xml('00-stock-navigation')
-patched_nav = xml('10-driving') + xml('09-navigation')
-cannot = "Can't connect to Maps" if "Can't connect to Maps" in stock_nav else ("Can&apos;t connect to Maps" if "Can&apos;t connect to Maps" in stock_nav else None)
-if stock_nav and cannot:
-    info.append('Google\'s own unpatched Maps cannot get directions on this emulator either ("Can\'t connect to Maps"): '
-                'routes and navigation are not testable here')
-elif stock_nav and not nav and ("connect to Maps" in patched_nav):
-    must.append('Google\'s own Maps gets directions here, the patched one does not ("Can\'t connect to Maps")')
-(info if nav else may).append('navigation seen by the navigation hook' if nav else 'navigation not seen (not started on the emulator?)')
+
+
+def state(name):
+    """What tests/emulator.sh's settle() saw: guidance, route, no-location, cannot or unknown ('' when not run)."""
+    p = out / f'{name}.txt'
+    return p.read_text(errors='replace').split('\n', 1)[0].strip() if p.exists() else ''
+
+
+found = ('route', 'guidance')
+stock_dir, patched_dir = state('00-stock-directions'), state('09-directions')
+stock_nav, patched_nav = state('00-stock-navigation'), state('10-navigation')
+if stock_dir or stock_nav:
+    info.append(f'Google\'s unpatched Maps on this emulator: route by link "{stock_dir}", navigation "{stock_nav}"; '
+                f'the patched one: "{patched_dir}", "{patched_nav}"')
+if patched_dir in found:
+    info.append('the patched Maps found the route by link' +
+                (' (its request built through the directions hook)' if blitzer(r'blitzer\.de: steer: Maps builds') else ''))
+elif stock_dir in found:
+    must.append(f'Google\'s own Maps finds the route by link here, the patched one does not ("{patched_dir}")')
+elif patched_dir:
+    may.append(f'no route by link on this emulator ("{patched_dir}"' + (f', unpatched: "{stock_dir}")' if stock_dir else ')'))
+if patched_nav == 'guidance':
+    if nav:
+        info.append('navigation runs, and the navigation hook saw it start')
+    else:
+        must.append('navigation runs, but the navigation hook did not see it start')
+elif stock_nav == 'guidance':
+    must.append(f'Google\'s own Maps navigates here, the patched one does not ("{patched_nav}")')
+else:
+    (info if nav else may).append('navigation seen by the navigation hook' if nav else
+                                  f'navigation did not start on this emulator ("{patched_nav}"' +
+                                  (f', unpatched: "{stock_nav}")' if stock_nav else ')'))
 camera = re.findall(r'map view read as ([^\n]*)', log)
 (info if camera else may).append('map camera followed: ' + camera[0][:120] if camera else 'the map camera was not followed')
 errors = re.findall(r'Blitzer\s*: [^\n]*(?:Exception|Error)[^\n]*', log)

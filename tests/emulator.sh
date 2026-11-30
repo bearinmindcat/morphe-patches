@@ -58,6 +58,86 @@ for m in re.finditer(r'<node [^>]*>', xml):
         break
 EOF
 }
+# What Maps shows about a route, from the UI dump $1: guidance (navigation runs), route (a route came: its time and
+# Start, Preview or Steps), no-location (Maps asks where to start: it has no location of its own), cannot (Maps could
+# not get an answer or a route), "tap <label>" (a notice to tap away first) or unknown.
+route_state() {
+    python3 - "$OUT/$1.xml" "${2:-}" <<'EOF'
+import html, re, sys
+try:
+    xml = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+except OSError:
+    xml = ''
+texts = [html.unescape(t) for t in re.findall(r' (?:text|content-desc)="([^"]+)"', xml)]
+joined = '\n'.join(texts)
+timed = re.search(r'\b\d+\s*(min|Min\.?|hr|Std\.?)(\b|$)', joined)
+guiding = re.search(r'(Close|Exit|End) navigation|Navigation beenden|^(Exit|Beenden|Re-center|Zentrieren)$', joined, re.M)
+preview = any(t in ('Start', 'Starten', 'Preview', 'Vorschau', 'Steps', 'Schritte') for t in texts)
+if timed and guiding:
+    print('guidance')
+elif timed and preview:
+    print('tap Start' if sys.argv[2] == 'guide' and 'Start' in texts else
+          ('tap Starten' if sys.argv[2] == 'guide' and 'Starten' in texts else 'route'))
+elif any(t in ('Choose start location', 'Startpunkt wählen', 'Startort auswählen') for t in texts):
+    print('no-location')
+elif re.search(r"connect to Maps|keine Verbindung|No route|Keine Route|find a route|calculate", joined, re.I):
+    print('cannot')
+else:
+    for label in ('Dismiss', 'Schließen', 'Got it', 'Verstanden', 'OK', 'Continue', 'Weiter', 'Accept', 'Akzeptieren',
+                  'Not now', 'Nicht jetzt', 'Skip', 'Überspringen', 'No thanks', 'Nein danke'):
+        if label in texts:
+            print('tap ' + label)
+            break
+    else:
+        print('unknown')
+EOF
+}
+# Waits up to $2 seconds for Maps to settle on a route screen, tapping notices away (and Start on a route, with $3 =
+# guide), then keeps the state in $OUT/$1.txt, with the screen's texts, a screenshot and a UI dump.
+settle() {
+    local name=$1 until=$(( $(date +%s) + ${2:-150} )) mode=${3:-} state=unknown taps=0
+    while [ "$(date +%s)" -lt "$until" ]; do
+        dump "$name"
+        state=$(route_state "$name" "$mode")
+        case "$state" in
+            "tap "*)
+                [ $taps -lt 8 ] || { state=unknown; sleep 5; continue; }
+                taps=$((taps + 1))
+                echo "$name: tap ${state#tap }"
+                tap_text "${state#tap }"
+                state=unknown
+                sleep 5 ;;
+            guidance|cannot) break ;;
+            route|no-location) [ "$mode" = guide ] && { sleep 5; continue; }; break ;;
+            *) sleep 5 ;;
+        esac
+    done
+    echo "$name: $state"
+    { echo "$state"; python3 -c "import html,re,sys; print(' | '.join(html.unescape(t) for t in re.findall(r' (?:text|content-desc)=\"([^\"]+)\"', open(sys.argv[1], errors='replace').read())[:30]))" "$OUT/$name.xml" 2>/dev/null; } > "$OUT/$name.txt"
+    shot "$name"
+}
+# A route by link in Duisburg's south, with its start given: Maps needs no location of its own for it.
+directions() {
+    adb shell am start -W -a android.intent.action.VIEW \
+        -d "https://www.google.com/maps/dir/?api=1\&origin=51.4140,6.7700\&destination=51.3900,6.8000\&travelmode=driving" \
+        -n "$PKG/com.google.android.maps.MapsActivity" > "$OUT/$1-start.txt" 2>&1
+    sleep 10
+    settle "$1" 150
+}
+# Navigation from where the phone is (51.4836, 6.7860), as a car's navigation link starts it.
+navigation() {
+    adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350\&mode=d" \
+        -n "$PKG/com.google.android.maps.MapsActivity" > "$OUT/$1-start.txt" 2>&1
+    sleep 10
+    settle "$1" 150 guide
+}
+# The phone moves a little around $1 $2, so that every location client has a fresh fix.
+wander() {
+    for i in $(seq 1 ${3:-8}); do
+        fix "$(python3 -c "print($1 + $i * 0.00005)")" "$(python3 -c "print($2 + $i * 0.00008)")"
+        sleep 2
+    done
+}
 
 step "setup"
 adb shell settings put global window_animation_scale 0
@@ -115,21 +195,24 @@ if [ -n "${MOUNT_APKM:-}" ]; then
         cat "$OUT/install.txt"
         exit 0
     fi
-    # A control first: Google's own Maps, unpatched, on this emulator -- does its map draw, do its directions come?
+    # A control first: Google's own Maps, unpatched, on this emulator -- does its map draw, do routes and navigation
+    # come? The same steps then run on the patched Maps, so a difference is the patch's.
     step "stock control"
+    adb logcat -c
+    adb logcat -v threadtime > "$OUT/stock-logcat.txt" 2>&1 &
+    STOCKLOG=$!
     fix 51.4800 6.7800
     adb shell am start -W -a android.intent.action.VIEW -d "geo:51.48,6.78?z=14" -n "$PKG/com.google.android.maps.MapsActivity" > /dev/null 2>&1
     sleep 35
     for label in "Accept" "Skip" "Got it" "OK" "Not now"; do tap_text "$label" && sleep 3; done
+    wander 51.4800 6.7800
     shot 00-stock-map
-    adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350\&mode=d" \
-        -n "$PKG/com.google.android.maps.MapsActivity" > /dev/null 2>&1
-    sleep 30
-    for label in "Dismiss" "Got it" "OK" "Continue"; do tap_text "$label" && sleep 3; done
-    sleep 15
-    shot 00-stock-navigation
-    dump 00-stock-navigation
+    directions 00-stock-directions
+    fix 51.4836 6.7860
+    wander 51.4836 6.7860
+    navigation 00-stock-navigation
     adb shell am force-stop "$PKG"
+    kill $STOCKLOG 2>/dev/null
     adb push "$APK" /data/local/tmp/patched.apk > /dev/null
     adb shell "mkdir -p /data/adb/morphe && mv /data/local/tmp/patched.apk /data/adb/morphe/$PKG.apk && \
         chmod 644 /data/adb/morphe/$PKG.apk && chown system:system /data/adb/morphe/$PKG.apk && \
@@ -215,23 +298,20 @@ adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_BACK
 adb shell input keyevent KEYCODE_BACK
 
+step "directions"
+directions 09-directions
+
 step "navigation"
 fix 51.4836 6.7860
-adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350\&mode=d" -n "$MAPS" > "$OUT/navigation-start.txt" 2>&1
-sleep 25
-for round in 1 2; do
-    for label in "Dismiss" "Schließen" "Got it" "Verstanden" "OK" "Continue" "Weiter" "Start" "Starten"; do
-        tap_text "$label" && sleep 3
-    done
-done
-shot 09-navigation
+wander 51.4836 6.7860
+navigation 10-navigation
 step "drive"
 for i in $(seq 1 30); do
     fix "$(python3 -c "print(51.4836 - $i * 0.0004)")" "$(python3 -c "print(6.7860 + $i * 0.0016)")"
     sleep 2
 done
-shot 10-driving
-dump 10-driving
+shot 11-driving
+dump 11-driving
 sleep 10
 
 step "end"
