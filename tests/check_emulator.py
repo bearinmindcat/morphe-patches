@@ -110,6 +110,14 @@ routes = re.findall(r'blitzer\.de: (route[^\n]*)', log)
 if routes:
     info.append(f'routes seen: {len(routes)}, first: {routes[0][:120]}')
 nav = blitzer(r'blitzer\.de: navigation started')
+stock_nav = xml('00-stock-navigation')
+patched_nav = xml('10-driving') + xml('09-navigation')
+cannot = "Can't connect to Maps" if "Can't connect to Maps" in stock_nav else ("Can&apos;t connect to Maps" if "Can&apos;t connect to Maps" in stock_nav else None)
+if stock_nav and cannot:
+    info.append('Google\'s own unpatched Maps cannot get directions on this emulator either ("Can\'t connect to Maps"): '
+                'routes and navigation are not testable here')
+elif stock_nav and not nav and ("connect to Maps" in patched_nav):
+    must.append('Google\'s own Maps gets directions here, the patched one does not ("Can\'t connect to Maps")')
 (info if nav else may).append('navigation seen by the navigation hook' if nav else 'navigation not seen (not started on the emulator?)')
 camera = re.findall(r'map view read as ([^\n]*)', log)
 (info if camera else may).append('map camera followed: ' + camera[0][:120] if camera else 'the map camera was not followed')

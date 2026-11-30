@@ -115,6 +115,21 @@ if [ -n "${MOUNT_APKM:-}" ]; then
         cat "$OUT/install.txt"
         exit 0
     fi
+    # A control first: Google's own Maps, unpatched, on this emulator -- does its map draw, do its directions come?
+    step "stock control"
+    fix 51.4800 6.7800
+    adb shell am start -W -a android.intent.action.VIEW -d "geo:51.48,6.78?z=14" -n "$PKG/com.google.android.maps.MapsActivity" > /dev/null 2>&1
+    sleep 35
+    for label in "Accept" "Skip" "Got it" "OK" "Not now"; do tap_text "$label" && sleep 3; done
+    shot 00-stock-map
+    adb shell am start -W -a android.intent.action.VIEW -d "google.navigation:q=51.4700,6.8350\&mode=d" \
+        -n "$PKG/com.google.android.maps.MapsActivity" > /dev/null 2>&1
+    sleep 30
+    for label in "Dismiss" "Got it" "OK" "Continue"; do tap_text "$label" && sleep 3; done
+    sleep 15
+    shot 00-stock-navigation
+    dump 00-stock-navigation
+    adb shell am force-stop "$PKG"
     adb push "$APK" /data/local/tmp/patched.apk > /dev/null
     adb shell "mkdir -p /data/adb/morphe && mv /data/local/tmp/patched.apk /data/adb/morphe/$PKG.apk && \
         chmod 644 /data/adb/morphe/$PKG.apk && chown system:system /data/adb/morphe/$PKG.apk && \
