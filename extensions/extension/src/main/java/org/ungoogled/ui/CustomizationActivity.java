@@ -656,9 +656,9 @@ public final class CustomizationActivity extends Activity {
     /** The titles of Blitzer.de's pages. */
     static String blitzerTitle(String page) {
         switch (page) {
-            case PAGE_BLITZER_MAP: return BlitzerDe.t("Karte und Knopf", "Map and button");
-            case PAGE_BLITZER_WARN: return BlitzerDe.t("Warnungen", "Warnings");
-            case PAGE_BLITZER_DRIVE: return BlitzerDe.t("Vorschau und Route einfärben", "Preview and route colour");
+            case PAGE_BLITZER_MAP: return BlitzerDe.t("Was auf der Karte erscheint", "What the map shows");
+            case PAGE_BLITZER_WARN: return BlitzerDe.t("Warnungen im Detail", "Warnings in detail");
+            case PAGE_BLITZER_DRIVE: return BlitzerDe.t("Karte oben rechts und Route einfärben", "Card at the top right and route colour");
             case PAGE_BLITZER_HAZARDS: return BlitzerDe.t("Gefahren", "Hazards");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("Route und Umfahren", "Route and avoiding");
             case PAGE_BLITZER_OFFLINE: return "Offline";
@@ -675,8 +675,8 @@ public final class CustomizationActivity extends Activity {
     }
 
     /**
-     * Blitzer.de, opened from its own account sheet row (or the Waze page): the main switches and the status,
-     * then a row for each group of settings, each on a page of its own. All read live, no restart.
+     * Blitzer.de, opened from its own account sheet row (or the Waze page): on and the status, then what most want
+     * to change at a glance -- on the map, warning, route -- and the rest on a page per group. All read live.
      */
     private void buildBlitzerPage(LinearLayout body, String page) {
         if (!Shapes.blitzerCamerasPatched()) return;
@@ -685,7 +685,7 @@ public final class CustomizationActivity extends Activity {
             case PAGE_BLITZER_MAP: buildBlitzerMap(body); return;
             case PAGE_BLITZER_WARN: buildBlitzerWarn(body); return;
             case PAGE_BLITZER_DRIVE: buildBlitzerDrive(body); return;
-            case PAGE_BLITZER_HAZARDS: buildBlitzerHazards(body); return;
+            case PAGE_BLITZER_HAZARDS: buildBlitzerMap(body); return;
             case PAGE_BLITZER_ROUTE: buildBlitzerRoute(body); return;
             case PAGE_BLITZER_OFFLINE: buildBlitzerOffline(body); return;
             case PAGE_BLITZER_MORE: buildBlitzerMore(body); return;
@@ -693,8 +693,8 @@ public final class CustomizationActivity extends Activity {
         }
         Switch on = new Switch(this);
         on.setChecked(BlitzerDe.enabled(this));
-        body.addView(toggleRow("Blitzer.de", BlitzerDe.t("Live-Blitzer und Gefahren von blitzer.de, auf der Karte und als Warnung",
-                "Live cameras and hazards from blitzer.de, on the map and as warnings"), on));
+        body.addView(toggleRow("Blitzer.de", BlitzerDe.t("Live-Blitzer, Staus, Baustellen und Sperrungen von blitzer.de, auf der Karte und als Warnung",
+                "Live cameras, jams, roadworks and closures from blitzer.de, on the map and as warnings"), on));
         on.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
             BlitzerDe.set(this, BlitzerDe.KEY_ON, checked);
             recreate();
@@ -709,67 +709,10 @@ public final class CustomizationActivity extends Activity {
         body.addView(statusRow);
         live(() -> statusSub.setText(BlitzerDe.status()));
 
-        heading(body, BlitzerDe.t("Schnell", "Quick"));
-        blitzerSwitch(body, BlitzerDe.KEY_MAP, BlitzerDe.t("Blitzer auf der Karte", "Cameras on the map"),
-                BlitzerDe.t("Auch in der Navigation und bei der Suche; auch mit dem Blitzer-Knopf oder der Kachel „Blitzer“",
-                        "Also while navigating and searching; also with the Blitzer button or the Blitzer tile"));
-        blitzerSwitch(body, BlitzerDe.KEY_ALERT, BlitzerDe.t("Warnen", "Warn"),
-                BlitzerDe.t("Warnung auf der Karte oben rechts, Ton, Ansage, Vibration und Route einfärben", "Warning on the card at the top right, chime, voice, vibration and route colour"));
-        blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zähler auf der Karte oben rechts", "Counts on the card at the top right"),
-                BlitzerDe.t("Blitzer und Gefahren in Sicht und was gerade passiert („lädt …“, „aktuell“); antippen: neu laden", "Cameras and hazards in view and what is going on (loading, up to date); tap: reload"));
-
-        heading(body, BlitzerDe.t("Einstellungen", "Settings"));
-        blitzerPageRow(body, PAGE_BLITZER_MAP, BlitzerDe.t("Was gezeigt wird, Symbole, Knopf", "What is shown, symbols, the button"));
-        blitzerPageRow(body, PAGE_BLITZER_WARN, BlitzerDe.t("Abstand, Ton, Ansage, Warnkarte, stumm, Länder", "Distance, chime, voice, card, mute, countries"));
-        blitzerPageRow(body, PAGE_BLITZER_DRIVE, BlitzerDe.t("Vorschau bis 5 km, letzte Meter in Farbe, Route einfärben, Bildschirmrand", "Preview up to 5 km, last metres in colour, route colour, screen edges"));
-        blitzerPageRow(body, PAGE_BLITZER_HAZARDS, BlitzerDe.t("Stauende, Unfall, Baustelle …", "Tailback end, accident, roadworks …"));
-        blitzerPageRow(body, PAGE_BLITZER_ROUTE, BlitzerDe.t("Liste, Alternativrouten, Blitzer umfahren", "List, alternative routes, steering around cameras"));
-        blitzerPageRow(body, PAGE_BLITZER_OFFLINE, BlitzerDe.offlineStatus(this));
-        blitzerPageRow(body, PAGE_BLITZER_MORE, BlitzerDe.t("Aktualisieren, Datensparen, Sprache, melden, Statistik, Protokoll",
-                "Refresh, data saver, language, report, statistics, log"));
-        TextView note = new TextView(this);
-        note.setText(BlitzerDe.t("Hinweis: In Deutschland dürfen Fahrer Blitzer-Warner während der Fahrt nicht benutzen (§ 23 Abs. 1c StVO).",
-                "Note: in Germany, drivers may not use speed camera warnings while driving (§ 23 (1c) StVO)."));
-        note.setTextColor(summary());
-        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        note.setPadding(dp(20), dp(16), dp(20), dp(8));
-        body.addView(note);
-    }
-
-    private void buildBlitzerMap(LinearLayout body) {
         heading(body, BlitzerDe.t("Auf der Karte", "On the map"));
-        blitzerMask(body, BlitzerDe.KEY_SHOW, BlitzerDe.t("Auf der Karte zeigen", "Show on the map"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
-        blitzerSwitch(body, BlitzerDe.KEY_FOLLOW, BlitzerDe.t("Der Karte folgen", "Follow the map"),
-                BlitzerDe.t("Lädt die Blitzer dort, wo du hinscrollst, auch weit rausgezoomt (bis ca. 80 km Ausschnitt)", "Loads the cameras where you scroll to, far out too (up to about 80 km across)"));
-        blitzerSwitch(body, BlitzerDe.KEY_NEW, BlitzerDe.t("Neue Meldungen markieren", "Mark new reports"),
-                BlitzerDe.t("🆕 vor Meldungen der letzten 30 Minuten", "🆕 before reports of the last 30 minutes"));
-        blitzerChoice(body, BlitzerDe.KEY_MAX_AGE, BlitzerDe.t("Alte Meldungen", "Old reports"), BlitzerDe.maxAgeLabels(), 0);
-        blitzerSwitch(body, BlitzerDe.KEY_CONFIRMED, BlitzerDe.t("Nur bestätigte Meldungen", "Only confirmed reports"),
-                BlitzerDe.t("Blendet mobile Blitzer aus, die noch niemand bestätigt hat", "Hides mobile traps nobody has confirmed yet"));
-        String[] modes = BlitzerDe.symbolModeLabels();
-        int mode = BlitzerDe.choice(this, BlitzerDe.KEY_SYMBOLS, modes.length, 2);
-        LinearLayout symbols = rowBase(BlitzerDe.t("Symbole", "Symbols"), modes[mode]);
-        symbols.setOnClickListener(v -> choose(BlitzerDe.t("Symbole", "Symbols"), modes, mode, which -> {
-            BlitzerDe.setChoice(this, BlitzerDe.KEY_SYMBOLS, which);
-            recreate();
-        }));
-        body.addView(symbols);
-        blitzerAction(body, BlitzerDe.t("Symbole ändern", "Change the symbols"),
-                BlitzerDe.t("Ein eigenes Emoji je Symbol", "Your own emoji for each"), this::chooseSymbol);
-        blitzerSwitch(body, BlitzerDe.KEY_MERGE, BlitzerDe.t("Doppelte Blitzer zusammenführen", "Merge duplicate cameras"),
-                BlitzerDe.t("Ein OpenStreetMap-Blitzer an derselben Stelle wie einer von Blitzer.de erscheint und warnt nur einmal",
-                        "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
-
-
-        String linesProblem = BlitzerLines.problem();
-        blitzerSwitch(body, BlitzerDe.KEY_CLOSURE_LINES, BlitzerDe.t("Sperrungen als Linie", "Closures as lines"),
-                linesProblem.isEmpty()
-                        ? BlitzerDe.t("Die gesperrte Strecke als rote Linie zwischen den beiden ⛔, wie bei Blitzer.de",
-                                "The closed stretch as a red line between its two ⛔, as on Blitzer.de")
-                        : BlitzerDe.t("Gerade nicht: ", "Not now: ") + linesProblem);
-        blitzerSwitch(body, BlitzerDe.KEY_ONLY, BlitzerDe.t("Keine Blitzer aus OpenStreetMap", "No cameras from OpenStreetMap"),
-                BlitzerDe.t("Nur die Blitzer von Blitzer.de, solange Blitzer.de an ist (Waze-Meldungen: der Schalter darunter)",
-                        "Only Blitzer.de's cameras while Blitzer.de is on (Waze's alerts: the switch below)"));
+        blitzerSwitch(body, BlitzerDe.KEY_MAP, BlitzerDe.t("Blitzer auf der Karte", "Cameras on the map"),
+                BlitzerDe.t("Auch in der Navigation und bei der Suche, auch weit rausgezoomt", "Also while navigating and searching, far out too"));
+        blitzerMask(body, BlitzerDe.KEY_HAZARDS, BlitzerDe.t("Gefahren auf der Karte", "Hazards on the map"), BlitzerDe.hazardLabels(), BlitzerDe.H_ALL, BlitzerDe.H_DEFAULT);
         if (Shapes.wazeAlertsPatched()) {
             Switch waze = new Switch(this);
             waze.setChecked(WazeAlerts.enabled(this) && WazeAlerts.onMap(this));
@@ -781,61 +724,134 @@ public final class CustomizationActivity extends Activity {
                 if (checked) WazeAlerts.setOnMap(this, true);
             });
         }
-        if (BlitzerDe.pinZoomHooked()) {
-            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 3);
-        }
+        blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Karte oben rechts: Zähler und Status", "Card at the top right: counts and status"),
+                BlitzerDe.t("Blitzer und Gefahren in Sicht, „lädt …“ oder „aktuell“; bei einer Warnung klappt sie auf. Antippen: neu laden",
+                        "Cameras and hazards in view, loading or up to date; a warning opens it. Tap: reload"));
 
-        heading(body, BlitzerDe.t("In diesem Gebiet suchen", "Search this area"));
-        blitzerSwitch(body, BlitzerDe.KEY_SEARCH_BUTTON, BlitzerDe.t("Knopf „In diesem Gebiet suchen“", "Search this area button"),
-                BlitzerDe.t("Eigener Knopf oben in der Mitte, sobald du die Karte in ein Gebiet ohne geladene Blitzer schiebst; verschiebbar",
-                        "Its own button at the top middle once you move the map somewhere not loaded; can be moved"));
-
-        heading(body, BlitzerDe.t("Karte oben rechts", "Card at the top right"));
-        blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zähler und Status", "Counts and status"),
-                BlitzerDe.t("Eine Karte oben rechts, auch in der Navigation: Blitzer und Gefahren in Sicht, was gerade passiert; bei einer Warnung klappt sie auf. Antippen: neu laden, lange drücken: stumm, Liste, Karte, melden, Einstellungen",
-                        "One card at the top right, also while navigating: cameras and hazards in view, what is going on; a warning opens it. Tap: reload, long press: mute, list, map, report, settings"));
-        positionChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position der Karte", "Card position"), BlitzerDe.badgePositionLabels(), 0,
-                BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
-        blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Zähler", "Counts"), BlitzerDe.orientationLabels(), 0);
-        blitzerSwitch(body, BlitzerDe.KEY_DRAG, BlitzerDe.t("Karte verschieben", "Move the card"),
-                BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert", "Drag it elsewhere with a finger; the place is kept"));
-        blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
-                BlitzerDe.t("Karte und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
-                    BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
-                            .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
-                            .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y).commit();
-                    BlitzerDe.settingsChanged(this);
-                    android.widget.Toast.makeText(this, BlitzerDe.t("Zurückgesetzt", "Reset"), android.widget.Toast.LENGTH_SHORT).show();
-                });
-    }
-
-    private void buildBlitzerWarn(LinearLayout body) {
-        blitzerMask(body, BlitzerDe.KEY_WARN_KINDS, BlitzerDe.t("Warnen vor", "Warn about"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
+        heading(body, BlitzerDe.t("Warnen", "Warning"));
+        blitzerSwitch(body, BlitzerDe.KEY_ALERT, BlitzerDe.t("Warnen", "Warn"),
+                BlitzerDe.t("Vor Blitzern und Gefahren auf deiner Route (ohne Route: auf der Straße, auf der du fährst)",
+                        "About cameras and hazards on your route (without one: on the road you drive)"));
         blitzerChoice(body, BlitzerDe.KEY_WARN, BlitzerDe.t("Warnabstand", "Warning distance"), BlitzerDe.warnLabels(), 0);
-        blitzerChoice(body, BlitzerDe.KEY_SPEEDING, BlitzerDe.t("Nur bei zu schnellem Fahren", "Only when speeding"), BlitzerDe.speedingLabels(), 0);
-        blitzerChoice(body, BlitzerDe.KEY_SECOND, BlitzerDe.t("Zweite Warnung kurz davor", "Second warning close to it"), BlitzerDe.secondLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_CHIME, BlitzerDe.t("Ton", "Chime"), null);
         blitzerSwitch(body, BlitzerDe.KEY_VOICE, BlitzerDe.t("Sprachansage", "Voice"),
                 BlitzerDe.t("„Mobiler Blitzer in 400 Metern, Tempo 50“; Musik wird leiser, still, wenn die Navigation stumm ist",
                         "\"Mobile speed trap in 400 metres, limit 50\"; music ducks, silent while navigation is muted"));
-        blitzerChoice(body, BlitzerDe.KEY_VOLUME, BlitzerDe.t("Lautstärke der Ansage", "Voice volume"), BlitzerDe.volumeLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_VIBRATE, BlitzerDe.t("Vibration", "Vibration"), BlitzerDe.t("Zum Beispiel für Motorradfahrer", "For riders, say"));
-        blitzerSwitch(body, BlitzerDe.KEY_FLASH, BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"),
-                BlitzerDe.t("Ein farbiger Rahmen blinkt dreimal; die Route in der Mitte bleibt frei", "A coloured frame blinks three times; the route in the middle stays clear"));
+
+        heading(body, BlitzerDe.t("Route", "Route"));
+        blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen umfahren", "Steer around closures"),
+                BlitzerDe.t("Vor jeder Route werden die Sperrungen geladen; Google plant drumherum, auch wenn eine später dazukommt",
+                        "Before each route the closures are loaded; Google plans around them, also when one turns up later"));
+        blitzerSwitch(body, BlitzerDe.KEY_AVOID, BlitzerDe.t("Mobile Blitzer umfahren", "Steer around mobile traps"),
+                BlitzerDe.t("Wenn es höchstens die Hälfte länger dauert", "When it takes at most half again as long"));
+
+        heading(body, BlitzerDe.t("Mehr", "More"));
+        blitzerPageRow(body, PAGE_BLITZER_MAP, BlitzerDe.t("Arten, Symbole, ab welchem Zoom, alte Meldungen, Sperrungen als Linie, Waze, OpenStreetMap",
+                "Kinds, symbols, from which zoom, old reports, closures as lines, Waze, OpenStreetMap"));
+        blitzerPageRow(body, PAGE_BLITZER_WARN, BlitzerDe.t("Wovor, nur bei zu schnellem Fahren, zweite Warnung, Lautstärke, Rand blinken, Hintergrund, stumm, Länder",
+                "About what, only when speeding, second warning, volume, flashing edges, background, mute, countries"));
+        blitzerPageRow(body, PAGE_BLITZER_DRIVE, BlitzerDe.t("Position, Größe, Vorschau bis 5 km, letzte Meter in Farbe, Route einfärben, Rand leuchtet",
+                "Position, size, preview up to 5 km, last metres in colour, route colour, glowing edges"));
+        blitzerPageRow(body, PAGE_BLITZER_ROUTE, BlitzerDe.t("Liste der Route, Alternativrouten, feste Blitzer umfahren", "The route's list, alternative routes, fixed cameras too"));
+        blitzerPageRow(body, PAGE_BLITZER_OFFLINE, BlitzerDe.offlineStatus(this));
+        blitzerPageRow(body, PAGE_BLITZER_MORE, BlitzerDe.t("Live-Abgleich, Neuladen, Datensparen, Sprache, melden, Statistik, Protokoll",
+                "Live comparing, reloading, data saver, language, report, statistics, log"));
+        TextView note = new TextView(this);
+        note.setText(BlitzerDe.t("Hinweis: In Deutschland dürfen Fahrer Blitzer-Warner während der Fahrt nicht benutzen (§ 23 Abs. 1c StVO).",
+                "Note: in Germany, drivers may not use speed camera warnings while driving (§ 23 (1c) StVO)."));
+        note.setTextColor(summary());
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        note.setPadding(dp(20), dp(16), dp(20), dp(8));
+        body.addView(note);
+    }
+
+    /** What the map shows: which kinds and hazards, how they look, from which zoom, where else data comes from. */
+    private void buildBlitzerMap(LinearLayout body) {
+        heading(body, BlitzerDe.t("Was", "What"));
+        blitzerMask(body, BlitzerDe.KEY_SHOW, BlitzerDe.t("Blitzer-Arten", "Camera kinds"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
+        blitzerMask(body, BlitzerDe.KEY_HAZARDS, BlitzerDe.t("Gefahren", "Hazards"), BlitzerDe.hazardLabels(), BlitzerDe.H_ALL, BlitzerDe.H_DEFAULT);
+        blitzerChoice(body, BlitzerDe.KEY_MAX_AGE, BlitzerDe.t("Alte Meldungen", "Old reports"), BlitzerDe.maxAgeLabels(), 0);
+        blitzerSwitch(body, BlitzerDe.KEY_CONFIRMED, BlitzerDe.t("Nur bestätigte Meldungen", "Only confirmed reports"),
+                BlitzerDe.t("Blendet mobile Blitzer aus, die noch niemand bestätigt hat", "Hides mobile traps nobody has confirmed yet"));
+
+        heading(body, BlitzerDe.t("Wie", "How"));
+        String[] modes = BlitzerDe.symbolModeLabels();
+        int mode = BlitzerDe.choice(this, BlitzerDe.KEY_SYMBOLS, modes.length, 2);
+        LinearLayout symbols = rowBase(BlitzerDe.t("Symbole", "Symbols"), modes[mode]);
+        symbols.setOnClickListener(v -> choose(BlitzerDe.t("Symbole", "Symbols"), modes, mode, which -> {
+            BlitzerDe.setChoice(this, BlitzerDe.KEY_SYMBOLS, which);
+            recreate();
+        }));
+        body.addView(symbols);
+        blitzerAction(body, BlitzerDe.t("Symbole ändern", "Change the symbols"),
+                BlitzerDe.t("Ein eigenes Emoji je Symbol", "Your own emoji for each"), this::chooseSymbol);
+        blitzerSwitch(body, BlitzerDe.KEY_NEW, BlitzerDe.t("Neue Meldungen markieren", "Mark new reports"),
+                BlitzerDe.t("🆕 vor Meldungen der letzten 30 Minuten", "🆕 before reports of the last 30 minutes"));
+        String linesProblem = BlitzerLines.problem();
+        blitzerSwitch(body, BlitzerDe.KEY_CLOSURE_LINES, BlitzerDe.t("Sperrungen als Linie", "Closures as lines"),
+                linesProblem.isEmpty()
+                        ? BlitzerDe.t("Die gesperrte Strecke als rote Linie zwischen den beiden ⛔, wie bei Blitzer.de",
+                                "The closed stretch as a red line between its two ⛔, as on Blitzer.de")
+                        : BlitzerDe.t("Gerade nicht: ", "Not now: ") + linesProblem);
+        if (BlitzerDe.pinZoomHooked()) {
+            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 3);
+        }
+        blitzerSwitch(body, BlitzerDe.KEY_FOLLOW, BlitzerDe.t("Der Karte folgen", "Follow the map"),
+                BlitzerDe.t("Lädt die Blitzer dort, wo du hinschaust, zuerst genau deinen Ausschnitt", "Loads the cameras where you look, your view first"));
+        blitzerSwitch(body, BlitzerDe.KEY_SEARCH_BUTTON, BlitzerDe.t("Knopf „In diesem Gebiet suchen“", "Search this area button"),
+                BlitzerDe.t("Eigener Knopf oben in der Mitte, sobald du die Karte in ein Gebiet ohne geladene Blitzer schiebst; verschiebbar",
+                        "Its own button at the top middle once you move the map somewhere not loaded; can be moved"));
+
+        heading(body, BlitzerDe.t("Andere Quellen", "Other sources"));
+        if (Shapes.wazeAlertsPatched()) {
+            Switch waze = new Switch(this);
+            waze.setChecked(WazeAlerts.enabled(this) && WazeAlerts.onMap(this));
+            body.addView(toggleRow(BlitzerDe.t("Waze-Meldungen dazu, blau markiert 🔵", "Waze's alerts besides, marked blue 🔵"),
+                    BlitzerDe.t("Mit 🔵 vor dem Symbol und „Waze ·“ im Namen. Meldet Blitzer.de dasselbe, gibt es nur den Blitzer.de-Pin, mit „+ Waze“, und nur eine Warnung. Braucht Waze mit „Meldungen mit Maps teilen“, offen (auch im Hintergrund)",
+                            "With 🔵 before the symbol and \"Waze ·\" in the name. Where Blitzer.de has the same, only its pin shows, with \"+ Waze\", and one warning. Needs Waze with Share alerts with Maps, open (the background is enough)"), waze));
+            waze.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+                WazeAlerts.setEnabled(this, checked);
+                if (checked) WazeAlerts.setOnMap(this, true);
+            });
+        }
+        blitzerSwitch(body, BlitzerDe.KEY_ONLY, BlitzerDe.t("Keine Blitzer aus OpenStreetMap", "No cameras from OpenStreetMap"),
+                BlitzerDe.t("Nur die Blitzer von Blitzer.de, solange Blitzer.de an ist (Waze-Meldungen: der Schalter darunter)",
+                        "Only Blitzer.de's cameras while Blitzer.de is on (Waze's alerts: the switch below)"));
+        blitzerSwitch(body, BlitzerDe.KEY_MERGE, BlitzerDe.t("Doppelte Blitzer zusammenführen", "Merge duplicate cameras"),
+                BlitzerDe.t("Ein OpenStreetMap-Blitzer an derselben Stelle wie einer von Blitzer.de erscheint und warnt nur einmal",
+                        "An OpenStreetMap camera at the same spot as a Blitzer.de one shows and warns only once"));
+    }
+
+    /** Warnings in detail: about what, when, how loud, in the background, muting. */
+    private void buildBlitzerWarn(LinearLayout body) {
+        heading(body, BlitzerDe.t("Wovor und wann", "About what, and when"));
+        blitzerMask(body, BlitzerDe.KEY_WARN_KINDS, BlitzerDe.t("Warnen vor", "Warn about"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
+        blitzerSwitch(body, BlitzerDe.KEY_HAZARD_WARN, BlitzerDe.t("Vor Gefahren warnen", "Warn about hazards"),
+                BlitzerDe.t("Vor den gezeigten Gefahren; ein Stauende schon ab 1,5 km", "About the hazards shown; a tailback end from 1.5 km"));
+        blitzerChoice(body, BlitzerDe.KEY_SPEEDING, BlitzerDe.t("Nur bei zu schnellem Fahren", "Only when speeding"), BlitzerDe.speedingLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_SECOND, BlitzerDe.t("Zweite Warnung kurz davor", "Second warning close to it"), BlitzerDe.secondLabels(), 0);
+
+        heading(body, BlitzerDe.t("Wie", "How"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung auf der Karte oben rechts", "Warning on the card at the top right"),
+                BlitzerDe.t("Die Karte klappt auf: Symbol, Meter (zählen live herunter), was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
+                        "The card opens: symbol, metres (counting down live), what it is, since when, your speed. Off: only the preview, chime and voice"));
         blitzerSwitch(body, BlitzerDe.KEY_SPEED_CARD, BlitzerDe.t("Dein Tempo in der Warnung", "Your speed in the warning"),
                 BlitzerDe.t("Rot über dem Limit", "Red above the limit"));
         blitzerSwitch(body, BlitzerDe.KEY_SECTION, BlitzerDe.t("Abschnittskontrolle: Durchschnitt", "Section control: average"),
                 BlitzerDe.t("Zeigt dein Durchschnittstempo bis zum Ende der Strecke", "Shows your average speed until the end of the section"));
-        blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung auf der Karte oben rechts", "Warning on the card at the top right"),
-                BlitzerDe.t("Die Karte klappt auf: Symbol, Meter (zählen live herunter), was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
-                        "The card opens: symbol, metres (counting down live), what it is, since when, your speed. Off: only the preview, chime and voice"));
-        blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe der Warnung", "Size of the warning"), BlitzerDe.sizeLabels(), 1);
-        blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft der Karte", "Card opacity"), BlitzerDe.alphaLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_VOLUME, BlitzerDe.t("Lautstärke der Ansage", "Voice volume"), BlitzerDe.volumeLabels(), 0);
+        blitzerSwitch(body, BlitzerDe.KEY_FLASH, BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"),
+                BlitzerDe.t("Ein farbiger Rahmen blinkt dreimal; die Route in der Mitte bleibt frei", "A coloured frame blinks three times; the route in the middle stays clear"));
+
+        heading(body, BlitzerDe.t("Im Hintergrund", "In the background"));
         blitzerSwitch(body, BlitzerDe.KEY_BACKGROUND, BlitzerDe.t("Benachrichtigung im Hintergrund", "Notification in the background"),
                 BlitzerDe.t("Wenn du in der Navigation eine andere App öffnest", "When you open another app while navigating"));
         blitzerSwitch(body, BlitzerDe.KEY_SERVICE, BlitzerDe.t("Im Hintergrund weiter warnen", "Keep warning in the background"),
                 BlitzerDe.t("Auch ohne Navigation, wenn du Maps verlässt. Braucht mehr Akku; endet nach 20 Minuten Stillstand",
                         "Also without navigation, after leaving Maps. Uses more battery; stops after 20 minutes standing still"));
+
+        heading(body, BlitzerDe.t("Stumm", "Muted"));
         boolean muted = BlitzerDe.MUTED_UNTIL > System.currentTimeMillis();
         blitzerAction(body, muted ? BlitzerDe.t("Warnungen wieder an", "Warnings on again") : BlitzerDe.t("Warnungen 1 Stunde stumm", "Mute warnings for an hour"),
                 muted ? BlitzerDe.t("Stumm bis ", "Muted until ") + BlitzerDe.clock(BlitzerDe.MUTED_UNTIL) : null, () -> {
@@ -869,7 +885,27 @@ public final class CustomizationActivity extends Activity {
 
     }
 
+    /** The card at the top right (where, how big, the preview, the last metres) and the route's colour. */
     private void buildBlitzerDrive(LinearLayout body) {
+        heading(body, BlitzerDe.t("Karte oben rechts", "Card at the top right"));
+        blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zähler und Status", "Counts and status"),
+                BlitzerDe.t("Eine Karte oben rechts, auch in der Navigation: Blitzer und Gefahren in Sicht, was gerade passiert; bei einer Warnung klappt sie auf. Antippen: neu laden, lange drücken: stumm, Liste, Karte, melden, Einstellungen",
+                        "One card at the top right, also while navigating: cameras and hazards in view, what is going on; a warning opens it. Tap: reload, long press: mute, list, map, report, settings"));
+        positionChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position der Karte", "Card position"), BlitzerDe.badgePositionLabels(), 0,
+                BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
+        blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Zähler", "Counts"), BlitzerDe.orientationLabels(), 0);
+        blitzerSwitch(body, BlitzerDe.KEY_DRAG, BlitzerDe.t("Karte verschieben", "Move the card"),
+                BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert", "Drag it elsewhere with a finger; the place is kept"));
+        blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe der Warnung", "Size of the warning"), BlitzerDe.sizeLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft der Karte", "Card opacity"), BlitzerDe.alphaLabels(), 1);
+        blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
+                BlitzerDe.t("Karte und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
+                    BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
+                            .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
+                            .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y).commit();
+                    BlitzerDe.settingsChanged(this);
+                    android.widget.Toast.makeText(this, BlitzerDe.t("Zurückgesetzt", "Reset"), android.widget.Toast.LENGTH_SHORT).show();
+                });
         heading(body, BlitzerDe.t("Vorschau", "Preview"));
         blitzerSwitch(body, BlitzerDe.KEY_BADGE, BlitzerDe.t("Vorschau auf das Nächste", "Preview of what is next"),
                 BlitzerDe.t("Schon vor dem Warnabstand klappt die Karte oben rechts auf: Symbol und Meter bis zum nächsten Blitzer auf der Route. Braucht „Warnen“",
@@ -910,13 +946,6 @@ public final class CustomizationActivity extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_BADGE_FREE, BlitzerDe.t("Auch ohne Route", "Without a route too"),
                 BlitzerDe.t("Vorschau und Leuchten auch ohne Navigation, auf der Straße, auf der du fährst (ab dem Warnabstand)",
                         "Preview and glow without navigation too, on the road you drive (from the warning distance)"));
-
-    }
-
-    private void buildBlitzerHazards(LinearLayout body) {
-        blitzerMask(body, BlitzerDe.KEY_HAZARDS, BlitzerDe.t("Gefahren auf der Karte", "Hazards on the map"), BlitzerDe.hazardLabels(), BlitzerDe.H_ALL, BlitzerDe.H_DEFAULT);
-        blitzerSwitch(body, BlitzerDe.KEY_HAZARD_WARN, BlitzerDe.t("Vor Gefahren warnen", "Warn about hazards"),
-                BlitzerDe.t("Vor den gewählten Gefahren; ein Stauende schon ab 1,5 km", "About the hazards chosen; a tailback end from 1.5 km"));
 
     }
 
