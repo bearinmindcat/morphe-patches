@@ -80,7 +80,7 @@ public final class BlitzerDe {
             KEY_CHIP = "blitzer_chip", KEY_CHIP_POS = "blitzer_chip_pos", KEY_NEW = "blitzer_new",
             KEY_MAX_AGE = "blitzer_max_age", KEY_EMOJI = "blitzer_emoji_", KEY_MERGE = "blitzer_merge",
             KEY_ALTERNATIVES = "blitzer_alternatives", KEY_AVOID = "blitzer_avoid", KEY_AVOID_ALL = "blitzer_avoid_all",
-            KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german", KEY_SYMBOLS = "blitzer_symbols",
+            KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german", KEY_SYMBOLS = "blitzer_symbols2",
             KEY_BADGE = "blitzer_badge", KEY_BADGE_RANGE = "blitzer_badge_range", KEY_BADGE_POS = "blitzer_badge_pos",
             KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
             KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
@@ -204,7 +204,8 @@ public final class BlitzerDe {
     /** Unified: one symbol for fixed cameras, one for whatever comes and goes; or one per kind, as before. */
     static String[] symbolModeLabels() {
         return new String[]{t("Einheitlich: ", "Unified: ") + EMOJI_FIXED + t(" fest, ", " fixed, ") + EMOJI_MOBILE + t(" mobil", " mobile"),
-                t("Nach Art: ", "By kind: ") + android.text.TextUtils.join(" ", EMOJI)};
+                t("Nach Art: ", "By kind: ") + android.text.TextUtils.join(" ", EMOJI),
+                t("Wie Blitzer.de: Tempo im Pin (50, 🚦50, V ohne Angabe)", "As Blitzer.de: speed in the pin (50, 🚦50, V without one)")};
     }
 
     static String[] familyLabels() {
@@ -258,7 +259,7 @@ public final class BlitzerDe {
 
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
-            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true;
+            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
@@ -399,7 +400,9 @@ public final class BlitzerDe {
         CARD_ALPHA = choice(c, KEY_CARD_ALPHA, CARD_ALPHA_PERCENT.length, 1);
         CHIP_POS = choice(c, KEY_CHIP_POS, 3, 1);
         MAX_AGE = choice(c, KEY_MAX_AGE, MAX_AGE_MINUTES.length, 0);
-        BY_KIND = choice(c, KEY_SYMBOLS, 2, 0) == 1;
+        int symbols = choice(c, KEY_SYMBOLS, 3, 2);
+        BY_KIND = symbols == 1;
+        SPEED_PINS = symbols == 2;
         BADGE = pref(c, KEY_BADGE);
         BADGE_LIMIT = pref(c, KEY_BADGE_LIMIT);
         BADGE_FREE = pref(c, KEY_BADGE_FREE);
@@ -481,12 +484,19 @@ public final class BlitzerDe {
         final long reported;
         final boolean confirmed;
         final String where;
+        /** Blitzer.de's own words: a closure's reason and until when, a traffic message; "" for none. */
+        final String note;
 
         Cam(long id, double lat, double lng, String code, int vmax, long reported, boolean confirmed, String where, int group) {
+            this(id, lat, lng, code, vmax, reported, confirmed, where, group, "");
+        }
+
+        Cam(long id, double lat, double lng, String code, int vmax, long reported, boolean confirmed, String where, int group, String note) {
             this.id = id; this.lat = lat; this.lng = lng; this.code = code; this.vmax = vmax;
             this.reported = reported; this.confirmed = confirmed; this.where = where == null ? "" : where;
             this.group = group;
             this.kind = group >= 100 ? -1 : kindOf(group);
+            this.note = note == null ? "" : note;
         }
 
         boolean hazard() {
@@ -1095,8 +1105,23 @@ public final class BlitzerDe {
                 String street = address.optString("street", "").trim(), city = address.optString("city", "").trim();
                 where = street.isEmpty() ? city : city.isEmpty() ? street : street + ", " + city;
             }
-            out.add(new Cam(id, lat, lng, code, vmax, reported(p, now), confirmed, where, group));
+            out.add(new Cam(id, lat, lng, code, vmax, reported(p, now), confirmed, where, group, note(p, info)));
         }
+    }
+
+    /** Blitzer.de's own words on a point: "Gehrstraße Vollgesperrt · bis 31.12.2026", a traffic message. */
+    private static String note(JSONObject p, JSONObject info) {
+        String reason = p.optString("reason", "").trim();
+        if (reason.isEmpty() && info != null) reason = info.optString("reason", "").trim();
+        if (reason.isEmpty() && info != null) reason = info.optString("desc", "").trim();
+        if (reason.length() > 140) reason = reason.substring(0, 137).trim() + "…";
+        JSONObject closure = p.optJSONObject("closure");
+        String until = closure == null ? "" : closure.optString("until", "").trim();
+        if (until.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            String date = until.substring(8, 10) + "." + until.substring(5, 7) + "." + until.substring(0, 4);
+            reason = reason.isEmpty() ? t("bis ", "until ") + date : reason + " · " + t("bis ", "until ") + date;
+        }
+        return reason;
     }
 
     /** The kind of [code] in a download of [family]; -1 when it does not belong there. */
@@ -1156,7 +1181,7 @@ public final class BlitzerDe {
             JSONArray a = new JSONArray();
             for (Cam cam : cams) {
                 a.put(new JSONArray().put(cam.id).put(cam.lat).put(cam.lng).put(cam.code).put(cam.vmax)
-                        .put(cam.reported).put(cam.confirmed ? 1 : 0).put(cam.where));
+                        .put(cam.reported).put(cam.confirmed ? 1 : 0).put(cam.where).put(cam.note));
             }
             try (OutputStream out = new FileOutputStream(file(dir, key))) {
                 out.write(a.toString().getBytes(StandardCharsets.UTF_8));
@@ -1175,7 +1200,7 @@ public final class BlitzerDe {
             int group = groupFor(code, family);
             if (group < 0) continue;
             cams.add(new Cam(x.getLong(0), x.getDouble(1), x.getDouble(2), code, x.optInt(4),
-                    x.optLong(5), x.optInt(6) == 1, x.optString(7, ""), group));
+                    x.optLong(5), x.optInt(6) == 1, x.optString(7, ""), group, x.optString(8, "")));
         }
         return Collections.unmodifiableList(cams);
     }
@@ -1717,14 +1742,14 @@ public final class BlitzerDe {
         }
         List<Cam> picked = pick();
         long minute = System.currentTimeMillis() / 60_000L;
-        Map<Integer, Object> lists = new HashMap<>();
+        Map<String, Object> lists = new HashMap<>();
         Map<Long, Object[]> was = ITEMS, keep = new HashMap<>();
         Set<Object> keys = Collections.newSetFromMap(new IdentityHashMap<>());
         int n = 0, hazards = 0;
         for (Cam cam : picked) {
             if (cam.hazard() && ++hazards > MAX_HAZARD_PINS) continue;
             int key = listKey(cam);
-            String emoji = emojiOf(cam);
+            String emoji = pinSymbol(cam);
             // What the pin shows: its list and symbol, the language, the "new" mark, a reported camera's age.
             String look = key + "|" + emoji + "|" + GERMAN + "|" + NEW + (fixed(cam) ? "" : "|" + minute);
             Object[] made = was.get(cam.id);
@@ -1732,12 +1757,12 @@ public final class BlitzerDe {
             if (made != null && made[0] == cam && look.equals(made[1])) {
                 item = made[2];
             } else {
-                Object list = lists.get(key);
-                if (list == null && !lists.containsKey(key)) {
+                String listId = "ungoogled:blitzer:" + key + ":" + Integer.toHexString(emoji.hashCode());
+                Object list = lists.get(listId);
+                if (list == null && !lists.containsKey(listId)) {
                     // The symbol is part of the id: a new symbol is a new list, never one Maps kept with the old one.
-                    list = SavedOnMap.listInfo("ungoogled:blitzer:" + key + ":" + Integer.toHexString(emoji.hashCode()), "CUSTOM",
-                            "Blitzer.de · " + listName(cam), emoji);
-                    lists.put(key, list);
+                    list = SavedOnMap.listInfo(listId, "CUSTOM", "Blitzer.de · " + listName(cam), emoji);
+                    lists.put(listId, list);
                 }
                 item = SavedOnMap.item(0, 0, cam.lat, cam.lng, pinTitle(cam), details(cam), 0, list, false);
             }
@@ -1984,6 +2009,16 @@ public final class BlitzerDe {
     }
 
     /** Unified: one symbol for fixed, one for mobile, so a glance tells them apart; or one per kind. */
+    /**
+     * The symbol in a map pin: as Blitzer.de's app shows its cameras, the speed limit ("50"; a red light
+     * camera's with 🚦; "V" when Blitzer.de gives none); hazards and the other ways their emoji.
+     */
+    static String pinSymbol(Cam cam) {
+        if (!SPEED_PINS || cam.hazard()) return emojiOf(cam);
+        String speed = cam.vmax > 0 ? String.valueOf(cam.vmax) : "V";
+        return cam.group == G_RED ? "🚦" + speed : speed;
+    }
+
     static String emojiOf(Cam cam) {
         if (cam.hazard()) return !BY_KIND && "vwd".equals(cam.code) ? POLICE_REPORT : HAZARD_EMOJI[cam.group - 100];
         if (BY_KIND) return EMOJI[cam.group];
@@ -2020,7 +2055,8 @@ public final class BlitzerDe {
         StringBuilder b = new StringBuilder("Blitzer.de");
         if (cam.reported > 0 && !fixed(cam)) b.append(" · ").append(t("gemeldet ", "reported ")).append(ago(cam.reported));
         if (cam.confirmed && !fixed(cam) && !cam.hazard()) b.append(" · ").append(t("bestätigt", "confirmed"));
-        if (!cam.where.isEmpty()) b.append(" · ").append(cam.where);
+        if (!cam.note.isEmpty()) b.append(" · ").append(cam.note);
+        else if (!cam.where.isEmpty()) b.append(" · ").append(cam.where);
         return b.toString();
     }
 

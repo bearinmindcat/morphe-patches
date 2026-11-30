@@ -740,14 +740,14 @@ public final class CustomizationActivity extends Activity {
         heading(body, BlitzerDe.t("Auf der Karte", "On the map"));
         blitzerMask(body, BlitzerDe.KEY_SHOW, BlitzerDe.t("Auf der Karte zeigen", "Show on the map"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
         blitzerSwitch(body, BlitzerDe.KEY_FOLLOW, BlitzerDe.t("Der Karte folgen", "Follow the map"),
-                BlitzerDe.t("Lädt die Blitzer dort, wo du hinscrollst, ab etwa Stadt-Zoom", "Loads the cameras where you scroll to, from about city zoom"));
+                BlitzerDe.t("Lädt die Blitzer dort, wo du hinscrollst, auch weit rausgezoomt (bis ca. 80 km Ausschnitt)", "Loads the cameras where you scroll to, far out too (up to about 80 km across)"));
         blitzerSwitch(body, BlitzerDe.KEY_NEW, BlitzerDe.t("Neue Meldungen markieren", "Mark new reports"),
                 BlitzerDe.t("🆕 vor Meldungen der letzten 30 Minuten", "🆕 before reports of the last 30 minutes"));
         blitzerChoice(body, BlitzerDe.KEY_MAX_AGE, BlitzerDe.t("Alte Meldungen", "Old reports"), BlitzerDe.maxAgeLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_CONFIRMED, BlitzerDe.t("Nur bestätigte Meldungen", "Only confirmed reports"),
                 BlitzerDe.t("Blendet mobile Blitzer aus, die noch niemand bestätigt hat", "Hides mobile traps nobody has confirmed yet"));
         String[] modes = BlitzerDe.symbolModeLabels();
-        int mode = BlitzerDe.choice(this, BlitzerDe.KEY_SYMBOLS, modes.length, 0);
+        int mode = BlitzerDe.choice(this, BlitzerDe.KEY_SYMBOLS, modes.length, 2);
         LinearLayout symbols = rowBase(BlitzerDe.t("Symbole", "Symbols"), modes[mode]);
         symbols.setOnClickListener(v -> choose(BlitzerDe.t("Symbole", "Symbols"), modes, mode, which -> {
             BlitzerDe.setChoice(this, BlitzerDe.KEY_SYMBOLS, which);
