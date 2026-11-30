@@ -104,5 +104,5 @@ text = '\n'.join(lines)
 print(text)
 if os.environ.get('SUMMARY'):
     with open(os.environ['SUMMARY'], 'a') as f:
-        f.write('## Patching\n' + text + '\n')
+        f.write(f'## {os.environ.get("HEADING", "Patching")}\n' + text + '\n')
 sys.exit(1 if problems else 0)

@@ -187,6 +187,37 @@ jobs:
           name: emulator-results
           path: emulator-results
 
+      # Another Maps version than the APKMs: the emulator's own, years older, patched with this bundle alone. Each
+      # hook is optional, so a missing one is reported; the patch must still apply.
+      - uses: actions/setup-java@v6.0.0
+        if: always()
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          name: bundle
+          path: bundle
+
+      - name: Patch another Maps version (the emulator's own)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          ls emulator-apks/system-maps/* > /dev/null 2>&1 || { echo "the emulator's own Maps was not kept"; exit 0; }
+          mkdir -p tools
+          gh release download -R MorpheApp/morphe-cli --pattern '*-all.jar' -D tools
+          export CLI_JAR=$(ls tools/*-all.jar | head -1) OURS_MPP=$(ls bundle/*.mpp | head -1) THEIRS_MPP=
+          APKM_DIR=emulator-apks/system-maps OUT_DIR=other-version bash tests/patch_test.sh
+          find other-version -name '*.apk' -delete
+          HEADING="Patching another Maps version" SUMMARY=$GITHUB_STEP_SUMMARY python3 tests/check_patch.py other-version
+          rc=$?
+          bash tests/publish_results.sh other-version "other-version-${{ github.ref_name }}.zip" || true
+          exit $rc
+
       # The same as an asset of the draft release "ci-results" (one zip per branch, replaced each run): readable
       # where Actions artifacts are not, through the releases API.
       - name: Results to the draft release "ci-results"
