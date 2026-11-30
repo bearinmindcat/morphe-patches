@@ -1,3 +1,9 @@
+## [2.10.4](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.3...v2.10.4) (2026-11-30)
+
+### 🐛 Bug Fixes
+
+* add yelp patches ([be1c2a9](https://github.com/bearinmindcat/morphe-patches/commit/be1c2a90251fb665468dfc5bb01526aa6d2c00ec))
+
 ## [2.10.3](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.2...v2.10.3) (2026-11-28)
 
 ### 🐛 Bug Fixes

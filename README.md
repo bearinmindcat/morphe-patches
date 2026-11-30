@@ -14,7 +14,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v2.10.3](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.3)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;265 patches total
+> **[v2.10.4](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.4)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;269 patches total
 <details>
 <summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;34 patches</summary>
 <br>
@@ -163,6 +163,21 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Speed cameras everywhere](#speed-cameras-everywhere) | Camera and police alerts in every country. Camera warnings are illegal in some. |  |
 | [Speed limit sign](#speed-limit-sign) | One speed limit sign style in every country. | • Sign style |
 | [Stay awake in the background](#stay-awake-in-the-background) | Keeps Waze running without a route so its alerts keep reaching Maps. Uses more battery. | • Minutes in the background |
+
+</details>
+
+<details>
+<summary><img src="docs/icons/yelp.png" width="20" height="20" align="top"> Yelp&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/yelp.png" width="20" height="20" align="top"> Yelp&nbsp;&nbsp;•&nbsp;&nbsp;4 patches</summary>
+<br>
+
+**Supported version(s):** 26.47.0-28264703
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Black theme](#black-theme) | Pure black dark mode. |  |
+| [Hide ads](#hide-ads) | Removes sponsored results from search, the map, business pages and the home feed. |  |
+| [Remove rating and update prompts](#remove-rating-and-update-prompts) | No "rate Yelp" or "update available" prompts. |  |
+| [Remove telemetry](#remove-telemetry) | No analytics, attribution, crash reports or advertising ID. |  |
 
 </details>
 
