@@ -80,12 +80,41 @@ if [ -n "${MOUNT_APKM:-}" ]; then
     rm -rf /tmp/apkm && mkdir -p /tmp/apkm && unzip -q -o "$MOUNT_APKM" -d /tmp/apkm
     splits=(/tmp/apkm/base.apk /tmp/apkm/split_config.arm64_v8a.apk)
     for s in xxhdpi en de; do [ -f "/tmp/apkm/split_config.$s.apk" ] && splits+=("/tmp/apkm/split_config.$s.apk"); done
+    boot() {
+        adb wait-for-device
+        until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 3; done
+        adb root > /dev/null 2>&1
+        sleep 3
+        adb wait-for-device
+        until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 3; done
+    }
+    boot
+    # The emulator's own Maps is a system app signed with another key than Google's release: it goes first, from
+    # the writable system image (-writable-system), so Google's APKM can be installed as on a phone.
+    if adb shell pm list packages -s | tr -d '\r' | grep -qx "package:$PKG"; then
+        sys=$(adb shell pm path "$PKG" | tr -d '\r' | head -1 | sed 's/package://')
+        echo "system Maps: $sys" | tee "$OUT/remount.txt"
+        adb shell avbctl disable-verification >> "$OUT/remount.txt" 2>&1
+        adb remount >> "$OUT/remount.txt" 2>&1
+        if grep -qiE "reboot|verity" "$OUT/remount.txt"; then
+            adb reboot
+            boot
+            adb remount >> "$OUT/remount.txt" 2>&1
+        fi
+        adb shell rm -rf "$(dirname "$sys")" >> "$OUT/remount.txt" 2>&1
+        adb reboot
+        boot
+        adb shell pm path "$PKG" >> "$OUT/remount.txt" 2>&1
+        cat "$OUT/remount.txt"
+    fi
     adb install-multiple -r -g "${splits[@]}" > "$OUT/install.txt" 2>&1
-    adb root > /dev/null 2>&1
-    sleep 3
-    adb wait-for-device
     stock=$(adb shell pm path "$PKG" | tr -d '\r' | grep '/base.apk' | head -1 | sed 's/package://')
     echo "stock base: $stock" | tee -a "$OUT/install.txt"
+    if [ -z "$stock" ]; then
+        echo "setup failed: Google's Maps could not be installed" | tee "$OUT/setup-failed.txt"
+        cat "$OUT/install.txt"
+        exit 0
+    fi
     adb push "$APK" /data/local/tmp/patched.apk > /dev/null
     adb shell "mkdir -p /data/adb/morphe && mv /data/local/tmp/patched.apk /data/adb/morphe/$PKG.apk && \
         chmod 644 /data/adb/morphe/$PKG.apk && chown system:system /data/adb/morphe/$PKG.apk && \

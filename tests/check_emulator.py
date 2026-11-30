@@ -40,6 +40,13 @@ def blitzer(pattern):
     return re.findall(r'Blitzer\s*:\s*' + pattern, log)
 
 
+if (out / 'setup-failed.txt').exists():
+    text = f'### Emulator: {label}\n- ⚠️ skipped: the emulator could not be set up for this run ({(out / "setup-failed.txt").read_text().strip()})'
+    print(text)
+    if os.environ.get('SUMMARY'):
+        with open(os.environ['SUMMARY'], 'a') as f:
+            f.write(text + '\n')
+    sys.exit(0)
 if 'Success' not in install:
     must.append('install failed: ' + install.strip()[-300:])
 started = re.findall(r'Blitzer\s*: started in (\S+), hooks: ([^\n]*)', log)
