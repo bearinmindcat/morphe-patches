@@ -1,3 +1,9 @@
+## [2.8.3](https://github.com/tro123N/morphe-patches/compare/v2.8.2...v2.8.3) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* Kästchen kann Maps nie abstürzen lassen (Fehler werden nur protokolliert) ([8f6ef32](https://github.com/tro123N/morphe-patches/commit/8f6ef32bad975ee0b56c277325615fc09f0efd10))
+
 ## [2.8.2](https://github.com/tro123N/morphe-patches/compare/v2.8.1...v2.8.2) (2026-12-01)
 
 ### 🐛 Bug Fixes
