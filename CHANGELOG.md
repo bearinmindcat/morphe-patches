@@ -1,3 +1,9 @@
+## [2.4.0](https://github.com/tro123N/morphe-patches/compare/v2.3.5...v2.4.0) (2026-12-01)
+
+### ✨ New Features
+
+* Blitzer in der Navigation selbst über die Karte zeichnen (bleiben beim Rauszoomen sichtbar) ([6115e8a](https://github.com/tro123N/morphe-patches/commit/6115e8a02d627f8c1748df64b3fc651b32f36557))
+
 ## [2.3.5](https://github.com/tro123N/morphe-patches/compare/v2.3.4...v2.3.5) (2026-12-01)
 
 ### 🐛 Bug Fixes
