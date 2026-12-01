@@ -165,6 +165,24 @@ public final class Pins {
         return keep ? false : on;
     }
 
+    /** The tile zoom Maps' generator asked its places at last (for the recording). */
+    static volatile int lastTileZoom = -1;
+
+    /**
+     * From the generator's tile source: the tile zoom it takes from its table ([table]) for the camera's [zoom].
+     * While navigating with Blitzer.de's pins on the map, the camera's own zoom: Maps' tilted navigation map draws
+     * the places of those tiles, and the table's (14 from zoom 16.9 down) were made but never drawn.
+     */
+    public static int tileZoom(int table, float zoom) {
+        int z = table;
+        if (BlitzerDe.ON && BlitzerDe.MAP && Gps.navigatingNow()) z = Math.max(0, Math.min(22, (int) zoom));
+        if (z != lastTileZoom) {
+            lastTileZoom = z;
+            if (Trace.on()) Trace.event("maps: places asked per tile at zoom " + z + " (table " + table + ", camera " + zoom + ")");
+        }
+        return z;
+    }
+
     /** Whether Maps' generator has been seen (the pins hook works in this Maps). */
     static boolean seen() {
         return generator.get() != null;

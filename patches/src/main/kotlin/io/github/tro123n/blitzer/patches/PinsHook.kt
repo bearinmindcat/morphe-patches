@@ -428,6 +428,45 @@ internal fun BytecodePatchContext.hookPins() {
     } catch (e: Throwable) {
         logger.info("Blitzer.de: pins keep their style along a route: not found (${e.message})")
     }
+    // The generator asks for its places per map tile, at a tile zoom from a table (14 for zoom 14 to 16.9, ...).
+    // While navigating, Maps' tilted map draws the places of other tiles from zoom 16.9 down: ours were made but
+    // never drawn. PINS.tileZoom then asks at the camera's own zoom; at 17 and more nothing changes.
+    try {
+        var found: Triple<String, Method, Int>? = null
+        mapsClassForEach { c ->
+            for (m in c.methods) {
+                val code = m.code()
+                for (i in 0 until code.size - 4) {
+                    if (code[i].opcode != Opcode.CONST_16 || (code[i] as NarrowLiteralInstruction).narrowLiteral != 22) continue
+                    val min = code[i + 1].methodRef() ?: continue
+                    if (min.definingClass != "Ljava/lang/Math;" || min.name != "min" || code[i + 1].opcode != Opcode.INVOKE_STATIC) continue
+                    if (code[i + 2].opcode != Opcode.MOVE_RESULT || code[i + 3].opcode != Opcode.SGET_OBJECT || code[i + 4].opcode != Opcode.AGET) continue
+                    if ((code[i + 3].ref() as? FieldReference)?.type != "[I") continue
+                    if (found != null && found!!.first != c.type) throw PatchException("more than one tile zoom table")
+                    found = Triple(c.type, m, i + 4)
+                }
+            }
+        }
+        val (owner, ref, at) = found ?: throw PatchException("the tile zoom table not found")
+        val code = ref.code()
+        val tile = (code[at] as OneRegisterInstruction).registerA
+        // The camera's zoom: the float turned into an int just before.
+        val toInt = (at - 1 downTo maxOf(0, at - 12)).firstOrNull { code[it].opcode == Opcode.FLOAT_TO_INT }
+            ?: throw PatchException("the camera's zoom before the tile zoom not found")
+        val zoom = (code[toInt] as TwoRegisterInstruction).registerB
+        if (tile > 15 || zoom > 15) throw PatchException("tile zoom registers out of reach")
+        val method = mutableClassDefBy(owner).methods.single { it.name == ref.name && params(it) == params(ref) }
+        method.addInstructions(
+            at + 1,
+            """
+                invoke-static { v$tile, v$zoom }, $PINS->tileZoom(IF)I
+                move-result v$tile
+            """,
+        )
+        logger.info("Blitzer.de: pins at the camera's zoom while navigating ($owner->${ref.name})")
+    } catch (e: Throwable) {
+        logger.info("Blitzer.de: pins at the camera's zoom while navigating: not found (${e.message})")
+    }
 }
 
 /** What the patch adds to Maps' generator and toggle classes: names no other bundle uses. */
