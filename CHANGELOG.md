@@ -1,3 +1,9 @@
+## [2.1.1](https://github.com/tro123N/morphe-patches/compare/v2.1.0...v2.1.1) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* no stutter while navigating, a card that folds and clears, settings by feature with a search ([144c096](https://github.com/tro123N/morphe-patches/commit/144c096ff5542f9d215e7390548f839420514de9))
+
 ## [2.1.0](https://github.com/tro123N/morphe-patches/compare/v2.0.0...v2.1.0) (2026-12-01)
 
 ### ✨ New Features
