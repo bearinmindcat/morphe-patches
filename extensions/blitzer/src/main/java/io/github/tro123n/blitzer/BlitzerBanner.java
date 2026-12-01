@@ -41,7 +41,7 @@ import java.util.WeakHashMap;
  *
  *  - always (when chosen): what matters now, in a line, and how fresh the data is, with a coloured dot. Looking at
  *    the map: the fixed and mobile cameras and the hazards in view; choosing a route: what lies on it
- *    ("Route: 📷 2 · ⛔ 1") and on the other routes; navigating: what comes next ("Als Nächstes 📷 50 in 4,2 km"),
+ *    ("Route: 📷 2 · ⛔ 1") and on the other routes; navigating: what comes next ("Nächstes: 📷 50 in 4,2 km"),
  *    or that the route is clear. Beside it a refresh button: it turns until the data is in, then shows ✓;
  *  - something ahead on the route, or a warning: its symbol, the metres counting down smoothly, its limit as a sign,
  *    what it is, since when, your speed (red when too fast); over the last metres the card takes the warning's colour
@@ -685,8 +685,9 @@ final class BlitzerBanner {
             BlitzerDe.Cam cam = (BlitzerDe.Cam) next.get(0)[0];
             String what = BlitzerDe.emojiOf(cam) + (cam.vmax > 0 && !cam.hazard() ? " " + cam.vmax : "")
                     + BlitzerDe.t(" in ", " in ") + BlitzerDe.distance((Double) next.get(0)[1]);
-            String more = next.size() > 1 ? sep + BlitzerDe.t("dann " + (next.size() - 1) + " weitere", "then " + (next.size() - 1) + " more") : "";
-            return (showing ? BlitzerDe.t("Danach ", "After that ") : BlitzerDe.t("Als Nächstes ", "Next ")) + what + more;
+            String more = next.size() > 1 ? sep + BlitzerDe.t("dann noch " + (next.size() - 1), "then " + (next.size() - 1) + " more") : "";
+            // Short enough for one line of the card: "Nächstes: 📷 50 in 4,2 km".
+            return (showing ? BlitzerDe.t("Danach: ", "Then: ") : BlitzerDe.t("Nächstes: ", "Next: ")) + what + more;
         }
         // Choosing a route: what lies on it (cameras, closures, roadworks, the rest), then on the other routes offered.
         int cams = 0, closures = 0, works = 0, hazards = 0;
