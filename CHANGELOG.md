@@ -1,3 +1,9 @@
+## [2.2.0](https://github.com/tro123N/morphe-patches/compare/v2.1.1...v2.2.0) (2026-12-01)
+
+### ✨ New Features
+
+* a recording for troubleshooting; the card grows and shrinks smoothly from its corner ([d74d159](https://github.com/tro123N/morphe-patches/commit/d74d159b29355a8542a0870ea90cffc4859cb74b))
+
 ## [2.1.1](https://github.com/tro123N/morphe-patches/compare/v2.1.0...v2.1.1) (2026-12-01)
 
 ### 🐛 Bug Fixes
