@@ -43,6 +43,16 @@ public final class Trace {
             if (crash != null) add("letzter Absturz: " + crash);
         } catch (Throwable ignored) {
         }
+        try {
+            android.content.Context c = App.context();
+            if (c != null) {
+                add("Waze: Blitzer.de " + (WazeAlerts.enabled(c) ? "an" : "aus") + ", Karte " + (WazeAlerts.onMap(c) ? "an" : "aus")
+                        + ", Arten " + Integer.toBinaryString(WazeAlerts.kinds(c)) + ", nur über Blitzer.de " + (WazeHost.only(c) ? "an" : "aus")
+                        + (WazeHost.theirsPresent() ? ", bearinminds Waze-Pins " + (WazeHost.theirMap(c) ? "an" : "aus") : ", ohne bearinminds Waze")
+                        + " · " + WazeAlerts.traceState());
+            }
+        } catch (Throwable ignored) {
+        }
         BlitzerDe.MAIN.post(Trace::frames);
         BlitzerDe.MAIN.postDelayed(TICK, 1000);
     }
@@ -95,12 +105,12 @@ public final class Trace {
             try {
                 BlitzerDe.View v = BlitzerDe.currentView();
                 int labelled = BlitzerDe.labelled();
-                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s",
+                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s waze=%s",
                         Gps.navigatingNow(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.tilt),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.bearing),
                         Pins.drawn(), labelled - lastLabelled, Pins.keptFromFilter - lastKept, Pins.seen() ? "ja" : "nein",
-                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state(), NavPins.state()));
+                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state(), NavPins.state(), WazeAlerts.traceState()));
                 lastLabelled = labelled;
                 lastKept = Pins.keptFromFilter;
             } catch (Throwable t) {

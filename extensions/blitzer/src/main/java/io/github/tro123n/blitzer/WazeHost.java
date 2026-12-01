@@ -50,7 +50,11 @@ public final class WazeHost {
         }
     }
 
-    /** Switches the take-over on or off, with bearinmind's two switches and Blitzer.de's own Waze switch. */
+    /**
+     * Switches the take-over on or off, with bearinmind's two switches and Blitzer.de's own Waze display: on, Blitzer.de
+     * shows Waze's alerts (blue) and warns about them, bearinmind's pins and chime go off; off, theirs come back as
+     * they were.
+     */
     static void setOnly(Context c, boolean on) {
         SharedPreferences t = theirs(c);
         SharedPreferences.Editor mine = ours(c).edit().putBoolean(KEY_ONLY, on);
@@ -58,7 +62,8 @@ public final class WazeHost {
             if (!ours(c).contains(KEY_WAS_MAP)) {
                 mine.putBoolean(KEY_WAS_MAP, t.getBoolean(THEIR_MAP, true)).putBoolean(KEY_WAS_CHIME, t.getBoolean(THEIR_CHIME, true));
             }
-            mine.putBoolean(WazeAlerts.KEY_ON, true);
+            // Blitzer.de's Waze display on, on the map too: the alerts must show somewhere.
+            mine.putBoolean(WazeAlerts.KEY_ON, true).putBoolean(WazeAlerts.KEY_MAP, true);
             mine.commit();
             theirSwitches(c, false, false);
         } else {
@@ -66,10 +71,17 @@ public final class WazeHost {
             mine.remove(KEY_WAS_MAP).remove(KEY_WAS_CHIME).commit();
             theirSwitches(c, map, chime);
         }
+        BlitzerDe.log("waze: only through Blitzer.de " + (on ? "on" : "off") + ", bearinmind's pins " + theirMap(c));
         try {
-            WazeAlerts.setEnabled(c, WazeAlerts.enabled(c) || on);
+            WazeAlerts.refresh(c);
+            Pins.refresh();
         } catch (Throwable ignored) {
         }
+    }
+
+    /** bearinmind's "Waze alerts on the map" now (for the log). */
+    static boolean theirMap(Context c) {
+        return theirs(c).getBoolean(THEIR_MAP, true);
     }
 
     /** As Maps starts: with the take-over on, bearinmind's Waze pins and chime stay off. */
@@ -82,16 +94,53 @@ public final class WazeHost {
         }
     }
 
-    /** bearinmind's "Waze alerts on the map" and "Chime for a Waze alert ahead", through its own setters if it can. */
+    /**
+     * bearinmind's "Waze alerts on the map" and "Chime for a Waze alert ahead": written into its settings, then its
+     * own setters (they read the settings again and draw its pins again); without them its settings refresh, then its
+     * pins are drawn again (SavedOnMap.refresh), so the change shows at once.
+     */
     private static void theirSwitches(Context c, boolean map, boolean chime) {
+        theirs(c).edit().putBoolean(THEIR_MAP, map).putBoolean(THEIR_CHIME, chime).commit();
         try {
             Class<?> w = Class.forName("org.ungoogled.ui.WazeAlerts");
-            w.getMethod("setOnMap", Context.class, boolean.class).invoke(null, c, map);
-            w.getMethod("setChime", Context.class, boolean.class).invoke(null, c, chime);
-            return;
-        } catch (Throwable ignored) {
+            try {
+                w.getMethod("setOnMap", Context.class, boolean.class).invoke(null, c, map);
+                w.getMethod("setChime", Context.class, boolean.class).invoke(null, c, chime);
+                return;
+            } catch (Throwable ignored) {
+                // Older or newer: their settings are written; their refresh reads them.
+            }
+            java.lang.reflect.Method refresh = w.getDeclaredMethod("refresh", Context.class);
+            refresh.setAccessible(true);
+            refresh.invoke(null, c);
+            Class<?> s = Class.forName("org.ungoogled.ui.SavedOnMap");
+            java.lang.reflect.Method redraw = s.getDeclaredMethod("refresh");
+            redraw.setAccessible(true);
+            redraw.invoke(null);
+        } catch (Throwable t) {
+            BlitzerDe.log("waze: bearinmind's switches: " + t);
         }
-        theirs(c).edit().putBoolean(THEIR_MAP, map).putBoolean(THEIR_CHIME, chime).commit();
+    }
+
+    private static java.lang.reflect.Field theirPinsField;
+    private static boolean theirPinsLooked;
+
+    /**
+     * bearinmind's own pins in Maps' place list now (its SavedOnMap keeps them in a set), or null without it. On a
+     * route Maps' own places go and the pins stay: theirs stay too, as theirs would without Blitzer.de.
+     */
+    static java.util.Set<?> theirPins() {
+        try {
+            if (!theirPinsLooked) {
+                theirPinsLooked = true;
+                java.lang.reflect.Field f = Class.forName("org.ungoogled.ui.SavedOnMap").getDeclaredField("ours");
+                f.setAccessible(true);
+                theirPinsField = f;
+            }
+            return theirPinsField == null ? null : (java.util.Set<?>) theirPinsField.get(null);
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Called by the patch as bearinmind's Waze page builds its rows: ours first, in its look. */

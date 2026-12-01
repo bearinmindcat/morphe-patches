@@ -153,8 +153,23 @@ public final class WazeAlerts {
         return prefs(c).getBoolean(KEY_CHIME, true);
     }
 
+    /**
+     * The kinds shown, chosen on Blitzer.de's page: its own setting (bearinmind's "Waze alert types" is theirs, and
+     * started with police alone -- most of Waze's alerts never showed here). Every kind but "everything else" at first.
+     */
     public static int kinds(Context c) {
-        return prefs(c).getInt(KEY_KINDS, DEFAULT_KINDS);
+        return prefs(c).getInt(KEY_SHOWN, SHOWN_DEFAULT) & ALL_KINDS;
+    }
+
+    /** Blitzer.de's choice of Waze alert kinds (bit = kind). */
+    static final String KEY_SHOWN = "blitzer_waze_kinds";
+    static final int ALL_KINDS = (1 << 7) - 1;
+    static final int SHOWN_DEFAULT = ALL_KINDS & ~(1 << 6);
+    static final String[] KIND_LABELS_DE = {"Polizei", "Unfälle", "Gefahren", "Staus", "Sperrungen und Baustellen", "Blitzer", "Sonstiges"};
+
+    /** For Blitzer.de's page: the kinds' names in its language. */
+    static String[] kindLabels() {
+        return BlitzerDe.GERMAN ? KIND_LABELS_DE : KIND_LABELS;
     }
 
     public static boolean startWaze(Context c) {
@@ -184,7 +199,7 @@ public final class WazeAlerts {
     }
 
     public static void setKinds(Context c, int mask) {
-        prefs(c).edit().putInt(KEY_KINDS, mask).commit();
+        prefs(c).edit().putInt(KEY_SHOWN, mask & ALL_KINDS).commit();
         refresh(c);
         Pins.refresh();
     }
@@ -261,21 +276,21 @@ public final class WazeAlerts {
                 };
                 ComponentName service = wazeService(c);
                 if (service == null) {
-                    android.util.Log.i("Blitzer", "waze alerts: no Waze to start");
+                    note("no Waze to start");
                     return;
                 }
                 int flags = Context.BIND_AUTO_CREATE;
                 if (Build.VERSION.SDK_INT >= 30) flags |= Context.BIND_INCLUDE_CAPABILITIES;
                 Intent i = new Intent(ACTION_WAKE).setComponent(service).putExtra("from", c.getPackageName());
                 if (c.bindService(i, conn, flags)) {
-                    android.util.Log.i("Blitzer", "waze alerts: starting " + service.getPackageName());
+                    note("starting " + service.getPackageName());
                     waze = conn;
                 } else {
                     try {
                         c.unbindService(conn);
                     } catch (Throwable ignored) {
                     }
-                    android.util.Log.i("Blitzer", "waze alerts: Waze is not installed");
+                    note("Waze is not installed");
                 }
             } else {
                 c.unbindService(waze);
@@ -331,6 +346,7 @@ public final class WazeAlerts {
                 else app.registerReceiver(RECEIVER, f);
                 host = app;
                 registered = true;
+                note("on, kinds " + Integer.toBinaryString(KINDS) + ", asking Waze");
                 ask();
             } else {
                 if (host != null) host.unregisterReceiver(RECEIVER);
@@ -340,7 +356,7 @@ public final class WazeAlerts {
             }
             registered = ON;
         } catch (Throwable t) {
-            android.util.Log.w("Blitzer", "waze alerts: receiver", t);
+            note("receiver: " + t);
         }
     }
 
@@ -350,7 +366,7 @@ public final class WazeAlerts {
             try {
                 received(in);
             } catch (Throwable t) {
-                android.util.Log.w("Blitzer", "waze alerts", t);
+                note("" + t);
             }
         }
     };
@@ -374,7 +390,11 @@ public final class WazeAlerts {
         receivedAt = SystemClock.elapsedRealtime();
         receivedCount = out.size();
         String from = in.getStringExtra("from");
-        android.util.Log.i("Blitzer", "waze alerts: " + out.size() + " from " + from);
+        if (out.size() != lastLogged || SystemClock.elapsedRealtime() - lastLoggedAt > 60_000L) {
+            lastLogged = out.size();
+            lastLoggedAt = SystemClock.elapsedRealtime();
+            note(out.size() + " alerts from " + from + ", " + shownCount() + " shown");
+        }
         if (from != null && host != null && !from.equals(prefs(host).getString(KEY_FROM, null))) {
             prefs(host).edit().putString(KEY_FROM, from).apply();
         }
@@ -384,6 +404,54 @@ public final class WazeAlerts {
         Location l = last;
         // With a fresh fix, one of the new alerts may already be right ahead.
         if (l != null && SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos() < 15_000_000_000L) alert(l);
+    }
+
+    private static volatile int lastLogged = -1;
+    private static volatile long lastLoggedAt;
+
+    /** Into Blitzer.de's log (the settings and the recording show it) and Android's. */
+    private static void note(String what) {
+        android.util.Log.i("Blitzer", "waze alerts: " + what);
+        try {
+            BlitzerDe.log("waze: " + what);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** How many of Waze's alerts show now: of the kinds chosen, not shown as Blitzer.de's. */
+    static int shownCount() {
+        int n = 0;
+        try {
+            boolean blitzer = blitzerOn();
+            for (Alert a : current()) if (!blitzer || BlitzerDe.blitzerFor(a.lat, a.lng, a.kind) == null) n++;
+        } catch (Throwable ignored) {
+        }
+        return n;
+    }
+
+    /** For Blitzer.de's page and the recording: what came from Waze, in German (or English). */
+    static String statusText() {
+        boolean de = BlitzerDe.GERMAN;
+        if (!ON) return de ? "Aus" : "Off";
+        long at = receivedAt;
+        if (at == 0) {
+            return de ? "Noch nichts von Waze. Waze muss offen sein (Hintergrund reicht) und „Meldungen mit Maps teilen“ an haben – tippen zum Nachfragen"
+                    : "Nothing from Waze yet. Waze has to be open (the background is enough) with Share alerts with Maps on -- tap to ask";
+        }
+        long s = (SystemClock.elapsedRealtime() - at) / 1000;
+        String ago = s < 5 ? (de ? "gerade eben" : "just now") : s < 60 ? (de ? "vor " + s + " s" : s + " s ago")
+                : (de ? "vor " + (s / 60) + " Min." : (s / 60) + " min ago");
+        int n = receivedCount, shown = shownCount();
+        return de ? n + " Meldungen von Waze, " + ago + " · " + shown + " davon auf der Karte"
+                : n + " alerts from Waze, " + ago + " · " + shown + " of them on the map";
+    }
+
+    /** For the recording: a short line. */
+    static String traceState() {
+        if (!ON) return "aus";
+        long at = receivedAt;
+        if (at == 0) return "an, noch nichts von Waze";
+        return receivedCount + " von Waze vor " + (SystemClock.elapsedRealtime() - at) / 1000 + " s, " + shownCount() + " gezeigt" + (MAP ? "" : " (Karte aus)");
     }
 
     /** Asks Waze's bridge for its list now; it answers only while Waze runs. Main thread. */
@@ -478,7 +546,7 @@ public final class WazeAlerts {
         kept = Collections.emptyList();
         keptSince.clear();
         alerts = Collections.emptyList();
-        android.util.Log.i("Blitzer", "waze alerts: dropped, " + why);
+        note("dropped, " + why);
         Pins.refresh();
     }
 
@@ -589,7 +657,7 @@ public final class WazeAlerts {
         if (at != null && now - at < 10 * 60 * 1000L) return;
         if (alerted.size() > 200) alerted.values().removeIf(t -> now - t > 10 * 60 * 1000L);
         alerted.put(best.id, now);
-        android.util.Log.i("Blitzer", "waze alert ahead: " + label(best) + ", " + Math.round(bestDistance) + " m");
+        note("ahead: " + label(best) + ", " + Math.round(bestDistance) + " m");
         Chime.alert();
         Context c = App.context();
         if (c != null) Toast.makeText(c, KIND_EMOJI[best.kind] + " " + label(best), Toast.LENGTH_LONG).show();

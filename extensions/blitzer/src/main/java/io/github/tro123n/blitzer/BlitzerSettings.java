@@ -733,22 +733,40 @@ public final class BlitzerSettings extends Activity {
         body.addView(avoid);
     }
 
-    /** Waze's alerts beside Blitzer.de's. */
+    /** Waze's alerts beside Blitzer.de's: on or off, which kinds, the chime, what came from Waze, bearinmind's display. */
     private void buildWaze(LinearLayout body) {
-        if (true) {
-            Switch waze = new Switch(this);
-            waze.setChecked(WazeAlerts.enabled(this) && WazeAlerts.onMap(this));
-            body.addView(toggleRow(BlitzerDe.t("Waze-Meldungen dazu, blau markiert 🔵", "Waze's alerts besides, marked blue 🔵"),
-                    BlitzerDe.t("Mit 🔵 vor dem Symbol und „Waze ·“ im Namen. Meldet Blitzer.de dasselbe, gibt es nur den Blitzer.de-Pin, mit „+ Waze“, und nur eine Warnung. Braucht Waze mit „Meldungen mit Maps teilen“, offen (auch im Hintergrund)",
-                            "With 🔵 before the symbol and \"Waze ·\" in the name. Where Blitzer.de has the same, only its pin shows, with \"+ Waze\", and one warning. Needs Waze with Share alerts with Maps, open (the background is enough)"), waze));
-            waze.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
-                WazeAlerts.setEnabled(this, checked);
-                if (checked) WazeAlerts.setOnMap(this, true);
-                // Without Blitzer.de's Waze, bearinmind's own Waze display comes back.
-                if (!checked && WazeHost.only(this)) WazeHost.setOnly(this, false);
-            });
-            wazeOnlyRow(body);
+        Switch waze = new Switch(this);
+        waze.setChecked(WazeAlerts.enabled(this) && WazeAlerts.onMap(this));
+        body.addView(toggleRow(BlitzerDe.t("Waze-Meldungen dazu, blau markiert 🔵", "Waze's alerts besides, marked blue 🔵"),
+                BlitzerDe.t("Mit 🔵 vor dem Symbol und „Waze ·“ im Namen. Meldet Blitzer.de dasselbe, gibt es nur den Blitzer.de-Pin, mit „+ Waze“, und nur eine Warnung. Braucht Waze mit „Meldungen mit Maps teilen“, offen (auch im Hintergrund)",
+                        "With 🔵 before the symbol and \"Waze ·\" in the name. Where Blitzer.de has the same, only its pin shows, with \"+ Waze\", and one warning. Needs Waze with Share alerts with Maps, open (the background is enough)"), waze));
+        waze.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+            WazeAlerts.setEnabled(this, checked);
+            if (checked) WazeAlerts.setOnMap(this, true);
+            // Without Blitzer.de's Waze, bearinmind's own Waze display comes back.
+            if (!checked && WazeHost.only(this)) WazeHost.setOnly(this, false);
+            recreate();
+        });
+        if (WazeAlerts.enabled(this)) {
+            blitzerMask(body, WazeAlerts.KEY_SHOWN, BlitzerDe.t("Welche Waze-Meldungen", "Which Waze alerts"), WazeAlerts.kindLabels(),
+                    WazeAlerts.ALL_KINDS, WazeAlerts.SHOWN_DEFAULT);
+            Switch chime = new Switch(this);
+            chime.setChecked(WazeAlerts.chime(this));
+            body.addView(toggleRow(BlitzerDe.t("Ton und Hinweis bei Waze-Meldung voraus", "Chime and note for a Waze alert ahead"),
+                    BlitzerDe.t("Einmal je Meldung, wenn sie auf deiner Strecke vor dir liegt", "Once for each, when it lies ahead on your way"), chime));
+            chime.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> WazeAlerts.setChime(this, checked));
+            Switch start = new Switch(this);
+            start.setChecked(WazeAlerts.startWaze(this));
+            body.addView(toggleRow(BlitzerDe.t("Waze mit Maps starten", "Start Waze with Maps"),
+                    BlitzerDe.t("Startet Waze im Hintergrund, solange Maps offen ist oder navigiert", "Starts Waze in the background while Maps is open or navigating"), start));
+            start.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> WazeAlerts.setStartWaze(this, checked));
+            LinearLayout state = rowBase(BlitzerDe.t("Von Waze", "From Waze"), WazeAlerts.statusText());
+            TextView stateSub = (TextView) ((LinearLayout) state.getChildAt(0)).getChildAt(1);
+            state.setOnClickListener(v -> WazeAlerts.ask());
+            body.addView(state);
+            live(() -> stateSub.setText(WazeAlerts.statusText()));
         }
+        wazeOnlyRow(body);
     }
 
     /** With bearinmind's Waze display in this Maps too: Waze's alerts only through Blitzer.de (theirs off), or both. */

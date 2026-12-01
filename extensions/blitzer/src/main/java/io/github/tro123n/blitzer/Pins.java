@@ -61,6 +61,15 @@ public final class Pins {
                 mapsPlaces.put(labels, immutable(new ArrayList<>(maps)));
             }
             List<Object> out = route ? new ArrayList<>() : maps;
+            if (route) {
+                // Maps' own places go on a route; another bundle's pins (bearinmind's Waze alerts, cameras) stay.
+                java.util.Set<?> theirs = WazeHost.theirPins();
+                if (theirs != null) {
+                    synchronized (theirs) {
+                        for (Object o : maps) if (theirs.contains(o)) out.add(o);
+                    }
+                }
+            }
             if (Trace.on()) Trace.event("maps asks for its places: " + maps.size() + " of Maps', route only: " + route);
             List<Object> pins = new ArrayList<>();
             try {
