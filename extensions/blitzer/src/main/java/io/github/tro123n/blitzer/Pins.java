@@ -189,6 +189,36 @@ public final class Pins {
         }
     }
 
+    /**
+     * From the generator, in a list or navigation context, where Maps labels only places with a list or a star:
+     * whether [item] is one of Blitzer.de's pins, which is labelled anyway.
+     */
+    public static boolean mine(Object item) {
+        try {
+            return BlitzerDe.ON && BlitzerDe.MAP && BlitzerDe.isPin(item);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static volatile int lastLabelTile = -1;
+
+    /**
+     * From Maps' label builder: the zoom of the map square a label is made for ([tile]) against the zoom from which
+     * Maps gives its labels their full set of looks ([full]). While navigating, Maps draws the labels of squares
+     * below that zoom (building outlines gone) no more -- the pins vanished when zooming out. With Blitzer.de's
+     * pins on the map every label gets the full set then.
+     */
+    public static int labelTile(int tile, int full) {
+        int z = tile;
+        if (tile < full && BlitzerDe.ON && BlitzerDe.MAP && Gps.navigatingNow()) z = full;
+        if (z != lastLabelTile) {
+            lastLabelTile = z;
+            if (Trace.on()) Trace.event("maps: labels for squares at zoom " + tile + " made as at " + z + " (full looks from " + full + ")");
+        }
+        return z;
+    }
+
     /** The tile zoom Maps' generator asked its places at last (for the recording). */
     static volatile int lastTileZoom = -1;
 

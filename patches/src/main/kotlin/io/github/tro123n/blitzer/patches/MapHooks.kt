@@ -1011,6 +1011,34 @@ internal fun BytecodePatchContext.hookPinZoom() {
     } catch (e: Exception) {
         logger.warning("Blitzer.de: label cap kept: $e")
     }
+
+    // From a zoom of Maps' settings on, the builder gives a label its full set of looks (by zoom); below it, for the
+    // squares of zoomed-out maps, a plain label, which the navigation map no longer draws once the building outlines
+    // are gone. The check: the square's zoom (an int of the square, a parameter) against that zoom, then if-ge.
+    // PINS.labelTile: while navigating with the pins on, every label gets the full set.
+    try {
+        val squareTypes = ref.parameterNames().filter { it.startsWith("L") }.toSet()
+        val now = method.implementation!!.instructions.toList()
+        val checks = (0 until now.size - 1).filter { i ->
+            val f = (now[i] as? ReferenceInstruction)?.reference as? FieldReference
+            now[i].opcode == Opcode.IGET && f != null && f.type == "I" && f.definingClass in squareTypes && f.definingClass != itemType &&
+                now[i + 1].opcode == Opcode.IF_GE && (now[i + 1] as TwoRegisterInstruction).registerA == (now[i] as TwoRegisterInstruction).registerA
+        }
+        val i = checks.singleOrNull() ?: throw PatchException("found ${checks.size} square zoom checks")
+        val tile = (now[i] as TwoRegisterInstruction).registerA
+        val full = (now[i + 1] as TwoRegisterInstruction).registerB
+        if (tile > 15 || full > 15) throw PatchException("square zoom registers out of reach")
+        method.addInstructions(
+            i + 1,
+            """
+                invoke-static { v$tile, v$full }, $PINS->labelTile(II)I
+                move-result v$tile
+            """,
+        )
+        logger.info("Blitzer.de: full labels while navigating ($owner->${ref.name})")
+    } catch (e: Exception) {
+        logger.info("Blitzer.de: full labels while navigating: not found (${e.message})")
+    }
 }
 
 /**

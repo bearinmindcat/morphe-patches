@@ -510,6 +510,39 @@ internal fun BytecodePatchContext.hookPins() {
     } catch (e: Throwable) {
         logger.info("Blitzer.de: navigation keeps the pins: not found (${e.message})")
     }
+    // In a list or navigation context the generator labels only places with a list or a star (a static check right
+    // before it asks the place for its lists). PINS.context: ours are labelled anyway.
+    try {
+        val run = mutableClassDefBy(generatorType).methods.single { it.name == "run" && params(it).isEmpty() }
+        val code = run.implementation!!.instructions.toList()
+        val sites = (0 until code.size - 3).filter { i ->
+            val call = code[i].methodRef()
+            code[i].opcode == Opcode.INVOKE_STATIC && call != null && call.parameterTypes.isEmpty() && call.returnType == "Z" &&
+                code[i + 1].opcode == Opcode.MOVE_RESULT && code[i + 2].opcode == Opcode.IF_EQZ &&
+                (code[i + 2] as OneRegisterInstruction).registerA == (code[i + 1] as OneRegisterInstruction).registerA &&
+                code[i + 3].opcode == Opcode.INVOKE_VIRTUAL && code[i + 3].methodRef()?.let { it.definingClass == itemType && it.returnType == "Z" && it.parameterTypes.isEmpty() } == true
+        }
+        if (sites.isEmpty()) throw PatchException("no context check before a place's lists")
+        // From the last, so the earlier indices stay right.
+        for (i in sites.reversed()) {
+            val flag = (code[i + 1] as OneRegisterInstruction).registerA
+            val item = (code[i + 3] as Instruction35c).registerC
+            if (item > 15) throw PatchException("the place of a context check is out of reach")
+            run.addInstructionsWithLabels(
+                i + 2,
+                """
+                    if-eqz v$flag, :blitzer_context
+                    invoke-static { v$item }, $PINS->mine(Ljava/lang/Object;)Z
+                    move-result v$flag
+                    xor-int/lit8 v$flag, v$flag, 0x1
+                """,
+                ExternalLabel("blitzer_context", code[i + 2]),
+            )
+        }
+        logger.info("Blitzer.de: pins labelled in navigation context ($generatorType->run, ${sites.size} checks)")
+    } catch (e: Throwable) {
+        logger.info("Blitzer.de: pins labelled in navigation context: not found (${e.message})")
+    }
 }
 
 /** What the patch adds to Maps' generator and toggle classes: names no other bundle uses. */
