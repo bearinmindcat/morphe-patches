@@ -569,7 +569,10 @@ public final class BlitzerSettings extends Activity {
         blitzerChoice(body, BlitzerDe.KEY_CLOSURE_REACH, BlitzerDe.t("Warnabstand für Sperrungen und Baustellen", "Warning distance for closures and roadworks"),
                 BlitzerDe.hazardWarnLabels(true), 0);
         heading(body, BlitzerDe.t("Umfahren", "Avoiding"));
-        blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen umfahren", "Steer around closures"),
+        blitzerSwitch(body, BlitzerDe.KEY_AVOID_BUTTON, BlitzerDe.t("Knopf „Sperrung umfahren“ im Kästchen", "\"Avoid the closure\" button on the card"),
+                BlitzerDe.t("Liegt auf der gewählten Route eine Sperrung, zeigt das Kästchen oben rechts einen Knopf: ein Tipp, und Google plant die Route drumherum (in der Navigation bei der nächsten Neuberechnung)",
+                        "When a closure lies on the chosen route, the card at the top right shows a button: one tap and Google plans the route around it (while navigating, at the next reroute)"));
+        blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen von selbst umfahren", "Steer around closures by itself"),
                 BlitzerDe.t("Vor jeder Route werden die Sperrungen entlang der Strecke geladen. Fährt Googles Route durch eine (in gesperrter Richtung), plant Google sie drumherum, wenn es höchstens die Hälfte länger dauert. Kommt eine Sperrung später dazu, auch während der Navigation, wird neu geplant. Für den Umweg gehen Start, Ziel und die Sperrung an brouter.de",
                         "Before each route, the closures along it are loaded. When Google's route runs through one (the closed way), Google plans around it if it takes at most half again as long. A closure that turns up later, while navigating too, makes it plan again. For the detour, start, end and the closure go to brouter.de"));
     }

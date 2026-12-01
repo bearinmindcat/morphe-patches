@@ -87,7 +87,7 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -95,7 +95,7 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS};
+                KEY_NAV_PINS, KEY_AVOID_BUTTON};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -276,6 +276,10 @@ public final class BlitzerDe {
 
     /** While navigating, the pins drawn over the map (NavPins): Maps' navigation map drops them once zoomed out. */
     static volatile boolean NAV_PINS = true;
+    /** The card's "Sperrung umfahren" button, while a route with a closure on it is chosen or driven. */
+    static volatile boolean AVOID_BUTTON = true;
+    /** Until when closures are steered around though the setting is off: the card's button was tapped. */
+    static volatile long closuresForcedUntil;
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
             BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES = true, CLOSURE_LINES = true;
@@ -468,6 +472,7 @@ public final class BlitzerDe {
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
         PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 4);
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
+        AVOID_BUTTON = ON && pref(c, KEY_AVOID_BUTTON);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
             p.edit().putBoolean(KEY_CLOSURE_LINES, true).putBoolean("blitzer_lines_back", true).apply();
@@ -2639,7 +2644,8 @@ public final class BlitzerDe {
      * comes and goes along the route is downloaded first (up to 25 s). Null when closures are not avoided.
      */
     static List<Camera> closuresAlong(double[] line) {
-        if (!ON || !AVOID_CLOSURES || line == null || line.length < 4) return null;
+        boolean wanted = AVOID_CLOSURES || System.currentTimeMillis() < closuresForcedUntil;
+        if (!ON || !wanted || line == null || line.length < 4) return null;
         loadRoute(line, null, 25_000, true);
         double s = 90, w = 180, n = -90, e = -180;
         for (int i = 0; i + 1 < line.length; i += 2) {
@@ -2673,6 +2679,26 @@ public final class BlitzerDe {
         }
         closuresTold = told;
         return out;
+    }
+
+    /** For the card's button: how many closures lie on the chosen route (ahead of you while navigating). */
+    static int closuresOnRoute() {
+        int n = 0;
+        try {
+            for (Object[] o : routeList()) {
+                Cam cam = (Cam) o[0];
+                if ("closure".equals(cam.code) && applies(cam)) n++;
+            }
+        } catch (Throwable ignored) {
+        }
+        return n;
+    }
+
+    /** The chosen route to steer around its closures: all of it, or the rest of it while navigating; null without one. */
+    static double[] routeForAvoiding() {
+        Route r = route();
+        if (r == null || r.line == null || System.currentTimeMillis() - routeAt > ROUTE_KEEP) return null;
+        return Gps.navigatingNow() ? ahead(r) : r.line;
     }
 
     /** The rest of route [r] from where you are on it (all of it while that is not known). */

@@ -71,6 +71,46 @@ final class BlitzerBanner {
 
     private static TextView refresh;
     private static android.animation.ObjectAnimator spin;
+    private static TextView avoidButton;
+
+    /** The "Sperrung umfahren" button's tap: the route planned around its closures; the button shows how it goes. */
+    private static void avoidTapped(Activity a) {
+        Trace.event("card: avoid closures tapped");
+        String why = Steer.avoidClosuresNow();
+        if (why != null) {
+            android.widget.Toast.makeText(a, "⛔ " + why, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.Toast.makeText(a, "⛔ " + BlitzerDe.t("Suche einen Weg um die Sperrung …", "Finding a way around the closure …"),
+                android.widget.Toast.LENGTH_SHORT).show();
+        // The button follows the work: once a second until it is done (at most two minutes).
+        long started = SystemClock.uptimeMillis();
+        Runnable follow = new Runnable() {
+            @Override public void run() {
+                updateAvoid();
+                if (Steer.avoidBusy() && SystemClock.uptimeMillis() - started < 120_000) BlitzerDe.MAIN.postDelayed(this, 1000);
+                else BlitzerDe.MAIN.postDelayed(BlitzerBanner::updateAvoid, 3000);
+            }
+        };
+        BlitzerDe.MAIN.post(follow);
+    }
+
+    /** The button shown while a route with a closure on it is chosen or driven; busy while a way around is sought. */
+    private static void updateAvoid() {
+        TextView av = avoidButton;
+        if (av == null) return;
+        boolean busy = Steer.avoidBusy();
+        int closures = BlitzerDe.ON && BlitzerDe.AVOID_BUTTON && Steer.canAvoid() ? BlitzerDe.closuresOnRoute() : 0;
+        boolean on = closures > 0 || busy;
+        if (on) {
+            put(av, busy ? "⏳ " + BlitzerDe.t("Umweg wird gesucht …", "Finding a way around …")
+                    : "⛔ " + (closures == 1 ? BlitzerDe.t("Sperrung umfahren", "Avoid the closure")
+                    : BlitzerDe.t(closures + " Sperrungen umfahren", "Avoid " + closures + " closures")));
+            av.setEnabled(!busy);
+            av.setAlpha(busy ? 0.7f : 1f);
+        }
+        show(av, on ? View.VISIBLE : View.GONE);
+    }
 
     /**
      * The refresh button: everything on the screen (at any zoom) and around you downloaded again now; it turns
@@ -814,6 +854,21 @@ final class BlitzerBanner {
                 counts.addView(countRow);
                 TextView st = text(a, 12, false, 0xFFBDC1C6);
                 counts.addView(st);
+                // A route with a closure on it chosen (or driven): one tap plans it around the closure.
+                TextView avoid = text(a, 13, true, 0xFFFFFFFF);
+                avoid.setGravity(Gravity.CENTER);
+                GradientDrawable pill = new GradientDrawable();
+                pill.setCornerRadius(dp(a, 16));
+                pill.setColor(0x40E91D40);
+                pill.setStroke(dp(a, 1), 0xFFE91D40);
+                avoid.setBackground(pill);
+                avoid.setPadding(dp(a, 12), dp(a, 7), dp(a, 12), dp(a, 7));
+                avoid.setVisibility(View.GONE);
+                avoid.setOnClickListener(v -> avoidTapped(a));
+                LinearLayout.LayoutParams avl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                avl.topMargin = dp(a, 8);
+                counts.addView(avoid, avl);
+                avoidButton = avoid;
                 c.addView(counts);
                 countPart = counts;
                 chipMain = main;
@@ -882,6 +937,7 @@ final class BlitzerBanner {
         if (b == null || c == null) return;
         String load = BlitzerDe.loadLine();
         setStatus(load);
+        updateAvoid();
         if (!BlitzerDe.MAP) {
             setChip(c, "📷 " + BlitzerDe.t("aus", "off"));
             return;

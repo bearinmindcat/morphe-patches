@@ -168,9 +168,64 @@ public final class Steer {
         return (false && false) || blitzer();
     }
 
-    /** Blitzer.de steers: its cameras or its closures avoided (its patch brings these hooks along). */
+    /** Blitzer.de steers: its cameras or its closures avoided (its patch brings these hooks along), or the card's button. */
     private static boolean blitzer() {
-        return true && BlitzerDe.ON && (BlitzerDe.AVOID || BlitzerDe.AVOID_CLOSURES);
+        return true && BlitzerDe.ON && (BlitzerDe.AVOID || BlitzerDe.AVOID_CLOSURES || System.currentTimeMillis() < BlitzerDe.closuresForcedUntil);
+    }
+
+    // ---- the card's button: around the route's closures, now ---------------------------------
+
+    /** How long a tap on the button lets closures be steered around (the setting may be off). */
+    private static final long FORCED_MS = 5 * 60_000L;
+    private static volatile boolean planning;
+    private static volatile long tappedAt;
+
+    /** Whether the button can do something now: a directions screen open, or navigating. */
+    static boolean canAvoid() {
+        return Gps.navigatingNow() || sessionOpen();
+    }
+
+    /** Whether a way around is being worked out or asked for after a tap (the button shows it). */
+    static boolean avoidBusy() {
+        if (System.currentTimeMillis() - tappedAt > 120_000) return false;
+        return planning || (armed != null && current != null);
+    }
+
+    /**
+     * The button's tap: the chosen route (the rest of it while navigating) planned around its closures at once --
+     * the same way as "Sperrungen umfahren" does by itself, and then Google asked for the route through the way
+     * around (navigating: Maps' next reroute takes it). Null when it started, else why not, in a line.
+     */
+    static String avoidClosuresNow() {
+        if (!BlitzerDe.ON) return BlitzerDe.t("Blitzer.de ist aus", "Blitzer.de is off");
+        boolean navigating = Gps.navigatingNow();
+        if (!navigating && !sessionOpen()) return BlitzerDe.t("Zuerst eine Route wählen", "Choose a route first");
+        double[] own = BlitzerDe.routeForAvoiding();
+        final double[] plain = navigating ? own : lastPlain != null ? lastPlain : own;
+        if (plain == null || plain.length < 4) return BlitzerDe.t("Keine Route bekannt", "No route known");
+        long now = System.currentTimeMillis();
+        BlitzerDe.closuresForcedUntil = now + FORCED_MS;
+        tappedAt = now;
+        String key = tripKey(plain);
+        declined.remove(key);
+        done.remove(key);
+        told = null;
+        armed = null;
+        current = null;
+        replannedAt = now;
+        planning = true;
+        BlitzerDe.log("steer: the card's button, around the closures of " + key);
+        WORK.execute(() -> {
+            try {
+                plan(plain);
+            } catch (Throwable t) {
+                android.util.Log.w("Blitzer", "steer: button", t);
+                tell(BlitzerDe.t("Umweg konnte nicht berechnet werden", "Couldn't work out a way around"));
+            } finally {
+                planning = false;
+            }
+        });
+        return null;
     }
 
     /** A note in German when Blitzer.de steers (its texts are German), else Flock's English one. */
@@ -822,10 +877,20 @@ public final class Steer {
         return n == 1 ? "1 " + what : n + " " + what + "s";
     }
 
-    /** What is steered around, by the switches: Blitzer, Sperrungen, or both ([or]: "oder", else "und"). */
+    /** What is steered around, by the switches (and the card's button): Blitzer, Sperrungen, or both ([or]: "oder", else "und"). */
     private static String whatDe(boolean or) {
-        if (BlitzerDe.AVOID && BlitzerDe.AVOID_CLOSURES) return or ? "Blitzer oder Sperrungen" : "Blitzer und Sperrungen";
+        boolean closures = BlitzerDe.AVOID_CLOSURES || System.currentTimeMillis() < BlitzerDe.closuresForcedUntil;
+        if (BlitzerDe.AVOID && closures) return or ? "Blitzer oder Sperrungen" : "Blitzer und Sperrungen";
         return BlitzerDe.AVOID ? "Blitzer" : "Sperrungen";
+    }
+
+    /** A note, every time (the card's button asked for it). */
+    private static void tell(String text) {
+        android.util.Log.i("Blitzer", "steer: " + text);
+        MAIN.post(() -> {
+            Context c = App.context();
+            if (c != null) Toast.makeText(c, "⛔ " + text, Toast.LENGTH_LONG).show();
+        });
     }
 
     /** A note, once per [key]: Maps refreshes its directions now and then, and each refresh comes back here. */
