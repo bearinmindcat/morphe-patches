@@ -639,8 +639,8 @@ public final class BlitzerSettings extends Activity {
     private void buildCard(LinearLayout body) {
         heading(body, BlitzerDe.t("Was es zeigt", "What it shows"));
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zähler und Status", "Counts and status"),
-                BlitzerDe.t("Blitzer und Gefahren in Sicht, was gerade passiert, ein Schalter für die Blitzer auf der Karte. Antippen: neu laden (eine Warnung zuklappen), lange drücken: stumm, Liste, melden, Einstellungen",
-                        "Cameras and hazards in view, what is going on, a switch for the cameras on the map. Tap: reload (fold a warning), long press: mute, list, report, settings"));
+                BlitzerDe.t("Blitzer und Gefahren in Sicht, was gerade passiert, ein Schalter für die Blitzer auf der Karte. Eine neue Warnung zeigt es 5 Sekunden über die ganze Breite, dann klein oben rechts bis du vorbei bist. Antippen: groß oder klein (ohne Warnung: neu laden), lange drücken: stumm, Liste, melden, Einstellungen",
+                        "Cameras and hazards in view, what is going on, a switch for the cameras on the map. A new warning shows it across the screen for 5 seconds, then small at the top right until you pass. Tap: big or small (without a warning: reload), long press: mute, list, report, settings"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung auf der Karte oben rechts", "Warning on the card at the top right"),
                 BlitzerDe.t("Die Karte klappt auf: Symbol, Meter (zählen live herunter), was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
                         "The card opens: symbol, metres (counting down live), what it is, since when, your speed. Off: only the preview, chime and voice"));

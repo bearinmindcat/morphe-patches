@@ -181,7 +181,68 @@ final class BlitzerBanner {
         render();
     }
 
-    private static boolean folding;
+    private static boolean folding, wide;
+    private static long wideFor = Long.MIN_VALUE;
+    private static android.animation.ValueAnimator widener;
+    private static final Runnable NARROW = () -> setWide(false, false);
+
+    /**
+     * The card over the screen's width ([on]) or back to its own size at its place, its right edge staying where it
+     * is; [auto]: for 5 seconds (a new warning), else until tapped again.
+     */
+    private static void setWide(boolean on, boolean auto) {
+        LinearLayout b = box.get();
+        if (b == null || !(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        View parent = (View) b.getParent();
+        if (parent == null || parent.getWidth() == 0) return;
+        BlitzerDe.MAIN.removeCallbacks(NARROW);
+        wide = on;
+        if (on && auto) BlitzerDe.MAIN.postDelayed(NARROW, 5000);
+        Trace.event("card " + (on ? "wide" : "small") + (auto ? " (5 s)" : ""));
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+        int edge = dp(b.getContext(), 8);
+        int from = b.getWidth();
+        int to;
+        if (on) {
+            // Right edge where it is (gravity right, or its left margin plus width), the left edge near the screen's.
+            int right = (lp.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT ? parent.getWidth() - lp.rightMargin : b.getRight();
+            to = Math.max(from, right - edge);
+        } else {
+            int keep = lp.width;
+            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+            b.measure(View.MeasureSpec.makeMeasureSpec(parent.getWidth(), View.MeasureSpec.AT_MOST),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            to = b.getMeasuredWidth();
+            lp.width = keep;
+        }
+        if (widener != null) widener.cancel();
+        if ((lp.gravity & Gravity.HORIZONTAL_GRAVITY_MASK) != Gravity.RIGHT) {
+            // A card kept by its left side (never moved here since): from now on by its right edge.
+            lp.rightMargin = Math.max(0, parent.getWidth() - b.getRight());
+            lp.leftMargin = 0;
+            lp.gravity = Gravity.TOP | Gravity.RIGHT;
+        }
+        final int end = to;
+        widener = android.animation.ValueAnimator.ofInt(from, to);
+        widener.setDuration(320);
+        widener.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        widener.addUpdateListener(an -> {
+            FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) b.getLayoutParams();
+            l.width = (Integer) an.getAnimatedValue();
+            b.setLayoutParams(l);
+        });
+        widener.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator an) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                if (cancelled) return;
+                FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) b.getLayoutParams();
+                l.width = on ? end : ViewGroup.LayoutParams.WRAP_CONTENT;
+                b.setLayoutParams(l);
+            }
+        });
+        widener.start();
+    }
     private static android.animation.ValueAnimator folder;
 
     /**
@@ -250,6 +311,8 @@ final class BlitzerBanner {
         int alpha = Math.round(255 * BlitzerDe.CARD_ALPHA_PERCENT[BlitzerDe.CARD_ALPHA] / 100f);
         if (!warn) {
             if (warnPart.getVisibility() == View.VISIBLE && !folding) fold(warnPart, false);
+            if (wide) setWide(false, false);
+            wideFor = Long.MIN_VALUE;
             bg.setColor((alpha << 24) | 0x202124);
             bg.setStroke(dp(a, 1), 0xFF5F6368);
             ink(chipMain, 0xFFFFFFFF);
@@ -292,6 +355,11 @@ final class BlitzerBanner {
         ink(sub, last ? ink : 0xFFBDC1C6);
         ink(status, last ? ink : 0xFFBDC1C6);
         if (warnPart.getVisibility() != View.VISIBLE || folding) fold(warnPart, true);
+        // A new warning: the card spreads over the screen's width for 5 seconds, then goes back to its corner.
+        if (current != wideFor) {
+            wideFor = current;
+            setWide(true, true);
+        }
         count(metres, item, last ? hStretch : 0);
         // A new warning: the card pulses once.
         if (alert && alertId != pulsedId) {
@@ -650,7 +718,7 @@ final class BlitzerBanner {
                 c.setClickable(true);
                 c.setLongClickable(true);
                 c.setOnClickListener(v -> {
-                    if (warnPart.getVisibility() == View.VISIBLE) fold();
+                    if (warnPart.getVisibility() == View.VISIBLE) setWide(!wide, false);
                     else tapped(a);
                 });
                 c.setOnLongClickListener(v -> {
@@ -976,6 +1044,10 @@ final class BlitzerBanner {
     // ---- helpers ----------------------------------------------------------------------------
 
     private static void removeAll() {
+        BlitzerDe.MAIN.removeCallbacks(NARROW);
+        if (widener != null) widener.cancel();
+        wide = false;
+        wideFor = Long.MIN_VALUE;
         if (counter != null) counter.cancel();
         shownMetres = -1;
         remove(box.get());
