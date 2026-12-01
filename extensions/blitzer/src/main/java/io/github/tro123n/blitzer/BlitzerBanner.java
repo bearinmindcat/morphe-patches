@@ -292,6 +292,38 @@ final class BlitzerBanner {
         });
         widener.start();
     }
+    /**
+     * The card itself. Its warning bar and divider fill its width, and Android measures a card of its own size with
+     * the whole screen as the limit -- so with a warning shown it took the screen's width and never got small again.
+     * Unless set wide (an exact width), it is now at most [cap] wide: a little more than without a warning.
+     */
+    private static final class Card extends LinearLayout {
+        private final int cap;
+
+        Card(Context context, int cap) {
+            super(context);
+            this.cap = cap;
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            if (View.MeasureSpec.getMode(widthSpec) != View.MeasureSpec.EXACTLY) {
+                int size = View.MeasureSpec.getSize(widthSpec);
+                // Never narrower than the counts row needs on its own (the card as it was without a warning).
+                int own = cap;
+                View counts = getChildCount() > 0 ? getChildAt(getChildCount() - 1) : null;
+                if (counts != null && counts.getVisibility() != View.GONE) {
+                    counts.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                    own = Math.max(cap, counts.getMeasuredWidth() + getPaddingLeft() + getPaddingRight());
+                }
+                int limit = View.MeasureSpec.getMode(widthSpec) == View.MeasureSpec.UNSPECIFIED ? own : Math.min(size, own);
+                widthSpec = View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST);
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+    }
+
     private static android.animation.ValueAnimator folder;
 
     /**
@@ -659,7 +691,7 @@ final class BlitzerBanner {
             DisplayMetrics dm = a.getResources().getDisplayMetrics();
             if ((BlitzerDe.CHIP || BlitzerDe.CARD || BlitzerDe.BADGE) && box.get() == null) {
                 float scale = new float[]{0.85f, 1f, 1.25f}[BlitzerDe.CARD_SIZE];
-                LinearLayout c = new LinearLayout(a);
+                LinearLayout c = new Card(a, Math.round(dp(a, 250) * scale));
                 c.setOrientation(LinearLayout.VERTICAL);
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(0xE6202124);

@@ -165,6 +165,30 @@ public final class Pins {
         return keep ? false : on;
     }
 
+    /** How many of our pins Maps' visibility filter would have dropped and were kept (for the recording). */
+    static volatile int keptFromFilter;
+    private static volatile boolean keptLogged;
+
+    /**
+     * From Maps' visibility filter for its places: while navigating it strips each place down and drops what is
+     * left without a reason to show -- all of Blitzer.de's pins, so they were gone once zoomed out. True for one of
+     * ours (the filter then hands it on unchanged), false for everything else (Maps filters it as before).
+     */
+    public static boolean ours(Object item) {
+        try {
+            if (!BlitzerDe.ON || !BlitzerDe.MAP || !Gps.navigatingNow()) return false;
+            if (!BlitzerDe.isPin(item)) return false;
+            keptFromFilter++;
+            if (!keptLogged && Trace.on()) {
+                keptLogged = true;
+                Trace.event("maps: visibility filter keeps the pins while navigating");
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** The tile zoom Maps' generator asked its places at last (for the recording). */
     static volatile int lastTileZoom = -1;
 

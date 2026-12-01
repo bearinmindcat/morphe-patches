@@ -1,9 +1,11 @@
 package io.github.tro123n.blitzer.patches
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.BytecodePatchContext
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -466,6 +468,40 @@ internal fun BytecodePatchContext.hookPins() {
         logger.info("Blitzer.de: pins at the camera's zoom while navigating ($owner->${ref.name})")
     } catch (e: Throwable) {
         logger.info("Blitzer.de: pins at the camera's zoom while navigating: not found (${e.message})")
+    }
+    // Before labelling, the generator hands each place through Maps' visibility filter (made in run(), its failure
+    // logged as "Failed to instantiate visibility filter"): a Function taking and giving back a place. While
+    // navigating it strips each place and drops what has no reason left to show -- all of ours, so the pins were
+    // gone once zoomed out. PINS.ours: one of ours goes on unchanged; everything else is filtered as before.
+    try {
+        val runDef = classDefBy(generatorType).methods.single { it.name == "run" && params(it).isEmpty() }
+        val made = runDef.code().filter { it.opcode == Opcode.NEW_INSTANCE || it.opcode == Opcode.INVOKE_DIRECT || it.opcode == Opcode.INVOKE_DIRECT_RANGE }
+            .mapNotNull { (it.ref() as? TypeReference)?.type ?: it.methodRef()?.takeIf { r -> r.name == "<init>" }?.definingClass }
+            .distinct()
+        val filters = made.mapNotNull { type ->
+            val def = classDefByOrNull(type) ?: return@mapNotNull null
+            if ("Ljava/util/function/Function;" !in def.interfaces) return@mapNotNull null
+            def.methods.singleOrNull { m -> m.implementation != null && m.returnType == itemType && params(m) == listOf(itemType) }?.let { type to it }
+        }
+        val (owner, ref) = filters.singleOrNull() ?: throw PatchException("found ${filters.size} visibility filters ${filters.map { it.first }}")
+        val method = mutableClassDefBy(owner).methods.single { it.name == ref.name && params(it) == listOf(itemType) && it.returnType == itemType }
+        val impl = method.implementation!!
+        val self = impl.registerCount - 2
+        if (self < 1 || self + 1 > 15) throw PatchException("the visibility filter has no room")
+        val at = method.afterForeignHooks()
+        method.addInstructionsWithLabels(
+            at,
+            """
+                invoke-static { p1 }, $PINS->ours(Ljava/lang/Object;)Z
+                move-result v0
+                if-eqz v0, :blitzer_filter
+                return-object p1
+            """,
+            ExternalLabel("blitzer_filter", impl.instructions.elementAt(at)),
+        )
+        logger.info("Blitzer.de: navigation keeps the pins ($owner->${ref.name})")
+    } catch (e: Throwable) {
+        logger.info("Blitzer.de: navigation keeps the pins: not found (${e.message})")
     }
 }
 

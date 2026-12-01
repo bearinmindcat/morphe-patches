@@ -22,7 +22,7 @@ public final class Trace {
     private static final ArrayDeque<String> LINES = new ArrayDeque<>();
     private static final int MAX = 20000;
     private static final long LIMIT_MS = 15 * 60_000L;
-    private static int lastLabelled, stutters;
+    private static int lastLabelled, lastKept, stutters;
 
     static boolean on() {
         return on;
@@ -95,13 +95,14 @@ public final class Trace {
             try {
                 BlitzerDe.View v = BlitzerDe.currentView();
                 int labelled = BlitzerDe.labelled();
-                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d generator=%s route=%s card=%s",
+                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s",
                         Gps.navigatingNow(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.tilt),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.bearing),
-                        Pins.drawn(), labelled - lastLabelled, Pins.seen() ? "ja" : "nein",
+                        Pins.drawn(), labelled - lastLabelled, Pins.keptFromFilter - lastKept, Pins.seen() ? "ja" : "nein",
                         BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state()));
                 lastLabelled = labelled;
+                lastKept = Pins.keptFromFilter;
             } catch (Throwable t) {
                 add("tick: " + t);
             }

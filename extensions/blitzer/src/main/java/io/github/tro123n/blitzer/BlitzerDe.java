@@ -2975,6 +2975,13 @@ public final class BlitzerDe {
         return PIN_ZOOMS[Math.max(0, Math.min(PIN_ZOOMS.length - 1, PIN_ZOOM))];
     }
 
+    /** Whether Maps' place [item] (or its copy) is one of the pins handed to Maps. */
+    static boolean isPin(Object item) {
+        if (item == null) return false;
+        Object key = pinKeyOf(item);
+        return key != null && pinKeys.contains(key);
+    }
+
     /** How often Maps' own label builder took up one of our pins (racy, for the log and the tests). */
     private static volatile int labelled;
 
