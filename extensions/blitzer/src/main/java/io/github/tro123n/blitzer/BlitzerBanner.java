@@ -418,11 +418,108 @@ final class BlitzerBanner {
         folder.start();
     }
 
+    // ---- only over the map --------------------------------------------------------------------
+
+    /** Whether a page of Maps' lies over the map (its settings, the search, a sheet pulled up): the card steps away. */
+    private static boolean covered;
+
+    /** Twice a second while the card is there, and as Maps lays its screen out anew: is the map still what shows? */
+    private static final Runnable COVER = new Runnable() {
+        @Override public void run() {
+            BlitzerDe.MAIN.removeCallbacks(this);
+            Activity a = host.get();
+            if (a == null || box.get() == null) return;
+            checkCovered(a);
+            BlitzerDe.MAIN.postDelayed(this, 500);
+        }
+    };
+    private static boolean coverSoon;
+    /** After a new layout (a page opens or closes): looked at a moment later, once for a burst of layouts. */
+    private static final Runnable COVER_SOON = () -> {
+        coverSoon = false;
+        Activity a = host.get();
+        if (a != null && box.get() != null) checkCovered(a);
+    };
+    private static final android.view.ViewTreeObserver.OnGlobalLayoutListener LAID_OUT = () -> {
+        if (coverSoon) return;
+        coverSoon = true;
+        BlitzerDe.MAIN.postDelayed(COVER_SOON, 120);
+    };
+
+    private static void checkCovered(Activity a) {
+        boolean now;
+        try {
+            now = !mapShows(a);
+        } catch (Throwable t) {
+            now = false;
+        }
+        if (now == covered) return;
+        covered = now;
+        Trace.event(now ? "card: hidden, a page lies over the map" : "card: back, the map shows");
+        render();
+        TextView sb = searchButton.get();
+        if (sb != null && now) sb.setVisibility(View.GONE);
+        Glow g = edge.get();
+        if (g != null && now) g.setVisibility(View.GONE);
+        if (!now) updateChip();
+    }
+
+    /**
+     * Whether Maps' map is what the screen shows: its surface shown, and nothing opaque drawn over most of it -- a
+     * page of Maps' own (settings, the search, a sheet pulled all the way up) is a view above the map's branch.
+     */
+    private static boolean mapShows(Activity a) {
+        View s = NavPins.mapSurface(a);
+        if (s == null || !s.isShown()) return false;
+        android.graphics.Rect map = new android.graphics.Rect();
+        if (!s.getGlobalVisibleRect(map) || map.isEmpty()) return false;
+        long need = (long) map.width() * map.height() * 8 / 10;
+        View child = s;
+        android.view.ViewParent p = s.getParent();
+        while (p instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) p;
+            int at = g.indexOfChild(child);
+            for (int i = at + 1; i < g.getChildCount(); i++) {
+                if (coversMap(g.getChildAt(i), map, need, 0)) return false;
+            }
+            child = g;
+            p = g.getParent();
+        }
+        return true;
+    }
+
+    /** Whether [v] (or a view in it) is opaque, shown and covers [need] of the map's area [map]. */
+    private static boolean coversMap(View v, android.graphics.Rect map, long need, int depth) {
+        if (v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.9f || depth > 12) return false;
+        if (v == box.get() || v == searchButton.get() || v == edge.get()) return false;
+        android.graphics.Rect r = new android.graphics.Rect();
+        if (!v.getGlobalVisibleRect(r) || !r.intersect(map) || (long) r.width() * r.height() < need) return false;
+        if (opaque(v)) return true;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (coversMap(g.getChildAt(i), map, need, depth + 1)) return true;
+        }
+        return false;
+    }
+
+    private static boolean opaque(View v) {
+        android.graphics.drawable.Drawable bg = v.getBackground();
+        if (bg instanceof android.graphics.drawable.ColorDrawable) {
+            return android.graphics.Color.alpha(((android.graphics.drawable.ColorDrawable) bg).getColor()) >= 235 && bg.getAlpha() >= 235;
+        }
+        if (bg != null && bg.getOpacity() == android.graphics.PixelFormat.OPAQUE) return true;
+        return v.isOpaque() && !(v instanceof android.view.SurfaceView) && !(v instanceof android.view.TextureView);
+    }
+
     /** Draws the card from what is kept: open for a warning or what lies ahead, else the counts alone. */
     private static void render() {
         Activity a = host.get();
         LinearLayout b = box.get();
         if (a == null || b == null || b.getParent() == null) return;
+        if (covered) {
+            show(b, View.GONE);
+            return;
+        }
         boolean alert = alertOn && BlitzerDe.CARD, ahead = aheadOn && BlitzerDe.BADGE;
         long current = alertOn ? alertId : Double.doubleToLongBits(hColor) ^ hEmoji.hashCode();
         if (current == foldedFor) alert = ahead = false;
@@ -642,7 +739,7 @@ final class BlitzerBanner {
             return;
         }
         Activity a = host.get();
-        if (a == null || a.isFinishing() || !isMapsScreen(a)) return;
+        if (a == null || a.isFinishing() || !isMapsScreen(a) || covered) return;
         try {
             Glow g = current;
             if (g == null || g.getParent() == null) {
@@ -895,6 +992,9 @@ final class BlitzerBanner {
                 decor.addView(c, lp);
                 c.post(() -> keepOnScreen(c));
                 box = new WeakReference<>(c);
+                covered = false;
+                decor.getViewTreeObserver().addOnGlobalLayoutListener(LAID_OUT);
+                BlitzerDe.MAIN.postDelayed(COVER, 300);
                 updateChip();
                 render();
             }
@@ -926,7 +1026,7 @@ final class BlitzerBanner {
     private static void updateChip() {
         TextView sb = searchButton.get();
         if (sb != null) {
-            boolean show = BlitzerDe.searchable();
+            boolean show = !covered && BlitzerDe.searchable();
             if (show != (sb.getVisibility() == View.VISIBLE)) {
                 sb.setVisibility(show ? View.VISIBLE : View.GONE);
                 if (show) sb.post(() -> keepOnScreen(sb));
@@ -1205,6 +1305,14 @@ final class BlitzerBanner {
 
     private static void removeAll() {
         BlitzerDe.MAIN.removeCallbacks(NARROW);
+        BlitzerDe.MAIN.removeCallbacks(COVER);
+        BlitzerDe.MAIN.removeCallbacks(COVER_SOON);
+        coverSoon = false;
+        try {
+            LinearLayout old = box.get();
+            if (old != null && old.getRootView() != null) old.getRootView().getViewTreeObserver().removeOnGlobalLayoutListener(LAID_OUT);
+        } catch (Throwable ignored) {
+        }
         if (widener != null) widener.cancel();
         wide = false;
         wideFor = Long.MIN_VALUE;

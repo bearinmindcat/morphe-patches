@@ -540,6 +540,16 @@ final class NavPins {
         }
     }
 
+    /** Main thread: the map's surface in [a] (the largest SurfaceView or TextureView), or null when none is shown. */
+    static View mapSurface(Activity a) {
+        View s = surface.get();
+        if (s == null || !s.isAttachedToWindow() || s.getRootView() != a.getWindow().getDecorView()) {
+            s = largestSurface(a.getWindow().getDecorView(), null);
+            if (s != null) surface = new WeakReference<>(s);
+        }
+        return s;
+    }
+
     private static View largestSurface(View v, View best) {
         if ((v instanceof SurfaceView || v instanceof TextureView) && v.isShown() && v.getWidth() > 0 && v.getHeight() > 0) {
             if (best == null || (long) v.getWidth() * v.getHeight() > (long) best.getWidth() * best.getHeight()) best = v;
