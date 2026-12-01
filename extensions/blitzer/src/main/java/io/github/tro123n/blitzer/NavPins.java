@@ -74,9 +74,13 @@ final class NavPins {
         return BlitzerDe.ON && BlitzerDe.NAV_PINS && (BlitzerDe.MAP || WazeAlerts.MAP) && Gps.navigatingNow();
     }
 
-    /** Whether the closures' lines should be drawn over the map. */
+    /**
+     * Whether the closures' lines should be drawn over the map: only when Maps' map engine cannot draw them itself
+     * (drawn over the map they lag a frame behind it and lie over its labels).
+     */
     static boolean wantLines() {
-        return BlitzerDe.ON && BlitzerDe.MAP && BlitzerDe.CLOSURE_LINES && (BlitzerDe.HAZARDS & BlitzerLines.closureBit()) != 0;
+        return BlitzerDe.ON && BlitzerDe.MAP && BlitzerDe.CLOSURE_LINES && (BlitzerDe.HAZARDS & BlitzerLines.closureBit()) != 0
+                && BlitzerLines.hooked() && !BlitzerLines.onMapReady();
     }
 
     static boolean wanted() {

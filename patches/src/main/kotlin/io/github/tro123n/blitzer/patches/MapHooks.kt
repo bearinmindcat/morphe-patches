@@ -905,6 +905,10 @@ internal fun BytecodePatchContext.hookClosureLines() {
             return-object v0
         """,
     )
+    // Showing a drawn line: the handle's one no-argument call besides the two that take it off (Maps calls it right
+    // after drawing; without it a line is made but never shown).
+    val shows = classDefBy(handle).methods.filter { it.parameterTypes.isEmpty() && it.returnType == "V" && it.name != removeFirst && it.name != removeThen }
+    val show = shows.singleOrNull()?.name ?: missing("showing a drawn line (${shows.map { it.name }})")
     replaceStub(
         LINES, "draw", listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "I"), "Ljava/lang/Object;", 4,
         """
@@ -912,6 +916,9 @@ internal fun BytecodePatchContext.hookClosureLines() {
             check-cast p1, $polyline
             invoke-virtual { p0, p1, p2 }, ${base.type}->${drawRef.name}(${polyline}I)$handle
             move-result-object v0
+            if-eqz v0, :blitzer_none
+            invoke-interface { v0 }, $handle->$show()V
+            :blitzer_none
             return-object v0
         """,
     )
@@ -924,6 +931,11 @@ internal fun BytecodePatchContext.hookClosureLines() {
             return-void
         """,
     )
+    try {
+        hookLinesOnMap(base, kind, polyline, handle, show)
+    } catch (e: Exception) {
+        logger.info("Blitzer.de: closure lines in the map itself: not found (${e.message})")
+    }
     // Whenever Maps makes a line helper: what it is made of, for ours.
     val made = mutableClassDefBy(base.type).methods.single { it.name == "<init>" && it.parameterNames() == ctorParams }
     val regs = made.implementation!!.registerCount
@@ -932,6 +944,204 @@ internal fun BytecodePatchContext.hookClosureLines() {
     logger.info(
         "Blitzer.de: closure lines through ${kind.type} (${base.type}->${drawRef.name}), points $point->${pointOf.name}, " +
             "line $polyline->${lineOf.name}, removal $handle->$removeFirst/$removeThen",
+    )
+}
+
+/**
+ * The closures' lines drawn by Maps' own map engine, as Maps draws its own coloured lines (no line helper of Maps'
+ * needed, which not every session makes): Maps' label manager (taken as Maps hands it its labels) makes a group with
+ * the options Maps' helper gives its line groups; the helper's own line maker puts our line into it, in a style of
+ * three strokes (Maps' line style builder: outer, middle, inner, each with its widths by zoom); the group is shown.
+ * Everything is found from Maps' helper: its many-lines method (options, label manager, group), its line maker (the
+ * style holder it caches), its colour kind's style method (the style builder).
+ */
+private fun BytecodePatchContext.hookLinesOnMap(base: ClassDef, kind: ClassDef, polyline: String, handle: String, show: String) {
+    fun missing(what: String): Nothing = throw PatchException(what)
+    fun refs(m: Method) = m.implementation?.instructions?.toList() ?: emptyList()
+    val sparse = "Landroid/util/SparseArray;"
+
+    // The line maker: (group, polyline, int, int) -> void; its style cache (a SparseArray) and the style holder it makes.
+    val maker = base.methods.singleOrNull {
+        it.implementation != null && !isStatic(it.accessFlags) && it.returnType == "V" &&
+            it.parameterNames().let { p -> p.size == 4 && p[1] == polyline && p[2] == "I" && p[3] == "I" }
+    } ?: missing("the line maker")
+    if (!isPublic(maker.accessFlags)) missing("public line maker")
+    val groupInterface = maker.parameterNames()[0]
+    val makerCode = refs(maker)
+    val cache = makerCode.firstNotNullOfOrNull { i ->
+        i.fieldOf()?.takeIf { i.opcode == Opcode.IGET_OBJECT && it.definingClass == base.type && it.type == sparse }
+    } ?: missing("the style cache")
+    val holderAt = makerCode.indexOfFirst { it.opcode == Opcode.NEW_INSTANCE }
+    if (holderAt < 0) missing("the style holder")
+    val holderType = ((makerCode[holderAt] as ReferenceInstruction).reference as TypeReference).type
+    val holderInit = makerCode.drop(holderAt).firstNotNullOfOrNull { i ->
+        i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_DIRECT && it.definingClass == holderType && it.name == "<init>" && it.parameterTypes.size == 1 }
+    } ?: missing("the style holder's constructor")
+    val styleType = holderInit.parameterNames()[0]
+
+    // The style builder: in the class of the colour kind's style method's static call, (int x3, list, kind, string, int[] x4).
+    val styleOf = kind.methods.single { it.implementation != null && !isStatic(it.accessFlags) && it.parameterNames() == listOf("I") }
+    val styleCall = refs(styleOf).firstNotNullOfOrNull { i -> i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_STATIC } }
+        ?: missing("the colour style call")
+    val builderClass = classDefBy(styleCall.definingClass)
+    val builder = builderClass.methods.singleOrNull {
+        isStatic(it.accessFlags) && it.returnType == styleType && it.parameterNames().let { p ->
+            p.size == 10 && p[0] == "I" && p[1] == "I" && p[2] == "I" && p[3] == "Ljava/util/List;" && p[5] == "Ljava/lang/String;" &&
+                p.subList(6, 10).all { t -> t == "[I" }
+        }
+    } ?: missing("the style builder")
+    if (!isPublic(builder.accessFlags)) missing("public style builder")
+    val capType = builder.parameterNames()[4]
+    val cap = kind.methods.firstOrNull { it.name == "<clinit>" }?.let { refs(it) }?.firstNotNullOfOrNull { i ->
+        i.fieldOf()?.takeIf { i.opcode == Opcode.SGET_OBJECT && it.type == capType }
+    } ?: missing("the colour kind's line kind")
+
+    // The many-lines method: options builder start, its two settings, build, the label manager's group, the group's end.
+    val many = base.methods.singleOrNull { it.implementation != null && it.parameterNames() == listOf("Ljava/util/List;") && it.returnType == handle }
+        ?: missing("the many-lines method")
+    val code = refs(many)
+    val start = code.firstNotNullOfOrNull { i ->
+        i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_STATIC && it.parameterTypes.isEmpty() && it.returnType.startsWith("L") && !it.returnType.startsWith("Ljava/") }
+    } ?: missing("the options builder")
+    val options = start.returnType
+    var set1: Pair<FieldReference, MethodReference>? = null
+    var set2: Pair<FieldReference, MethodReference>? = null
+    for (k in 0 until code.size - 1) {
+        val f = code[k].fieldOf()?.takeIf { code[k].opcode == Opcode.SGET_OBJECT } ?: continue
+        val m = code[k + 1].methodOf() ?: continue
+        if (code[k + 1].opcode == Opcode.INVOKE_VIRTUAL && m.definingClass == options && m.parameterNames() == listOf(f.type) && m.returnType == "V") set1 = f to m
+        if (code[k + 1].opcode == Opcode.INVOKE_STATIC && m.parameterNames() == listOf(options, f.type) && m.returnType == "V") set2 = f to m
+    }
+    val (field1, setter1) = set1 ?: missing("the options' encoding")
+    val build = code.firstNotNullOfOrNull { i ->
+        i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_VIRTUAL && it.definingClass == options && it.parameterTypes.isEmpty() && it.returnType.startsWith("L") }
+    } ?: missing("building the options")
+    val group = code.firstNotNullOfOrNull { i ->
+        i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_VIRTUAL && it.parameterNames() == listOf(build.returnType) && it.returnType.startsWith("L") }
+    } ?: missing("the label manager's group")
+    val labels = group.definingClass
+    val groupType = group.returnType
+    val finish = code.firstNotNullOfOrNull { i ->
+        i.methodOf()?.takeIf { i.opcode == Opcode.INVOKE_VIRTUAL && it.definingClass == groupType && it.parameterTypes.isEmpty() && it.returnType == handle }
+    } ?: missing("the group's end")
+    // The label manager hands its labels through one method taking one thing and giving a handle: there it is taken.
+    val hands = classDefBy(labels).methods.filter {
+        it.implementation != null && !isStatic(it.accessFlags) && it.parameterTypes.size == 1 && it.returnType == handle
+    }
+    val hand = hands.singleOrNull() ?: missing("the label manager's labels (${hands.size})")
+
+    // What the stubs call must be reachable from the extension.
+    for (t in listOf(base.type, kind.type, holderType, styleType, builderClass.type, capType, options, start.definingClass, field1.definingClass,
+            labels, groupType, groupInterface, handle) + listOfNotNull(set2?.first?.definingClass, set2?.second?.definingClass)) {
+        val c = mutableClassDefBy(t)
+        if (!AccessFlags.PUBLIC.isSet(c.accessFlags)) c.accessFlags = c.accessFlags or AccessFlags.PUBLIC.value
+    }
+    for (m in listOf(start, setter1, build, group, finish) + listOfNotNull(set2?.second)) {
+        val def = classDefBy(m.definingClass).methods.firstOrNull { it.name == m.name && it.parameterNames() == m.parameterNames() && it.returnType == m.returnType }
+        if (def == null || !isPublic(def.accessFlags)) missing("public ${m.definingClass}->${m.name}")
+    }
+    mutableClassDefBy(holderType).methods.single { it.name == "<init>" && it.parameterNames() == listOf(styleType) }.apply {
+        if (!AccessFlags.PUBLIC.isSet(accessFlags)) accessFlags = (accessFlags and (AccessFlags.PRIVATE.value or AccessFlags.PROTECTED.value).inv()) or AccessFlags.PUBLIC.value
+    }
+    mutableClassDefBy(base.type).fields.single { it.name == cache.name && it.type == sparse }.apply {
+        if (!AccessFlags.PUBLIC.isSet(accessFlags)) accessFlags = (accessFlags and (AccessFlags.PRIVATE.value or AccessFlags.PROTECTED.value).inv()) or AccessFlags.PUBLIC.value
+    }
+
+    // A helper of ours without a map: only its caches, all the line maker needs.
+    val mutableBase = mutableClassDefBy(base.type)
+    if (mutableBase.methods.none { it.name == "<init>" && it.parameterTypes.isEmpty() }) {
+        val inits = base.fields.filter { !isStatic(it.accessFlags) && it.type == sparse }.joinToString("\n") { f ->
+            "new-instance v0, $sparse\ninvoke-direct { v0 }, $sparse-><init>()V\niput-object v0, p0, ${base.type}->${f.name}:$sparse"
+        }
+        mutableBase.methods.add(
+            ImmutableMethod(
+                base.type, "<init>", emptyList(), "V", AccessFlags.PUBLIC.value or AccessFlags.CONSTRUCTOR.value, null, null,
+                MutableMethodImplementation(2),
+            ).toMutable().apply {
+                addInstructions(0, "invoke-direct { p0 }, Ljava/lang/Object;-><init>()V\n$inits\nreturn-void")
+            },
+        )
+    }
+
+    replaceStub(LINES, "newOwnHelper", emptyList(), "Ljava/lang/Object;", 1,
+        """
+            new-instance v0, ${kind.type}
+            invoke-direct { v0 }, ${base.type}-><init>()V
+            return-object v0
+        """,
+    )
+    replaceStub(LINES, "style", listOf("I", "I", "I", "[I", "[I", "[I", "[I"), "Ljava/lang/Object;", 17,
+        """
+            move/from16 v0, p0
+            move/from16 v1, p1
+            move/from16 v2, p2
+            invoke-static { }, $IMMUTABLE_LIST->of()$IMMUTABLE_LIST
+            move-result-object v3
+            sget-object v4, ${cap.definingClass}->${cap.name}:${cap.type}
+            const/4 v5, 0x0
+            move-object/from16 v6, p5
+            move-object/from16 v7, p4
+            move-object/from16 v8, p3
+            move-object/from16 v9, p6
+            invoke-static/range { v0 .. v9 }, ${builderClass.type}->${builder.name}(IIILjava/util/List;${capType}Ljava/lang/String;[I[I[I[I)$styleType
+            move-result-object v0
+            return-object v0
+        """,
+    )
+    replaceStub(LINES, "putStyle", listOf("Ljava/lang/Object;", "I", "Ljava/lang/Object;"), "V", 5,
+        """
+            check-cast p0, ${base.type}
+            check-cast p2, $styleType
+            new-instance v0, $holderType
+            invoke-direct { v0, p2 }, $holderType-><init>($styleType)V
+            iget-object v1, p0, ${base.type}->${cache.name}:$sparse
+            invoke-virtual { v1, p1, v0 }, $sparse->put(ILjava/lang/Object;)V
+            return-void
+        """,
+    )
+    val set2Smali = set2?.let { (f, m) ->
+        "sget-object v1, ${f.definingClass}->${f.name}:${f.type}\ninvoke-static { v0, v1 }, ${m.definingClass}->${m.name}($options${f.type})V"
+    } ?: ""
+    replaceStub(LINES, "group", listOf("Ljava/lang/Object;"), "Ljava/lang/Object;", 3,
+        """
+            invoke-static { }, ${start.definingClass}->${start.name}()$options
+            move-result-object v0
+            sget-object v1, ${field1.definingClass}->${field1.name}:${field1.type}
+            invoke-virtual { v0, v1 }, $options->${setter1.name}(${field1.type})V
+            $set2Smali
+            invoke-virtual { v0 }, $options->${build.name}()${build.returnType}
+            move-result-object v0
+            check-cast p0, $labels
+            invoke-virtual { p0, v0 }, $labels->${group.name}(${build.returnType})$groupType
+            move-result-object v0
+            return-object v0
+        """,
+    )
+    replaceStub(LINES, "add", listOf("Ljava/lang/Object;", "Ljava/lang/Object;", "Ljava/lang/Object;", "I"), "V", 5,
+        """
+            check-cast p0, ${base.type}
+            check-cast p1, $groupInterface
+            check-cast p2, $polyline
+            const/4 v0, 0x0
+            invoke-virtual { p0, p1, p2, p3, v0 }, ${base.type}->${maker.name}(${groupInterface}${polyline}II)V
+            return-void
+        """,
+    )
+    replaceStub(LINES, "finish", listOf("Ljava/lang/Object;"), "Ljava/lang/Object;", 2,
+        """
+            check-cast p0, $groupType
+            invoke-virtual { p0 }, $groupType->${finish.name}()$handle
+            move-result-object v0
+            invoke-interface { v0 }, $handle->$show()V
+            return-object v0
+        """,
+    )
+    val handing = mutableClassDefBy(labels).methods.single { it.name == hand.name && it.parameterNames() == hand.parameterNames() && it.returnType == handle }
+    handing.addInstructions(0, "invoke-static/range { p0 .. p0 }, $LINES->labels(Ljava/lang/Object;)V")
+    replaceStub(LINES, "onMap", emptyList(), "Z", 1, "const/4 v0, 0x1\nreturn v0")
+    logger.info(
+        "Blitzer.de: closure lines in the map itself (labels $labels->${hand.name}, group ${group.name}/${finish.name}, maker ${maker.name}, " +
+            "style ${builderClass.type}->${builder.name}, holder $holderType, show $show)",
     )
 }
 

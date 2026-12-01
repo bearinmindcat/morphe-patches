@@ -105,12 +105,12 @@ public final class Trace {
             try {
                 BlitzerDe.View v = BlitzerDe.currentView();
                 int labelled = BlitzerDe.labelled();
-                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s waze=%s",
+                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s lines=%s waze=%s",
                         Gps.navigatingNow(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.tilt),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.bearing),
                         Pins.drawn(), labelled - lastLabelled, Pins.keptFromFilter - lastKept, Pins.seen() ? "ja" : "nein",
-                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state(), NavPins.state(), WazeAlerts.traceState()));
+                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state(), NavPins.state(), BlitzerLines.state(), WazeAlerts.traceState()));
                 lastLabelled = labelled;
                 lastKept = Pins.keptFromFilter;
             } catch (Throwable t) {
