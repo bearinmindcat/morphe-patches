@@ -356,8 +356,8 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_HAZARDS: return BlitzerDe.t("Auf der Karte, warnen, Warnabstand", "On the map, warning, distance");
             case PAGE_BLITZER_WARN: return BlitzerDe.t("Ton, Ansage, Lautstärke, Vibration, Rand blinken, Hintergrund, stumm, Länder",
                     "Chime, voice, volume, vibration, flashing edges, background, mute, countries");
-            case PAGE_BLITZER_CARD: return BlitzerDe.t("Zähler, Warnung, Vorschau, Position, Größe, Deckkraft, letzte Meter, Farbe",
-                    "Counts, warning, preview, position, size, opacity, last metres, colour");
+            case PAGE_BLITZER_CARD: return BlitzerDe.t("Zeile, Warnung, Vorschau, Position, Größe, Aussehen, letzte Meter, Farbe",
+                    "Line, warning, preview, position, size, look, last metres, colour");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("Liste der Route, Alternativrouten, Route einfärben", "The route's list, alternatives, route colour");
             case PAGE_BLITZER_WAZE: return BlitzerDe.t("Waze-Meldungen blau dazu, nur hier", "Waze's alerts in blue, only here");
             case PAGE_BLITZER_DATA: return BlitzerDe.t("Der Karte folgen, Suchknopf, Live, Neuladen, Datensparen, offline, Sprache",
@@ -616,7 +616,7 @@ public final class BlitzerSettings extends Activity {
                 });
         int mutedCount = BlitzerDe.stringSet(this, BlitzerDe.KEY_MUTED).size();
         blitzerAction(body, BlitzerDe.t("Stummgeschaltete Blitzer", "Muted cameras"),
-                mutedCount + BlitzerDe.t(" (lange auf die Karte oben rechts drücken zum Stummschalten; tippen: alle wieder an)",
+                mutedCount + BlitzerDe.t(" (lange auf das Kästchen oben rechts drücken zum Stummschalten; tippen: alle wieder an)",
                         " (long-press the card at the top right to mute one; tap: all on again)"), () -> {
                     if (mutedCount == 0) return;
                     confirm(BlitzerDe.t("Stummgeschaltete Blitzer", "Muted cameras"), BlitzerDe.t("Alle wieder warnen lassen?", "Warn about all of them again?"), () -> {
@@ -645,13 +645,13 @@ public final class BlitzerSettings extends Activity {
     private void buildCard(LinearLayout body) {
         heading(body, BlitzerDe.t("Was es zeigt", "What it shows"));
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zeile mit dem Wichtigsten", "Line with what matters"),
-                BlitzerDe.t("Auf der Karte: Blitzer und Gefahren in Sicht. Bei der Routenwahl: was auf der Route liegt (und auf den anderen). In der Navigation: was als Nächstes kommt. Darunter, wie aktuell die Daten sind (farbiger Punkt), daneben Neuladen und ein Schalter für die Pins. Antippen: Liste, stumm, suchen, melden, Einstellungen; lange drücken: das Menü",
-                        "On the map: cameras and hazards in view. Choosing a route: what lies on it (and on the others). Navigating: what comes next. Below, how fresh the data is (a coloured dot), beside it refresh and a switch for the pins. Tap: list, mute, search, report, settings; long press: the menu"));
-        blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung auf der Karte oben rechts", "Warning on the card at the top right"),
-                BlitzerDe.t("Die Karte klappt nach unten auf: Symbol, Meter (zählen live herunter), Limit, was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
+                BlitzerDe.t("Auf der Karte: Blitzer und Gefahren in Sicht. Bei der Routenwahl: was auf der Route liegt (und auf den anderen). In der Navigation: was als Nächstes kommt. Darunter, wie aktuell die Daten sind (farbiger Punkt); links Neuladen. Antippen: Liste, stumm, suchen, Pins an/aus, melden, Einstellungen; lange drücken: das Menü",
+                        "On the map: cameras and hazards in view. Choosing a route: what lies on it (and on the others). Navigating: what comes next. Below, how fresh the data is (a coloured dot); on the left, refresh. Tap: list, mute, search, pins on/off, report, settings; long press: the menu"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung im Kästchen", "Warning on the card"),
+                BlitzerDe.t("Das Kästchen klappt nach unten auf: Symbol, Meter (zählen live herunter), Limit, was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
                         "The card opens downwards: symbol, metres (counting down live), limit, what it is, since when, your speed. Off: only the preview, chime and voice"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD_BURST, BlitzerDe.t("Neue Warnung kurz breit", "New warning wide for a moment"),
-                BlitzerDe.t("Eine neue Warnung zieht die Karte 5 Sekunden über die Bildschirmbreite, danach steht sie wieder genau wie vorher. Antippen: breit oder schmal",
+                BlitzerDe.t("Eine neue Warnung zieht das Kästchen 5 Sekunden über die Bildschirmbreite, danach steht es wieder genau wie vorher. Antippen: breit oder schmal",
                         "A new warning spreads the card over the screen for 5 seconds, then it stands exactly as before again. Tap: wide or narrow"));
         blitzerSwitch(body, BlitzerDe.KEY_SPEED_CARD, BlitzerDe.t("Dein Tempo in der Warnung", "Your speed in the warning"),
                 BlitzerDe.t("Rot über dem Limit", "Red above the limit"));
@@ -664,23 +664,23 @@ public final class BlitzerSettings extends Activity {
 
         heading(body, BlitzerDe.t("Vorschau", "Preview"));
         blitzerSwitch(body, BlitzerDe.KEY_BADGE, BlitzerDe.t("Vorschau auf das Nächste", "Preview of what is next"),
-                BlitzerDe.t("Schon vor dem Warnabstand klappt die Karte oben rechts auf: Symbol und Meter bis zum nächsten Blitzer auf der Route. Braucht „Warnen“",
+                BlitzerDe.t("Schon vor dem Warnabstand klappt das Kästchen auf: Symbol und Meter bis zum nächsten Blitzer auf der Route. Braucht „Warnen“",
                         "Before the warning distance the card at the top right opens: symbol and metres to the next camera on the route. Needs Warn"));
         blitzerChoice(body, BlitzerDe.KEY_BADGE_RANGE, BlitzerDe.t("Vorschau ab", "Preview from"), BlitzerDe.badgeRangeLabels(), 1);
         blitzerSwitch(body, BlitzerDe.KEY_BADGE_LIMIT, BlitzerDe.t("Tempolimit als Schild", "Limit as a sign"),
                 BlitzerDe.t("Als rundes Schild neben den Metern", "As a round sign beside the metres"));
 
         heading(body, BlitzerDe.t("Wo und wie groß", "Where and how big"));
-        positionChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position der Karte", "Card position"), BlitzerDe.badgePositionLabels(), 0,
+        positionChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position des Kästchens", "Card position"), BlitzerDe.badgePositionLabels(), 0,
                 BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
         blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Zeile", "Line"), BlitzerDe.orientationLabels(), 0);
-        blitzerSwitch(body, BlitzerDe.KEY_DRAG, BlitzerDe.t("Karte verschieben", "Move the card"),
+        blitzerSwitch(body, BlitzerDe.KEY_DRAG, BlitzerDe.t("Kästchen verschieben", "Move the card"),
                 BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert", "Drag it elsewhere with a finger; the place is kept"));
-        blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe der Karte", "Size of the card"), BlitzerDe.sizeLabels(), 1);
-        blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft der Karte", "Card opacity"), BlitzerDe.alphaLabels(), 1);
-        blitzerChoice(body, BlitzerDe.KEY_CARD_LOOK, BlitzerDe.t("Aussehen der Karte", "Look of the card"), BlitzerDe.cardLookLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe des Kästchens", "Size of the card"), BlitzerDe.sizeLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft des Kästchens", "Card opacity"), BlitzerDe.alphaLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_CARD_LOOK, BlitzerDe.t("Aussehen des Kästchens", "Look of the card"), BlitzerDe.cardLookLabels(), 0);
         blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
-                BlitzerDe.t("Karte und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
+                BlitzerDe.t("Kästchen und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
                     BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
                             .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
                             .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y).commit();
@@ -690,7 +690,7 @@ public final class BlitzerSettings extends Activity {
 
         heading(body, BlitzerDe.t("Letzte Meter vor dem Blitzer", "Last metres before a camera"));
         blitzerChoice(body, BlitzerDe.KEY_STRETCH, BlitzerDe.t("Letzte Meter vor dem Blitzer", "Last metres before a camera"), BlitzerDe.stretchLabels(), 2);
-        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe von Karte und Rand", "Colour of the card and the edges"), BlitzerDe.stretchColorLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe von Kästchen und Rand", "Colour of the card and the edges"), BlitzerDe.stretchColorLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_GLOW, BlitzerDe.t("Bildschirmrand leuchtet", "Screen edges glow"),
                 BlitzerDe.t("Auf den letzten Metern leuchtet der Rand in dieser Farbe, bis du vorbei bist; die Route in der Mitte bleibt frei",
                         "Over the last metres the edges glow in this colour until you pass; the route in the middle stays clear"));
@@ -760,7 +760,8 @@ public final class BlitzerSettings extends Activity {
             Switch chime = new Switch(this);
             chime.setChecked(WazeAlerts.chime(this));
             body.addView(toggleRow(BlitzerDe.t("Ton und Hinweis bei Waze-Meldung voraus", "Chime and note for a Waze alert ahead"),
-                    BlitzerDe.t("Einmal je Meldung, wenn sie auf deiner Strecke vor dir liegt", "Once for each, when it lies ahead on your way"), chime));
+                    BlitzerDe.t("Einmal je Meldung, wenn sie auf deiner Strecke vor dir liegt; der Hinweis steht 20 Sekunden blau im Kästchen",
+                            "Once for each, when it lies ahead on your way; the note shows blue on the card for 20 seconds"), chime));
             chime.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> WazeAlerts.setChime(this, checked));
             Switch start = new Switch(this);
             start.setChecked(WazeAlerts.startWaze(this));

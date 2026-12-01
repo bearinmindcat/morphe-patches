@@ -53,8 +53,17 @@ public final class Trace {
             }
         } catch (Throwable ignored) {
         }
+        add("Kästchen: Zeile " + onOff(BlitzerDe.CHIP) + ", Warnung " + onOff(BlitzerDe.CARD) + ", Vorschau " + onOff(BlitzerDe.BADGE)
+                + ", kurz breit " + onOff(BlitzerDe.CARD_BURST) + ", Umfahren-Knopf " + onOff(BlitzerDe.AVOID_BUTTON)
+                + ", Aussehen " + new String[]{"automatisch", "dunkel", "hell"}[Math.max(0, Math.min(2, BlitzerDe.CARD_LOOK))]
+                + ", Größe " + BlitzerDe.CARD_SIZE + ", Deckkraft " + BlitzerDe.CARD_ALPHA
+                + (BlitzerDe.CHIP_X >= 0 ? String.format(Locale.ROOT, ", verschoben (%.2f, %.2f)", BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y) : ""));
         BlitzerDe.MAIN.post(Trace::frames);
         BlitzerDe.MAIN.postDelayed(TICK, 1000);
+    }
+
+    private static String onOff(boolean on) {
+        return on ? "an" : "aus";
     }
 
     static void stop() {

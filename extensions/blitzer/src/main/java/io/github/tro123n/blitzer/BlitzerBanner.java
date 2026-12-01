@@ -99,14 +99,14 @@ final class BlitzerBanner {
         aTooFast = tooFast;
         aMetres = metres;
         aColor = color;
-        render();
+        renderSoon();
     }
 
     /** Main thread: no warning (any more). */
     static void hide() {
         if (!alertOn) return;
         alertOn = false;
-        render();
+        renderSoon();
     }
 
     /**
@@ -125,14 +125,56 @@ final class BlitzerBanner {
         hStretch = stretch;
         hColor = color;
         hStretchColor = stretchColor;
-        render();
+        renderSoon();
     }
 
     /** Main thread: nothing ahead (any more). */
     static void badgeHide() {
         if (!aheadOn) return;
         aheadOn = false;
+        renderSoon();
+    }
+
+    private static boolean renderQueued;
+    private static final Runnable RENDER = () -> {
+        renderQueued = false;
         render();
+    };
+
+    /**
+     * The card drawn once all of a fix's news is in: BlitzerWarn hands the badge and then the warning one after the
+     * other, and drawn between them the card would show a mix of both (and lay the window out twice).
+     */
+    private static void renderSoon() {
+        if (renderQueued) return;
+        renderQueued = true;
+        BlitzerDe.MAIN.post(RENDER);
+    }
+
+    /** A Waze alert ahead, on the card's line instead of what matters (blue, for 20 s). */
+    private static String wazeLine;
+    private static long wazeUntil;
+    private static final Runnable WAZE_END = () -> {
+        wazeUntil = 0;
+        CardView b = box.get();
+        if (b != null) line(b);
+    };
+
+    /**
+     * Main thread, from WazeAlerts: Waze's alert [what] ([emoji]) is [metres] ahead -- on the card's line for 20
+     * seconds, blue. False when no card shows it now (WazeAlerts then shows a note).
+     */
+    static boolean wazeAhead(String emoji, String what, double metres) {
+        CardView b = box.get();
+        if (b == null || covered || !BlitzerDe.CHIP || b.getParent() == null || b.getVisibility() != View.VISIBLE) return false;
+        wazeLine = "🔵 " + emoji + " " + what + " · " + BlitzerDe.distance(metres);
+        wazeUntil = SystemClock.uptimeMillis() + 20_000;
+        BlitzerDe.MAIN.removeCallbacks(WAZE_END);
+        BlitzerDe.MAIN.postDelayed(WAZE_END, 20_000);
+        Trace.event("card: waze " + what + " in " + Math.round(metres) + " m");
+        line(b);
+        if (!isOpen(b.alert)) pulse(b);
+        return true;
     }
 
     /** For the recording: what the card shows, where, how big. */
@@ -623,6 +665,7 @@ final class BlitzerBanner {
     /** The line of what matters now. */
     private static CharSequence mainLine(CardView b) {
         if (!BlitzerDe.ON) return "Blitzer.de " + BlitzerDe.t("aus", "off");
+        if (wazeLine != null && SystemClock.uptimeMillis() < wazeUntil) return wazeLine;
         if (!BlitzerDe.MAP) return "📷 " + BlitzerDe.t("Pins aus · antippen", "pins off · tap");
         String sep = BlitzerDe.CHIP_VERTICAL ? "\n" : " · ";
         boolean navigating = Gps.navigatingNow();
@@ -645,18 +688,20 @@ final class BlitzerBanner {
             String more = next.size() > 1 ? sep + BlitzerDe.t("dann " + (next.size() - 1) + " weitere", "then " + (next.size() - 1) + " more") : "";
             return (showing ? BlitzerDe.t("Danach ", "After that ") : BlitzerDe.t("Als Nächstes ", "Next ")) + what + more;
         }
-        // Choosing a route: what lies on it, then on the other routes offered.
-        int cams = 0, closures = 0, hazards = 0;
+        // Choosing a route: what lies on it (cameras, closures, roadworks, the rest), then on the other routes offered.
+        int cams = 0, closures = 0, works = 0, hazards = 0;
         for (Object[] o : route) {
             BlitzerDe.Cam cam = (BlitzerDe.Cam) o[0];
             if (!cam.hazard()) cams++;
             else if ("closure".equals(cam.code)) {
                 if (BlitzerDe.applies(cam)) closures++;
-            } else hazards++;
+            } else if ("22".equals(cam.code) || "26".equals(cam.code)) works++;
+            else hazards++;
         }
         StringBuilder s = new StringBuilder(BlitzerDe.t("Route: ", "Route: "));
         s.append("📷 ").append(cams);
         if (closures > 0) s.append(sep).append("⛔ ").append(closures);
+        if (works > 0) s.append(sep).append("🚧 ").append(works);
         if (hazards > 0) s.append(sep).append("⚠️ ").append(hazards);
         if (!BlitzerDe.routeLoaded()) s.append(" …");
         int[] alts = BlitzerDe.alternativeCounts;
@@ -1741,6 +1786,8 @@ final class BlitzerBanner {
         BlitzerDe.MAIN.removeCallbacks(COVER);
         BlitzerDe.MAIN.removeCallbacks(COVER_SOON);
         BlitzerDe.MAIN.removeCallbacks(PANEL_CLOSE);
+        BlitzerDe.MAIN.removeCallbacks(WAZE_END);
+        wazeUntil = 0;
         coverSoon = false;
         panelOpen = false;
         try {

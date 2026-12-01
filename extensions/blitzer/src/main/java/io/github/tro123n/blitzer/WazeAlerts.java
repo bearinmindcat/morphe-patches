@@ -418,14 +418,28 @@ public final class WazeAlerts {
         }
     }
 
-    /** How many of Waze's alerts show now: of the kinds chosen, not shown as Blitzer.de's. */
+    private static volatile int shownN = -1;
+    private static volatile long shownAt;
+    private static volatile Object shownOf, shownKept;
+
+    /**
+     * How many of Waze's alerts show now: of the kinds chosen, not shown as Blitzer.de's. Counted again when the
+     * alerts changed, else at most every 3 s (each one is looked up among Blitzer.de's).
+     */
     static int shownCount() {
+        long now = SystemClock.uptimeMillis();
+        List<Alert> list = alerts, still = kept;
+        if (shownN >= 0 && shownOf == list && shownKept == still && now - shownAt < 3000) return shownN;
         int n = 0;
         try {
             boolean blitzer = blitzerOn();
             for (Alert a : current()) if (!blitzer || BlitzerDe.blitzerFor(a.lat, a.lng, a.kind) == null) n++;
         } catch (Throwable ignored) {
         }
+        shownN = n;
+        shownAt = now;
+        shownOf = list;
+        shownKept = still;
         return n;
     }
 
@@ -659,8 +673,14 @@ public final class WazeAlerts {
         alerted.put(best.id, now);
         note("ahead: " + label(best) + ", " + Math.round(bestDistance) + " m");
         Chime.alert();
+        // On Blitzer.de's card, blue, for a while; a note only where there is no card to show it.
+        boolean onCard = false;
+        try {
+            onCard = BlitzerBanner.wazeAhead(KIND_EMOJI[best.kind], name(best), bestDistance);
+        } catch (Throwable ignored) {
+        }
         Context c = App.context();
-        if (c != null) Toast.makeText(c, KIND_EMOJI[best.kind] + " " + label(best), Toast.LENGTH_LONG).show();
+        if (!onCard && c != null) Toast.makeText(c, KIND_EMOJI[best.kind] + " " + name(best), Toast.LENGTH_LONG).show();
     }
 
     /** Waze's own title ("Police reported ahead"), else the kind. */

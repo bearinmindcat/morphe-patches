@@ -149,7 +149,7 @@ final class NavPins {
 
     private static long hostAskedAt, candidatesAt, failedAt, movedAt;
 
-    /** Worker thread, once a frame while the map moves (ten times a second while it stands, twice off the screen). */
+    /** Worker thread, once a frame while the map moves (ten times a second while it stands, once off the screen). */
     private static void tick() {
         queued = false;
         long now = SystemClock.uptimeMillis();
@@ -203,7 +203,7 @@ final class NavPins {
             running = false;
             return;
         }
-        if (!hostShown) scheduleIn(500);
+        if (!hostShown) scheduleIn(1000);   // Maps not on the screen (navigating in the background): once a second
         else if (pins || now - movedAt < 1500) schedule();
         else scheduleIn(100);
     }
