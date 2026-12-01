@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-01T16:25:54",
-  "description": "## [2.3.2](https://github.com/tro123N/morphe-patches/compare/v2.3.1...v2.3.2) (2026-12-01)\n\n### 🐛 Bug Fixes\n\n* **pins:** while navigating, Maps' places are asked per tile at the camera's zoom ([d2edb17](https://github.com/tro123N/morphe-patches/commit/d2edb17d6c305ea51a79fb494c9c810757ee0155))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.3.2/patches-2.3.2.mpp",
+  "created_at": "2026-12-01T16:57:32",
+  "description": "## [2.3.3](https://github.com/tro123N/morphe-patches/compare/v2.3.2...v2.3.3) (2026-12-01)\n\n### 🐛 Bug Fixes\n\n* Pins bleiben in der Navigation beim Rauszoomen, Kästchen wird nach 5 s wieder klein ([828081c](https://github.com/tro123N/morphe-patches/commit/828081c356d4386657326eb8e69171fc0c50f0c5))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.3.3/patches-2.3.3.mpp",
   "signature_download_url": "",
-  "version": "2.3.2"
+  "version": "2.3.3"
 }

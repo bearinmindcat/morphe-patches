@@ -1,3 +1,9 @@
+## [2.3.3](https://github.com/tro123N/morphe-patches/compare/v2.3.2...v2.3.3) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* Pins bleiben in der Navigation beim Rauszoomen, Kästchen wird nach 5 s wieder klein ([828081c](https://github.com/tro123N/morphe-patches/commit/828081c356d4386657326eb8e69171fc0c50f0c5))
+
 ## [2.3.2](https://github.com/tro123N/morphe-patches/compare/v2.3.1...v2.3.2) (2026-12-01)
 
 ### 🐛 Bug Fixes
