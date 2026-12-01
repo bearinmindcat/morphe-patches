@@ -1,3 +1,10 @@
+## [2.3.1](https://github.com/tro123N/morphe-patches/compare/v2.3.0...v2.3.1) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* pins stay behind place sheets and in navigation's route style; details sheet; camera-only vibration; crash notes ([83c457b](https://github.com/tro123N/morphe-patches/commit/83c457b8ee459c1366596c24ff49ab885f01f96d))
+* **pins:** find navigation's route style setter by how the generator reads it ([b21529c](https://github.com/tro123N/morphe-patches/commit/b21529cca232a42eb3b5c1ee79989d2780c7705f))
+
 ## [2.3.0](https://github.com/tro123N/morphe-patches/compare/v2.2.0...v2.3.0) (2026-12-01)
 
 ### ✨ New Features
