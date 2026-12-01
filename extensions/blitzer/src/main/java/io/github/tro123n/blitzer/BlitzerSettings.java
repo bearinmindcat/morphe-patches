@@ -500,6 +500,9 @@ public final class BlitzerSettings extends Activity {
         heading(body, BlitzerDe.t("Auf der Karte", "On the map"));
         blitzerSwitch(body, BlitzerDe.KEY_MAP, BlitzerDe.t("Blitzer auf der Karte", "Cameras on the map"),
                 BlitzerDe.t("Auch in der Navigation und bei der Suche; auch im Kästchen oben rechts schaltbar", "Also while navigating and searching; also switchable on the card"));
+        blitzerSwitch(body, BlitzerDe.KEY_NAV_PINS, BlitzerDe.t("In der Navigation immer sichtbar", "Always visible while navigating"),
+                BlitzerDe.t("Zeichnet die Blitzer während der Navigation selbst über die Karte – so bleiben sie auch weit herausgezoomt sichtbar",
+                        "Draws the cameras over the map while navigating, so they stay visible when zoomed far out"));
         blitzerMask(body, BlitzerDe.KEY_SHOW, BlitzerDe.t("Blitzer-Arten", "Camera kinds"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
         blitzerChoice(body, BlitzerDe.KEY_MAX_AGE, BlitzerDe.t("Alte Meldungen", "Old reports"), BlitzerDe.maxAgeLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_CONFIRMED, BlitzerDe.t("Nur bestätigte Meldungen", "Only confirmed reports"),

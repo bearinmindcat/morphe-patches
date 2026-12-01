@@ -433,6 +433,7 @@ internal fun BytecodePatchContext.hookPins() {
     // The generator asks for its places per map tile, at a tile zoom from a table (14 for zoom 14 to 16.9, ...).
     // While navigating, Maps' tilted map draws the places of other tiles from zoom 16.9 down: ours were made but
     // never drawn. PINS.tileZoom then asks at the camera's own zoom; at 17 and more nothing changes.
+    var tileSource: Pair<String, Method>? = null
     try {
         var found: Triple<String, Method, Int>? = null
         mapsClassForEach { c ->
@@ -450,6 +451,7 @@ internal fun BytecodePatchContext.hookPins() {
             }
         }
         val (owner, ref, at) = found ?: throw PatchException("the tile zoom table not found")
+        tileSource = owner to ref
         val code = ref.code()
         val tile = (code[at] as OneRegisterInstruction).registerA
         // The camera's zoom: the float turned into an int just before.
@@ -468,6 +470,110 @@ internal fun BytecodePatchContext.hookPins() {
         logger.info("Blitzer.de: pins at the camera's zoom while navigating ($owner->${ref.name})")
     } catch (e: Throwable) {
         logger.info("Blitzer.de: pins at the camera's zoom while navigating: not found (${e.message})")
+    }
+    // The map's camera comes with each call of the tile source. NavPins draws the pins over the navigation map with
+    // its projection (Maps' own, so they sit where Maps would draw them): Maps' navigation map no longer draws
+    // personal places once zoomed out past the building outlines. Found by shape: the camera's getter of an
+    // interface with a (point)screen-point method, the screen point a class of two floats, the point a class with a
+    // static factory from Maps' LatLng.
+    try {
+        val (owner, ref) = tileSource ?: throw PatchException("no tile source")
+        val cameraType = params(ref).firstOrNull()?.takeIf { it.startsWith("L") } ?: throw PatchException("the tile source takes no camera")
+        val cameraDef = classDefBy(cameraType)
+        val isInterface = { t: String -> classDefByOrNull(t)?.let { AccessFlags.INTERFACE.isSet(it.accessFlags) } == true }
+        class Projection(val getter: Method, val type: String, val toScreen: Method, val point: String, val factory: Method,
+                         val screen: String, val x: String, val y: String, val sizes: List<Method>)
+        val candidates = cameraDef.methods.filter { it.parameterTypes.isEmpty() && it.returnType.startsWith("L") && isInterface(it.returnType) }.mapNotNull { getter ->
+            val projDef = classDefBy(getter.returnType)
+            projDef.methods.mapNotNull { m ->
+                if (m.parameterTypes.size != 1 || !m.returnType.startsWith("L")) return@mapNotNull null
+                val point = params(m)[0]
+                if (!point.startsWith("L") || point.startsWith("Ljava/")) return@mapNotNull null
+                val screenDef = classDefByOrNull(m.returnType) ?: return@mapNotNull null
+                val floats = screenDef.fields.filter { !isStatic(it.accessFlags) && it.type == "F" }
+                if (floats.size != 2) return@mapNotNull null
+                // Which float is x: the one the (float, float) constructor stores its first argument in.
+                val ctor = screenDef.methods.firstOrNull { it.name == "<init>" && params(it) == listOf("F", "F") } ?: return@mapNotNull null
+                val ctorCode = ctor.code()
+                val regs = ctor.implementation!!.registerCount
+                val first = regs - 2
+                val stores = ctorCode.mapNotNull { i ->
+                    val f = (i as? ReferenceInstruction)?.reference as? FieldReference
+                    if (i.opcode == Opcode.IPUT && f != null && f.definingClass == screenDef.type && f.type == "F") (i as TwoRegisterInstruction).registerA to f.name else null
+                }
+                val x = stores.firstOrNull { it.first == first }?.second ?: return@mapNotNull null
+                val y = stores.firstOrNull { it.first == first + 1 }?.second ?: return@mapNotNull null
+                val factory = classDefByOrNull(point)?.methods?.singleOrNull {
+                    isStatic(it.accessFlags) && it.returnType == point && params(it) == listOf(positionType)
+                } ?: return@mapNotNull null
+                val sizes = projDef.methods.filter { it.parameterTypes.isEmpty() && it.returnType == "I" }
+                if (sizes.size != 2) return@mapNotNull null
+                Projection(getter, projDef.type, m, point, factory, screenDef.type, x, y, sizes)
+            }.singleOrNull()
+        }
+        val proj = candidates.singleOrNull() ?: throw PatchException("found ${candidates.size} projections of $cameraType")
+        listOf(cameraType, proj.type, proj.point, proj.screen).distinct().forEach {
+            val c = mutableClassDefBy(it)
+            if (!AccessFlags.PUBLIC.isSet(c.accessFlags)) c.accessFlags = c.accessFlags or AccessFlags.PUBLIC.value
+        }
+        val cameraCall = if (isInterface(cameraType)) "invoke-interface" else "invoke-virtual"
+        val projCall = if (isInterface(proj.type)) "invoke-interface" else "invoke-virtual"
+        replaceStub(
+            PINS, "projection", listOf("Ljava/lang/Object;"), "Ljava/lang/Object;", 1,
+            """
+                check-cast p0, $cameraType
+                $cameraCall { p0 }, $cameraType->${proj.getter.name}()${proj.type}
+                move-result-object p0
+                return-object p0
+            """,
+        )
+        replaceStub(
+            PINS, "screen", listOf("Ljava/lang/Object;", "D", "D", "[F"), "Z", 9,
+            """
+                new-instance v0, $positionType
+                invoke-direct { v0, p1, p2, p3, p4 }, $positionType-><init>(DD)V
+                invoke-static { v0 }, ${proj.point}->${proj.factory.name}($positionType)${proj.point}
+                move-result-object v0
+                check-cast p0, ${proj.type}
+                $projCall { p0, v0 }, ${proj.type}->${proj.toScreen.name}(${proj.point})${proj.screen}
+                move-result-object v0
+                if-eqz v0, :blitzer_none
+                iget v1, v0, ${proj.screen}->${proj.x}:F
+                const/4 v2, 0x0
+                aput v1, p5, v2
+                iget v1, v0, ${proj.screen}->${proj.y}:F
+                const/4 v2, 0x1
+                aput v1, p5, v2
+                const/4 v0, 0x1
+                return v0
+                :blitzer_none
+                const/4 v0, 0x0
+                return v0
+            """,
+        )
+        replaceStub(
+            PINS, "sizes", listOf("Ljava/lang/Object;", "[I"), "V", 4,
+            """
+                check-cast p0, ${proj.type}
+                $projCall { p0 }, ${proj.type}->${proj.sizes[0].name}()I
+                move-result v0
+                const/4 v1, 0x0
+                aput v0, p1, v1
+                $projCall { p0 }, ${proj.type}->${proj.sizes[1].name}()I
+                move-result v0
+                const/4 v1, 0x1
+                aput v0, p1, v1
+                return-void
+            """,
+        )
+        val method = mutableClassDefBy(owner).methods.single { it.name == ref.name && params(it) == params(ref) }
+        method.addInstructions(0, "invoke-static/range { p1 .. p1 }, $PINS->camera(Ljava/lang/Object;)V")
+        logger.info(
+            "Blitzer.de: pins over the navigation map ($owner->${ref.name}, camera $cameraType->${proj.getter.name}, " +
+                "projection ${proj.type}->${proj.toScreen.name}, point ${proj.point}->${proj.factory.name})",
+        )
+    } catch (e: Throwable) {
+        logger.info("Blitzer.de: pins over the navigation map: not found (${e.message})")
     }
     // Before labelling, the generator hands each place through Maps' visibility filter (made in run(), its failure
     // logged as "Failed to instantiate visibility filter"): a Function taking and giving back a place. While

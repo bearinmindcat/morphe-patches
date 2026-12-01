@@ -73,6 +73,8 @@ public final class Pins {
             } catch (Throwable t) {
                 BlitzerDe.log("waze pins: " + t);
             }
+            // While NavPins draws them over the navigation map, Maps gets none of them: no pin shows twice.
+            if (NavPins.drawing()) pins.clear();
             synchronized (ours) {
                 ours.addAll(pins);
             }
@@ -218,6 +220,27 @@ public final class Pins {
         }
         return z;
     }
+
+    /** From Maps' tile source, with each call: the map's camera (NavPins projects the pins with it). */
+    public static void camera(Object camera) {
+        NavPins.camera(camera);
+    }
+
+    /** Rewritten by the patch: the projection of the map's [camera] now (Maps' own, as it draws the map). */
+    static Object projection(Object camera) {
+        return null;
+    }
+
+    /**
+     * Rewritten by the patch: where [lat],[lng] is on the map's surface by [projection], in its pixels, into [out]
+     * (x, y); false when the point is behind the camera.
+     */
+    static boolean screen(Object projection, double lat, double lng, float[] out) {
+        return false;
+    }
+
+    /** Rewritten by the patch: the projection's two sizes (width and height of the map's surface, in some order). */
+    static void sizes(Object projection, int[] out) {}
 
     /** The tile zoom Maps' generator asked its places at last (for the recording). */
     static volatile int lastTileZoom = -1;

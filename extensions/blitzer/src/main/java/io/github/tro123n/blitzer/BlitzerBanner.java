@@ -126,6 +126,12 @@ final class BlitzerBanner {
         return w + " x=" + b.getLeft() + " y=" + b.getTop() + " w=" + b.getWidth() + " h=" + b.getHeight();
     }
 
+    /** Maps' own screen at the front now (NavPins draws over its map); null when none is. */
+    static Activity mapsNow() {
+        Activity a = host.get();
+        return isMaps(a) && !a.isFinishing() ? a : null;
+    }
+
     static boolean hasHost() {
         Activity a = host.get();
         return a != null && !a.isFinishing();
@@ -141,6 +147,7 @@ final class BlitzerBanner {
             removeAll();
             host = new WeakReference<>(null);
         }
+        NavPins.kick();
     }
 
     /** A setting changed: the card built again. */

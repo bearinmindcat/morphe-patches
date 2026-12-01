@@ -625,6 +625,11 @@ public final class WazeAlerts {
         return out;
     }
 
+    /** The symbol of [a]'s kind (NavPins). */
+    static String emoji(Alert a) {
+        return KIND_EMOJI[Math.max(0, Math.min(KIND_EMOJI.length - 1, a.kind))];
+    }
+
     /** Waze's pins beside Blitzer.de's carry a blue mark in front of their symbol. */
     static final String BLUE = "🔵";
 
