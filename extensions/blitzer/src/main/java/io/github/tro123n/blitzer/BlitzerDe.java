@@ -100,6 +100,10 @@ public final class BlitzerDe {
 
     static final int[] INTERVAL_MINUTES = {2, 5, 10, 15};
     static final int[] WARN_METRES = {0, 200, 300, 500, 800, 1000};
+    /** How far ahead closures and roadworks, and other hazards (jams, accidents, ...), come up: 0 as before. */
+    static final int[] HAZARD_METRES = {0, 100, 200, 300, 500, 800, 1000, 2000};
+    static final String KEY_CLOSURE_REACH = "blitzer_closure_reach", KEY_HAZARD_REACH = "blitzer_hazard_reach";
+    static int CLOSURE_REACH, HAZARD_REACH;
     static final int[] SPEEDING_TOLERANCE = {-1, 0, 5, 10, 15, 20};
     static final int[] SECOND_METRES = {0, 100, 200, 300};
     static final int[] VOLUME_PERCENT = {100, 75, 50, 25};
@@ -128,6 +132,20 @@ public final class BlitzerDe {
         return new String[]{t("Nach Tempo: 300 m bis 1,2 km vorher", "By speed: 300 m to 1.2 km ahead"),
                 t("200 m vorher", "200 m ahead"), t("300 m vorher", "300 m ahead"), t("500 m vorher", "500 m ahead"),
                 t("800 m vorher", "800 m ahead"), t("1 km vorher", "1 km ahead")};
+    }
+
+    static String[] hazardWarnLabels(boolean closures) {
+        return new String[]{closures ? t("Wie bisher: ab 600 m (auf der Route weiter)", "As before: from 600 m (further on the route)")
+                : t("Wie bisher: ab 600 m, Stauende ab 1,5 km", "As before: from 600 m, tailback ends from 1.5 km"),
+                t("100 m vorher", "100 m ahead"), t("200 m vorher", "200 m ahead"), t("300 m vorher", "300 m ahead"),
+                t("500 m vorher", "500 m ahead"), t("800 m vorher", "800 m ahead"), t("1 km vorher", "1 km ahead"),
+                t("2 km vorher", "2 km ahead")};
+    }
+
+    /** For a hazard: how far ahead it comes up by the settings, 0 when it goes by the camera warning's distance. */
+    static int hazardReach(Cam cam) {
+        if (!cam.hazard()) return 0;
+        return HAZARD_METRES[lasting(cam) ? CLOSURE_REACH : HAZARD_REACH];
     }
 
     static String[] speedingLabels() {
@@ -290,9 +308,26 @@ public final class BlitzerDe {
     }
 
     static void set(Context c, String key, boolean on) {
-        prefs(c).edit().putBoolean(key, on).commit();
+        // apply(): no disk write on the main thread; the rest after the switch has moved, so its thumb does not stutter.
+        prefs(c).edit().putBoolean(key, on).apply();
+        Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        MAIN.removeCallbacks(SETTINGS_LATER);
+        settingsLaterFor = app;
+        MAIN.postDelayed(SETTINGS_LATER, 300);
+    }
+
+    /** As set, at once: for switches whose screen is built again right away (language, Blitzer.de on). */
+    static void setNow(Context c, String key, boolean on) {
+        prefs(c).edit().putBoolean(key, on).apply();
+        MAIN.removeCallbacks(SETTINGS_LATER);
         settingsChanged(c);
     }
+
+    private static Context settingsLaterFor;
+    private static final Runnable SETTINGS_LATER = () -> {
+        Context c = settingsLaterFor;
+        if (c != null) settingsChanged(c);
+    };
 
     static int choice(Context c, String key, int count, int fallback) {
         return Math.max(0, Math.min(count - 1, prefs(c).getInt(key, fallback)));
@@ -401,6 +436,8 @@ public final class BlitzerDe {
         HAZARDS = hazards;
         TTL = INTERVAL_MINUTES[choice(c, KEY_INTERVAL, INTERVAL_MINUTES.length, 2)] * 60_000L;
         WARN = choice(c, KEY_WARN, WARN_METRES.length, 0);
+        CLOSURE_REACH = choice(c, KEY_CLOSURE_REACH, HAZARD_METRES.length, 0);
+        HAZARD_REACH = choice(c, KEY_HAZARD_REACH, HAZARD_METRES.length, 0);
         SPEEDING = choice(c, KEY_SPEEDING, SPEEDING_TOLERANCE.length, 0);
         SECOND = choice(c, KEY_SECOND, SECOND_METRES.length, 0);
         VOLUME = choice(c, KEY_VOLUME, VOLUME_PERCENT.length, 0);
@@ -742,6 +779,20 @@ public final class BlitzerDe {
         NET.execute(BlitzerDe::rematchRoute);
         lastPump = 0;   // the new route's stretches are asked for now
         pump();
+    }
+
+    /**
+     * Navigation ended: its route goes (no more "on your route" warnings, no route pins, no closure lines along it),
+     * and the card closes.
+     */
+    static void routeEnded() {
+        routeAt = 0;
+        routeLine = null;
+        alternatives = Collections.emptyList();
+        alternativeCounts = null;
+        NET.execute(BlitzerDe::rematchRoute);
+        BlitzerWarn.clear();
+        redraw();
     }
 
     /** The squares within about 1 km of [line], in its order, at most [max]. */
@@ -1322,7 +1373,7 @@ public final class BlitzerDe {
                 done(wk.job);
                 if (!touched.isEmpty()) {
                     rematchRoute(touched);
-                    redraw();
+                    dataRedraw();
                 } else {
                     BlitzerBanner.dataChanged();
                 }
@@ -2768,7 +2819,7 @@ public final class BlitzerDe {
             return;
         }
         List<Cam> picked = pick();
-        long minute = System.currentTimeMillis() / 60_000L;
+        long minute = pinMinute();
         List<WazeAlerts.Alert> waze = true && WazeAlerts.MAP ? WazeAlerts.current() : Collections.emptyList();
         Map<String, Object> lists = new HashMap<>();
         Map<Long, Object[]> was = ITEMS, keep = new HashMap<>();
@@ -2783,7 +2834,7 @@ public final class BlitzerDe {
             String look = key + "|" + emoji + "|" + GERMAN + "|" + NEW + (fixed(cam) ? "" : "|" + minute) + (both ? "|w" : "");
             Object[] made = was.get(cam.id);
             Object item;
-            if (made != null && made[0] == cam && look.equals(made[1])) {
+            if (made != null && ((Cam) made[0]).id == cam.id && look.equals(made[1])) {
                 item = made[2];
             } else {
                 String listId = "tro123n:blitzer:" + key + ":" + Integer.toHexString(emoji.hashCode());
@@ -2840,16 +2891,34 @@ public final class BlitzerDe {
         }
         View v = currentView();
         if (!Double.isNaN(placeLat) && System.currentTimeMillis() - placeAt < PLACE_KEEP) nearest(picked, ids, spots, placeLat, placeLng, 0.4, 300);
-        if (v != null) nearest(picked, ids, spots, v.lat, v.lng, Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))), MAX_PINS);
-        if (!Double.isNaN(gpsLat)) nearest(picked, ids, spots, gpsLat, gpsLng, (Math.max(1, Gps.RING) + 1) * TILE, MAX_PINS);
+        if (v != null) {
+            double r = Math.max(0.15, Math.min(2.0, Math.max(v.latSpan, v.lngSpan))), step = r / 4;
+            nearest(picked, ids, spots, Math.round(v.lat / step) * step, Math.round(v.lng / step) * step, r, MAX_PINS);
+        }
+        if (!Double.isNaN(gpsLat)) {
+            double r = (Math.max(1, Gps.RING) + 1) * TILE, step = 0.02;
+            nearest(picked, ids, spots, Math.round(gpsLat / step) * step, Math.round(gpsLng / step) * step, r, MAX_PINS);
+        }
         return picked;
     }
 
-    /** Which cameras, in which order: what decides whether the pins need drawing again. */
+    /** Which cameras, in which order: what decides whether the pins need drawing again (not the objects: new data
+     * brings new objects for the same cameras). */
     private static long signature(List<Cam> picked) {
-        long h = 1125899906842597L ^ picked.size();
-        for (Cam cam : picked) h = h * 31 + cam.id * 0x9E3779B97F4A7C15L + System.identityHashCode(cam);
+        long h = 1125899906842597L ^ picked.size() ^ (pinMinute() * 0x632BE59BD9B4E019L);
+        for (Cam cam : picked) h = h * 31 + cam.id * 0x9E3779B97F4A7C15L + pinSymbol(cam).hashCode();
         return h;
+    }
+
+    /** At least this long between two pin lists: longer while navigating, when Maps is busiest. */
+    private static long pinGap() {
+        return Gps.navigatingNow() ? 10_000L : 1500L;
+    }
+
+    /** The minute a reported camera's age on its pin counts in: every 5 minutes while navigating. */
+    private static long pinMinute() {
+        long m = System.currentTimeMillis() / 60_000L;
+        return Gps.navigatingNow() ? m / 5 * 5 : m;
     }
 
     /** The pins made last, by camera: kept while the camera and its look stay (fewer objects, no stutter). */
@@ -2938,7 +3007,17 @@ public final class BlitzerDe {
     private static volatile long lastPins;
     private static long queuedAt;
 
-    /** The data or the settings changed: the button, the route's cameras and the pins, again. */
+    /**
+     * New data: the button and the route's cameras again, the pins only if other cameras (or other looks) belong on
+     * them now -- every new list has Maps label every pin anew, and while navigating that makes the map stutter.
+     */
+    static void dataRedraw() {
+        DATA++;
+        BlitzerBanner.dataChanged();
+        schedulePins();
+    }
+
+    /** The settings changed: the button, the route's cameras and the pins, again. */
     static void redraw() {
         DATA++;
         BlitzerBanner.dataChanged();
@@ -2958,7 +3037,7 @@ public final class BlitzerDe {
             if (pinsQueued) return;
             pinsQueued = true;
             queuedAt = SystemClock.uptimeMillis();
-            MAIN.postDelayed(PINS, Math.max(150, 1500 - (queuedAt - lastRedraw)));
+            MAIN.postDelayed(PINS, Math.max(150, pinGap() - (queuedAt - lastRedraw)));
         });
     }
 
@@ -2969,6 +3048,10 @@ public final class BlitzerDe {
     private static final Runnable PINS = new Runnable() {
         @Override public void run() {
             long now = SystemClock.uptimeMillis();
+            if (!pinsForced && now - lastRedraw < pinGap()) {
+                MAIN.postDelayed(this, pinGap() - (now - lastRedraw));
+                return;
+            }
             if (now - mapMovedAt() < 400 && now - queuedAt < 4000) {
                 MAIN.postDelayed(this, 250);
                 return;

@@ -379,7 +379,7 @@ public final class Steer {
                 Trip t = current;
                 if (n[1] > 0 && t != null) {
                     WORK.execute(() -> giveUp(t, say("Couldn't steer around the " + plural() + " on this route",
-                            "Konnte die Route nicht um Blitzer und Sperrungen lenken")));
+                            "Konnte die Route nicht um " + whatDe(false) + " lenken")));
                 }
                 return;
             }
@@ -432,7 +432,7 @@ public final class Steer {
                 declined.add(key);
                 current = null;
                 tellOnce(key + "#declined", say("Couldn't steer around the " + plural() + " on this route",
-                        "Konnte die Route nicht um Blitzer und Sperrungen lenken"));
+                        "Konnte die Route nicht um " + whatDe(false) + " lenken"));
             }
             return;
         }
@@ -441,11 +441,11 @@ public final class Steer {
         List<Camera> hits = onRoute(google, cams);
         android.util.Log.i("Blitzer", "steer: Google's route " + key + " passes " + hits.size() + " Flock cameras");
         if (hits.isEmpty()) {
-            tellOnce(key, say("No " + plural() + " on this route", "Keine Blitzer oder Sperrungen auf dieser Route"));
+            tellOnce(key, say("No " + plural() + " on this route", "Keine " + whatDe(true) + " auf dieser Route"));
             return;
         }
         if (Gps.navigatingNow() && !closed(hits)) {
-            tellOnce(key, say(count(hits.size()) + " on this route", "Blitzer oder Sperrungen auf dieser Route"));
+            tellOnce(key, say(count(hits.size()) + " on this route", whatDe(true) + " auf dieser Route"));
             return;
         }
         // Asked before (Maps refreshes its directions now and then): the same points again.
@@ -462,7 +462,7 @@ public final class Steer {
         if (path == null) {
             declined.add(key);
             tellOnce(key, say(count(hits.size()) + " on this route; no way around them within 10 minutes or half again the time",
-                    "Blitzer oder Sperrungen auf dieser Route; kein Umweg innerhalb von 10 Minuten oder der Hälfte mehr Zeit"));
+                    whatDe(true) + " auf dieser Route; kein Umweg innerhalb von 10 Minuten oder der Hälfte mehr Zeit"));
             return;
         }
         List<double[]> points = detours(path, google);
@@ -488,12 +488,12 @@ public final class Steer {
                 steeredLength / 1000, t.plainLength / 1000));
         if (t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
             giveUp(t, say("Avoiding the " + plural() + " on this route would make it too long",
-                    "Der Umweg um Blitzer und Sperrungen wäre zu lang"));
+                    "Der Umweg um " + whatDe(false) + " wäre zu lang"));
             return;
         }
         if (hits.size() >= t.before && lastRound) {
             giveUp(t, say("Couldn't steer around the " + plural() + " on this route",
-                    "Konnte die Route nicht um Blitzer und Sperrungen lenken"));
+                    "Konnte die Route nicht um " + whatDe(false) + " lenken"));
             return;
         }
         String extra = t.plainLength > 0 ? " (" + extra(steeredLength - t.plainLength) + ")" : "";
@@ -503,7 +503,7 @@ public final class Steer {
             tellOnce(t.key + "#steered", say(hits.isEmpty()
                     ? "Route steered around " + count(t.before)
                     : "Route steered: " + count(hits.size()) + " left of " + t.before,
-                    hits.isEmpty() ? "Route führt um Blitzer und Sperrungen herum" : "Route umgelenkt, ein Teil liegt noch auf dem Weg") + extra);
+                    hits.isEmpty() ? "Route führt um " + whatDe(false) + " herum" : "Route umgelenkt, ein Teil liegt noch auf dem Weg") + extra);
             return;
         }
         // Where Google still strayed from the camera-free path, pin it to that path as well.
@@ -818,8 +818,14 @@ public final class Steer {
     }
 
     private static String count(int n) {
-        String what = !BlitzerDe.AVOID ? "Flock camera" : false ? "camera" : "speed camera";
+        String what = BlitzerDe.AVOID && BlitzerDe.AVOID_CLOSURES ? "camera or closure" : BlitzerDe.AVOID ? "speed camera" : "closure";
         return n == 1 ? "1 " + what : n + " " + what + "s";
+    }
+
+    /** What is steered around, by the switches: Blitzer, Sperrungen, or both ([or]: "oder", else "und"). */
+    private static String whatDe(boolean or) {
+        if (BlitzerDe.AVOID && BlitzerDe.AVOID_CLOSURES) return or ? "Blitzer oder Sperrungen" : "Blitzer und Sperrungen";
+        return BlitzerDe.AVOID ? "Blitzer" : "Sperrungen";
     }
 
     /** A note, once per [key]: Maps refreshes its directions now and then, and each refresh comes back here. */

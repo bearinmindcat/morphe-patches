@@ -279,6 +279,16 @@ adb shell input swipe 500 1500 500 400 400
 sleep 2
 shot 06-settings-scrolled
 dump 06-settings-scrolled
+# The search over every setting: "Sperrung" finds the closure settings of their page.
+settings
+sleep 4
+tap_text "Einstellung suchen" && sleep 1
+adb shell input text Sperrung
+sleep 3
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+shot 06-settings-search
+dump 06-settings-search
 
 step "diagnose"
 settings blitzer_diag

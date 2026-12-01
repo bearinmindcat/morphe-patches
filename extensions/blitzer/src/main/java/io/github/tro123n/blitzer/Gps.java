@@ -82,6 +82,7 @@ final class Gps {
             listen();
             BlitzerDe.foreground();
             Steer.navigation(on);
+            if (!on) BlitzerDe.routeEnded();
             try {
                 WazeAlerts.navigating(on);
             } catch (Throwable t) {

@@ -377,6 +377,8 @@ final class BlitzerWarn {
     /** A tailback end is announced earlier, a hazard at least 600 m ahead. */
     private static double reachFor(BlitzerDe.Cam cam, double reach) {
         if (!cam.hazard()) return reach;
+        int set = BlitzerDe.hazardReach(cam);
+        if (set > 0) return set;
         return cam.group == 100 ? Math.max(reach, 1500) : Math.max(reach, 600);
     }
 

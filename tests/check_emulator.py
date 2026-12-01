@@ -71,8 +71,8 @@ if re.search(r'Rejecting re-init on previously-failed class[^\n]*tro123n', log):
 settings = texts('05-settings') + texts('06-settings-scrolled')
 if not any('Blitzer.de' in t for t in settings):
     must.append('the settings did not open (no "Blitzer.de" on screen)')
-elif not any('Warnen' in t for t in settings) or not any('Auf der Karte' in t for t in settings):
-    must.append('the settings opened without their rows ("Warnen", "Auf der Karte")')
+elif not any('Blitzer' in t and '📷' in t for t in settings) or not any('Sperrungen' in t for t in settings):
+    must.append('the settings opened without their feature pages ("📷 Blitzer", "⛔ Sperrungen …")')
 else:
     info.append(f'settings: {len(settings)} texts on screen')
 diag = texts('07-diagnose')
@@ -99,6 +99,11 @@ else:
     if found_hooks.get('pins') == '+' and re.search(r'pins: [1-9]\d* drawn', log.split('STEP diagnose')[0]):
         if not any(t == '✅ Pins auf der Karte' for t in diag):
             must.append('Maps drew its places with our pins before the Diagnose page opened, which does not show the pins hook as in use')
+found = texts('06-settings-search')
+if not any(t == 'Sperrungen umfahren' for t in found) or not any('Warnabstand für Sperrungen' in t for t in found):
+    must.append('searching the settings for "Sperrung" did not find the closure settings')
+else:
+    info.append('the settings\' search finds the closure settings')
 if not blitzer(r'blitzer\.de: settings: page blitzer_map'):
     must.append('the settings page "blitzer_map" did not open')
 
@@ -123,6 +128,10 @@ else:
     may.append('location never listened')
 card = any(t.startswith('Blitzer.de') for t in texts('02-map') + texts('03-map-moved'))
 (info if card else may).append('the card is on the map' if card else 'no card on the map (Maps\' map screen not reached?)')
+if card:
+    switch = any(t == 'Blitzer auf der Karte' for t in texts('02-map') + texts('03-map-moved'))
+    (info if switch else must).append('the card has its switch for the cameras on the map' if switch else
+                                      'the card has no switch for the cameras on the map')
 if blitzer(r'blitzer\.de: steer: Maps builds its directions requests through the hook'):
     info.append('Maps built a directions request through the directions hook (no error)')
 routes = re.findall(r'blitzer\.de: (route[^\n]*)', log)

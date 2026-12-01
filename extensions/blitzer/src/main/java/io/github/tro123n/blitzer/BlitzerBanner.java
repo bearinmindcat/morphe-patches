@@ -165,27 +165,38 @@ final class BlitzerBanner {
         render();
     }
 
+    /** The warning tapped away: folded until another one comes (or the same one comes again later). */
+    private static long foldedFor = Long.MIN_VALUE;
+
+    private static void fold() {
+        foldedFor = alertOn ? alertId : Double.doubleToLongBits(hColor) ^ hEmoji.hashCode();
+        render();
+    }
+
     /** Draws the card from what is kept: open for a warning or what lies ahead, else the counts alone. */
     private static void render() {
         Activity a = host.get();
         LinearLayout b = box.get();
         if (a == null || b == null || b.getParent() == null) return;
         boolean alert = alertOn && BlitzerDe.CARD, ahead = aheadOn && BlitzerDe.BADGE;
+        long current = alertOn ? alertId : Double.doubleToLongBits(hColor) ^ hEmoji.hashCode();
+        if (current == foldedFor) alert = ahead = false;
+        else foldedFor = Long.MIN_VALUE;
         boolean warn = alert || ahead, counts = BlitzerDe.CHIP;
         if (!warn && !counts) {
-            b.setVisibility(View.GONE);
+            show(b, View.GONE);
             return;
         }
-        b.setVisibility(View.VISIBLE);
-        divider.setVisibility(warn && counts ? View.VISIBLE : View.GONE);
-        countPart.setVisibility(counts ? View.VISIBLE : View.GONE);
+        show(b, View.VISIBLE);
+        show(divider, warn && counts ? View.VISIBLE : View.GONE);
+        show(countPart, counts ? View.VISIBLE : View.GONE);
         GradientDrawable bg = (GradientDrawable) b.getBackground();
         int alpha = Math.round(255 * BlitzerDe.CARD_ALPHA_PERCENT[BlitzerDe.CARD_ALPHA] / 100f);
         if (!warn) {
             if (warnPart.getVisibility() == View.VISIBLE) warnPart.setVisibility(View.GONE);
             bg.setColor((alpha << 24) | 0x202124);
             bg.setStroke(dp(a, 1), 0xFF5F6368);
-            chipMain.setTextColor(0xFFFFFFFF);
+            ink(chipMain, 0xFFFFFFFF);
             shownMetres = -1;
             return;
         }
@@ -193,17 +204,17 @@ final class BlitzerBanner {
         double metres = alert ? aMetres : hMetres;
         int color = alert ? aColor : hColor;
         long item = alert ? alertId : Double.doubleToLongBits(hColor) ^ hEmoji.hashCode();
-        icon.setText(alert ? aEmoji : hEmoji);
-        title.setText(alert ? aTitle : "");
-        title.setVisibility(alert && !aTitle.isEmpty() ? View.VISIBLE : View.GONE);
-        sub.setText(alert ? aSub : "");
-        sub.setVisibility(alert && !aSub.isEmpty() ? View.VISIBLE : View.GONE);
-        speed.setText(alert && aSpeed != null ? aSpeed : "");
-        speed.setTextColor(aTooFast ? 0xFFFF6E63 : 0xFF81C995);
-        speed.setVisibility(alert && aSpeed != null ? View.VISIBLE : View.GONE);
+        put(icon, alert ? aEmoji : hEmoji);
+        put(title, alert ? aTitle : "");
+        show(title, alert && !aTitle.isEmpty() ? View.VISIBLE : View.GONE);
+        put(sub, alert ? aSub : "");
+        show(sub, alert && !aSub.isEmpty() ? View.VISIBLE : View.GONE);
+        put(speed, alert && aSpeed != null ? aSpeed : "");
+        ink(speed, aTooFast ? 0xFFFF6E63 : 0xFF81C995);
+        show(speed, alert && aSpeed != null ? View.VISIBLE : View.GONE);
         int vmax = ahead && (!alert || same) ? hLimit : 0;
-        limit.setText(vmax > 0 ? String.valueOf(vmax) : "");
-        limit.setVisibility(vmax > 0 ? View.VISIBLE : View.GONE);
+        put(limit, vmax > 0 ? String.valueOf(vmax) : "");
+        show(limit, vmax > 0 ? View.VISIBLE : View.GONE);
         // The last stretch before it: in colour, a bar filling up to it.
         boolean last = ahead && (!alert || same) && hStretch > 0 && hMetres <= hStretch;
         int ink = 0xFFFFFFFF;
@@ -213,17 +224,17 @@ final class BlitzerBanner {
             bg.setStroke(dp(a, 2), 0xFFFFFFFF);
             ((GradientDrawable) bar.getBackground()).setColor(ink == 0xFFFFFFFF ? 0x55FFFFFF : 0x40000000);
             ((GradientDrawable) fill.getBackground()).setColor(ink);
-            bar.setVisibility(View.VISIBLE);
+            show(bar, View.VISIBLE);
         } else {
             bg.setColor((alpha << 24) | 0x202124);
             bg.setStroke(dp(a, alert ? 3 : 2), color);
-            bar.setVisibility(View.GONE);
+            show(bar, View.GONE);
         }
-        distance.setTextColor(ink);
-        title.setTextColor(ink);
-        chipMain.setTextColor(ink);
-        sub.setTextColor(last ? ink : 0xFFBDC1C6);
-        status.setTextColor(last ? ink : 0xFFBDC1C6);
+        ink(distance, ink);
+        ink(title, ink);
+        ink(chipMain, ink);
+        ink(sub, last ? ink : 0xFFBDC1C6);
+        ink(status, last ? ink : 0xFFBDC1C6);
         if (warnPart.getVisibility() != View.VISIBLE) {
             warnPart.setAlpha(0f);
             warnPart.setVisibility(View.VISIBLE);
@@ -249,6 +260,21 @@ final class BlitzerBanner {
      * The metres on the card: from one fix to the next they count down smoothly (about a second each), as does the
      * bar over the last [stretch] metres; another item, or a jump, shows at once.
      */
+
+    /** Sets a text only when it changed: every new text lays the whole window out again (Maps' too), and the card
+     * is drawn about once a second while navigating. */
+    private static void put(TextView v, CharSequence text) {
+        if (v != null && !android.text.TextUtils.equals(v.getText(), text)) v.setText(text);
+    }
+
+    private static void show(View v, int visibility) {
+        if (v != null && v.getVisibility() != visibility) v.setVisibility(visibility);
+    }
+
+    private static void ink(TextView v, int color) {
+        if (v != null && v.getCurrentTextColor() != color) v.setTextColor(color);
+    }
+
     private static void count(double target, long item, int stretch) {
         if (counter != null) counter.cancel();
         double from = shownMetres;
@@ -266,7 +292,7 @@ final class BlitzerBanner {
 
     private static void setMetres(double m, int stretch) {
         shownMetres = m;
-        if (distance != null) distance.setText(BlitzerDe.distance(m));
+        put(distance, BlitzerDe.distance(m));
         if (fill != null && stretch > 0) {
             fill.setPivotX(0f);
             fill.setScaleX((float) Math.max(0.03, Math.min(1.0, 1.0 - m / stretch)));
@@ -542,22 +568,38 @@ final class BlitzerBanner {
                 main.setSingleLine(false);   // single-line clips the last symbol at the screen's edge
                 main.setMaxLines(BlitzerDe.CHIP_VERTICAL ? 8 : 2);
                 main.setEllipsize(null);
-                counts.addView(main);
+                // The counts, and a switch for Blitzer.de's pins on the map.
+                LinearLayout countRow = new LinearLayout(a);
+                countRow.setOrientation(LinearLayout.HORIZONTAL);
+                countRow.setGravity(Gravity.CENTER_VERTICAL);
+                countRow.addView(main, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                android.widget.Switch pinsOn = new android.widget.Switch(a);
+                pinsOn.setChecked(BlitzerDe.MAP);
+                pinsOn.setContentDescription(BlitzerDe.t("Blitzer auf der Karte", "Cameras on the map"));
+                pinsOn.setOnCheckedChangeListener((sw, on) -> {
+                    if (on == BlitzerDe.MAP) return;
+                    BlitzerDe.set(a, BlitzerDe.KEY_MAP, on);
+                    android.widget.Toast.makeText(a, on ? BlitzerDe.t("Blitzer auf der Karte an", "Cameras on the map on")
+                            : BlitzerDe.t("Blitzer auf der Karte aus", "Cameras on the map off"), android.widget.Toast.LENGTH_SHORT).show();
+                });
+                LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                pl.leftMargin = dp(a, 8);
+                countRow.addView(pinsOn, pl);
+                counts.addView(countRow);
                 TextView st = text(a, 12, false, 0xFFBDC1C6);
                 counts.addView(st);
                 c.addView(counts);
                 countPart = counts;
                 chipMain = main;
                 status = st;
-                // Size changes fade in and out instead of jumping.
-                android.animation.LayoutTransition lt = new android.animation.LayoutTransition();
-                lt.enableTransitionType(android.animation.LayoutTransition.CHANGING);
-                lt.setDuration(200);
-                c.setLayoutTransition(lt);
+                // No layout animation: each of its frames would lay Maps' whole window out again.
                 c.setContentDescription("Blitzer.de");
                 c.setClickable(true);
                 c.setLongClickable(true);
-                c.setOnClickListener(v -> tapped(a));
+                c.setOnClickListener(v -> {
+                    if (warnPart.getVisibility() == View.VISIBLE) fold();
+                    else tapped(a);
+                });
                 c.setOnLongClickListener(v -> {
                     cardMenu(a, v);
                     return true;
