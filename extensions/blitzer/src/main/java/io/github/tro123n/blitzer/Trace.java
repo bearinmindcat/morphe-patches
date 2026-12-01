@@ -1,0 +1,127 @@
+package io.github.tro123n.blitzer;
+
+import android.os.SystemClock;
+import android.view.Choreographer;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.Date;
+import java.util.Locale;
+
+/**
+ * A recording for troubleshooting, started and shared from the settings' Diagnose: while it runs, every second what
+ * Maps' camera does (zoom, tilt, navigating), what Blitzer.de hands Maps (pins, how many Maps labelled), the card, and
+ * every frame the screen took too long for (a stutter), with what happened just before. Recorded alongside a screen
+ * video, the times show what went wrong when. Stops by itself after 15 minutes.
+ */
+public final class Trace {
+    private Trace() {}
+
+    private static volatile boolean on;
+    private static long startedAt;
+    private static final ArrayDeque<String> LINES = new ArrayDeque<>();
+    private static final int MAX = 20000;
+    private static final long LIMIT_MS = 15 * 60_000L;
+    private static int lastLabelled, stutters;
+
+    static boolean on() {
+        return on;
+    }
+
+    static void start() {
+        synchronized (LINES) {
+            LINES.clear();
+        }
+        startedAt = SystemClock.uptimeMillis();
+        stutters = 0;
+        lastLabelled = BlitzerDe.labelled();
+        on = true;
+        add("Aufnahme gestartet · " + new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.GERMANY).format(new Date())
+                + " · Hooks: " + Hooks.applied() + " · " + Hooks.patched());
+        BlitzerDe.MAIN.post(Trace::frames);
+        BlitzerDe.MAIN.postDelayed(TICK, 1000);
+    }
+
+    static void stop() {
+        if (!on) return;
+        add("Aufnahme beendet · " + stutters + " Ruckler");
+        on = false;
+        BlitzerDe.MAIN.removeCallbacks(TICK);
+    }
+
+    static boolean hasRecording() {
+        synchronized (LINES) {
+            return !LINES.isEmpty();
+        }
+    }
+
+    static String text() {
+        StringBuilder b = new StringBuilder();
+        synchronized (LINES) {
+            for (String l : LINES) b.append(l).append('\n');
+        }
+        b.append("\n---- Protokoll ----\n").append(BlitzerDe.logText());
+        return b.toString();
+    }
+
+    /** One event, with the time since the start ("+12.345 s") and the clock. */
+    static void event(String what) {
+        if (on) add(what);
+    }
+
+    private static void add(String what) {
+        long ms = SystemClock.uptimeMillis() - startedAt;
+        String line = String.format(Locale.ROOT, "+%7.3f %s %s", ms / 1000.0,
+                new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date()), what);
+        synchronized (LINES) {
+            LINES.addLast(line);
+            while (LINES.size() > MAX) LINES.pollFirst();
+        }
+    }
+
+    /** Every second: the camera, navigation, the pins and the card. */
+    private static final Runnable TICK = new Runnable() {
+        @Override public void run() {
+            if (!on) return;
+            if (SystemClock.uptimeMillis() - startedAt > LIMIT_MS) {
+                stop();
+                return;
+            }
+            try {
+                BlitzerDe.View v = BlitzerDe.currentView();
+                int labelled = BlitzerDe.labelled();
+                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d generator=%s route=%s card=%s",
+                        Gps.navigatingNow(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
+                        v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.tilt),
+                        v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.bearing),
+                        Pins.drawn(), labelled - lastLabelled, Pins.seen() ? "ja" : "nein",
+                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state()));
+                lastLabelled = labelled;
+            } catch (Throwable t) {
+                add("tick: " + t);
+            }
+            BlitzerDe.MAIN.postDelayed(this, 1000);
+        }
+    };
+
+    private static long lastFrame;
+
+    /** Every frame of the main thread: one that took more than 50 ms (three frames or more) is a stutter. */
+    private static void frames() {
+        lastFrame = 0;
+        Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
+            @Override public void doFrame(long nanos) {
+                if (!on) return;
+                if (lastFrame != 0) {
+                    long gap = (nanos - lastFrame) / 1_000_000L;
+                    if (gap > 50) {
+                        stutters++;
+                        add("RUCKLER " + gap + " ms");
+                    }
+                }
+                lastFrame = nanos;
+                Choreographer.getInstance().postFrameCallback(this);
+            }
+        });
+    }
+}

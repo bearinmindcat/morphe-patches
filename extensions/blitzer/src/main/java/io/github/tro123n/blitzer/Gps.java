@@ -79,6 +79,7 @@ final class Gps {
             if (navigating == on) return;
             navigating = on;
             BlitzerDe.log(on ? "navigation started" : "navigation ended");
+            Trace.event(on ? "NAVIGATION GESTARTET" : "NAVIGATION BEENDET");
             listen();
             BlitzerDe.foreground();
             Steer.navigation(on);

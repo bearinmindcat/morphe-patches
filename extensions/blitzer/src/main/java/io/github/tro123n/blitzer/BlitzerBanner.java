@@ -69,6 +69,14 @@ final class BlitzerBanner {
     private static double shownMetres = -1;
     private static long shownFor;
 
+    /** For the recording: what the card shows. */
+    static String state() {
+        LinearLayout b = box.get();
+        if (b == null) return "keins";
+        String w = warnPart != null && warnPart.getVisibility() == View.VISIBLE ? "offen " + (distance != null ? distance.getText() : "") : "zu";
+        return w + " x=" + b.getLeft() + " y=" + b.getTop() + " w=" + b.getWidth() + " h=" + b.getHeight();
+    }
+
     static boolean hasHost() {
         Activity a = host.get();
         return a != null && !a.isFinishing();
@@ -173,6 +181,54 @@ final class BlitzerBanner {
         render();
     }
 
+    private static boolean folding;
+    private static android.animation.ValueAnimator folder;
+
+    /**
+     * The warning part opening ([open]) or closing: its height grows from nothing to what it needs (or back) and it
+     * fades in (or out), so the card grows and shrinks smoothly, towards the left and down from its top right corner.
+     */
+    private static void fold(View part, boolean open) {
+        Trace.event("card " + (open ? "opens" : "closes"));
+        if (folder != null) folder.cancel();
+        int from = part.getVisibility() == View.VISIBLE ? part.getHeight() : 0;
+        int to = 0;
+        if (open) {
+            part.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            to = part.getMeasuredHeight();
+        }
+        ViewGroup.LayoutParams lp = part.getLayoutParams();
+        lp.height = from;
+        part.setLayoutParams(lp);
+        part.setVisibility(View.VISIBLE);
+        folding = !open;
+        final int end = to;
+        folder = android.animation.ValueAnimator.ofInt(from, to);
+        folder.setDuration(open ? 260 : 200);
+        folder.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        folder.addUpdateListener(an -> {
+            ViewGroup.LayoutParams l = part.getLayoutParams();
+            l.height = (Integer) an.getAnimatedValue();
+            part.setLayoutParams(l);
+            part.setAlpha(end == 0 ? 1f - an.getAnimatedFraction() : an.getAnimatedFraction());
+        });
+        folder.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+            @Override public void onAnimationCancel(android.animation.Animator an) { cancelled = true; }
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                if (cancelled) return;
+                folding = false;
+                ViewGroup.LayoutParams l = part.getLayoutParams();
+                l.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                part.setLayoutParams(l);
+                part.setAlpha(1f);
+                if (end == 0) part.setVisibility(View.GONE);
+            }
+        });
+        folder.start();
+    }
+
     /** Draws the card from what is kept: open for a warning or what lies ahead, else the counts alone. */
     private static void render() {
         Activity a = host.get();
@@ -193,7 +249,7 @@ final class BlitzerBanner {
         GradientDrawable bg = (GradientDrawable) b.getBackground();
         int alpha = Math.round(255 * BlitzerDe.CARD_ALPHA_PERCENT[BlitzerDe.CARD_ALPHA] / 100f);
         if (!warn) {
-            if (warnPart.getVisibility() == View.VISIBLE) warnPart.setVisibility(View.GONE);
+            if (warnPart.getVisibility() == View.VISIBLE && !folding) fold(warnPart, false);
             bg.setColor((alpha << 24) | 0x202124);
             bg.setStroke(dp(a, 1), 0xFF5F6368);
             ink(chipMain, 0xFFFFFFFF);
@@ -235,12 +291,7 @@ final class BlitzerBanner {
         ink(chipMain, ink);
         ink(sub, last ? ink : 0xFFBDC1C6);
         ink(status, last ? ink : 0xFFBDC1C6);
-        if (warnPart.getVisibility() != View.VISIBLE) {
-            warnPart.setAlpha(0f);
-            warnPart.setVisibility(View.VISIBLE);
-            warnPart.animate().alpha(1f).setDuration(220).start();
-            b.post(() -> keepOnScreen(b));
-        }
+        if (warnPart.getVisibility() != View.VISIBLE || folding) fold(warnPart, true);
         count(metres, item, last ? hStretch : 0);
         // A new warning: the card pulses once.
         if (alert && alertId != pulsedId) {
@@ -508,8 +559,10 @@ final class BlitzerBanner {
                 icon = text(a, 26 * scale, false, 0xFFFFFFFF);
                 row.addView(icon);
                 distance = text(a, 24 * scale, true, 0xFFFFFFFF);
-                distance.setMinWidth(Math.round(dp(a, 92) * scale));   // the card keeps its width as the metres count down
-                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                distance.setSingleLine(true);
+                // A fixed width for the longest distance: the card keeps its size as the metres count down.
+                int dw = Math.round(distance.getPaint().measureText("9999 m") + dp(a, 4));
+                LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dw, ViewGroup.LayoutParams.WRAP_CONTENT);
                 dl.leftMargin = dp(a, 8);
                 row.addView(distance, dl);
                 limit = text(a, 12, true, 0xFF202124);
@@ -572,7 +625,7 @@ final class BlitzerBanner {
                 LinearLayout countRow = new LinearLayout(a);
                 countRow.setOrientation(LinearLayout.HORIZONTAL);
                 countRow.setGravity(Gravity.CENTER_VERTICAL);
-                countRow.addView(main, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                countRow.addView(main, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 android.widget.Switch pinsOn = new android.widget.Switch(a);
                 pinsOn.setChecked(BlitzerDe.MAP);
                 pinsOn.setContentDescription(BlitzerDe.t("Blitzer auf der Karte", "Cameras on the map"));
@@ -608,7 +661,7 @@ final class BlitzerBanner {
                 // Top right, under the search bar and Maps' layers button (and navigation's turn card).
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
-                if (!placeMoved(lp, dm, BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y)) {
+                if (!placeCard(lp, dm.widthPixels, dm.heightPixels, BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y)) {
                     lp.rightMargin = dp(a, 10);
                     lp.topMargin = Math.round(dm.heightPixels * BlitzerDe.BADGE_TOP[BlitzerDe.BADGE_POS]);
                 }
@@ -849,14 +902,20 @@ final class BlitzerBanner {
                         }
                         View parent = (View) target.getParent();
                         if (parent != null && parent.getWidth() > 0 && parent.getHeight() > 0) {
-                            float fx = target.getLeft() / (float) parent.getWidth(), fy = target.getTop() / (float) parent.getHeight();
+                            boolean card = !BlitzerDe.KEY_SEARCH_X.equals(keyX);
+                            // The card keeps its right edge: it grows and shrinks to the left, never off its place.
+                            float fx = (card ? target.getRight() : target.getLeft()) / (float) parent.getWidth();
+                            float fy = target.getTop() / (float) parent.getHeight();
                             BlitzerDe.prefs(a).edit().putFloat(keyX, fx).putFloat(keyY, fy).apply();
-                            if (BlitzerDe.KEY_SEARCH_X.equals(keyX)) {
+                            if (!card) {
                                 BlitzerDe.SEARCH_X = fx;
                                 BlitzerDe.SEARCH_Y = fy;
                             } else {
                                 BlitzerDe.CHIP_X = fx;
                                 BlitzerDe.CHIP_Y = fy;
+                                FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) target.getLayoutParams();
+                                placeCard(lp, parent.getWidth(), parent.getHeight(), fx, fy);
+                                target.setLayoutParams(lp);
                             }
                         }
                         return true;
@@ -869,6 +928,17 @@ final class BlitzerBanner {
                 }
             }
         });
+    }
+
+    /** The moved card's place: its right edge [fx] and top [fy] as parts of the screen; false when never moved. */
+    private static boolean placeCard(FrameLayout.LayoutParams lp, int w, int h, float fx, float fy) {
+        if (fx < 0 || fy < 0) return false;
+        lp.gravity = Gravity.TOP | Gravity.RIGHT;
+        lp.leftMargin = 0;
+        lp.bottomMargin = 0;
+        lp.rightMargin = Math.max(0, Math.round((1 - Math.min(1f, fx)) * w));
+        lp.topMargin = Math.max(0, Math.round(fy * h));
+        return true;
     }
 
     /** A moved view's place: [fx],[fy] parts of the screen; false when it was never moved. */

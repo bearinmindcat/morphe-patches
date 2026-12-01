@@ -131,6 +131,28 @@ public final class BlitzerSettings extends Activity {
 
     /** What works in this Maps version, and what was not found when it was patched. */
     private void buildDiagnose(LinearLayout body) {
+        heading(body, BlitzerDe.t("Aufnahme für die Fehlersuche", "Recording for troubleshooting"));
+        boolean rec = Trace.on();
+        blitzerAction(body, rec ? BlitzerDe.t("⏹️ Aufnahme beenden und teilen", "⏹️ Stop the recording and share it")
+                        : BlitzerDe.t("🔴 Aufnahme starten", "🔴 Start a recording"),
+                rec ? BlitzerDe.t("Läuft: zurück zu Maps, das Problem nachstellen, dann hier beenden und die Datei schicken",
+                        "Running: back to Maps, make the problem happen, then stop here and send the file")
+                        : BlitzerDe.t("Starten, dann in Maps das Problem nachstellen und dabei ein Bildschirmvideo aufnehmen. Die Aufnahme hält Zoom, Navigation, Pins, das Kästchen und jedes Ruckeln mit Uhrzeit fest. Endet nach 15 Minuten von selbst",
+                        "Start it, then make the problem happen in Maps while recording a screen video. It keeps zoom, navigation, pins, the card and every stutter with the time. Ends by itself after 15 minutes"),
+                () -> {
+                    if (Trace.on()) {
+                        Trace.stop();
+                        shareRecording();
+                        recreate();
+                    } else {
+                        Trace.start();
+                        android.widget.Toast.makeText(this, BlitzerDe.t("Aufnahme läuft – jetzt in Maps nachstellen", "Recording – now make it happen in Maps"), android.widget.Toast.LENGTH_LONG).show();
+                        finish();
+                    }
+                });
+        if (!rec && Trace.hasRecording()) {
+            blitzerAction(body, BlitzerDe.t("Letzte Aufnahme teilen", "Share the last recording"), null, this::shareRecording);
+        }
         heading(body, BlitzerDe.t("Patch", "Patch"));
         body.addView(rowBase(BlitzerDe.t("Gepatcht", "Patched"), Hooks.patched().isEmpty() ? "?" : Hooks.patched()));
         String[][] names = {
@@ -187,6 +209,21 @@ public final class BlitzerSettings extends Activity {
                 + "\n" + BlitzerDe.t("Navigation: ", "Navigation: ") + (Gps.navigatingNow() ? BlitzerDe.t("läuft", "running") : BlitzerDe.t("aus", "off"))
                 + (Pins.seen() ? "" : "\n" + BlitzerDe.t("Pins: Maps' Kartenebene noch nicht gesehen", "Pins: Maps' map layer not seen yet"))
                 + "\n" + BlitzerDe.status();
+    }
+
+    /** The recording as a text file, to any app (mail, messenger, drive). */
+    private void shareRecording() {
+        try {
+            java.io.File dir = new java.io.File(getCacheDir(), "blitzer");
+            dir.mkdirs();
+            String text = Trace.text();
+            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "Blitzer.de Aufnahme")
+                    .putExtra(Intent.EXTRA_TEXT, text.length() > 90_000 ? text.substring(text.length() - 90_000) : text);
+            startActivity(Intent.createChooser(send, BlitzerDe.t("Aufnahme teilen", "Share the recording")));
+        } catch (Throwable t) {
+            android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Marks headings (a search leaves them out). */

@@ -85,7 +85,7 @@ public final class BlitzerDe {
             KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
             KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
-            KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_chip_x", KEY_CHIP_Y = "blitzer_chip_y",
+            KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
             KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y";
 
@@ -111,7 +111,7 @@ public final class BlitzerDe {
     static final int[] MAX_AGE_MINUTES = {0, 60, 120, 240, 480};
     /** The preview: from how far ahead on the route; the card: how high on the right of the screen (under Maps' layers button). */
     static final int[] BADGE_METRES = {1000, 2000, 3000, 5000};
-    static final float[] BADGE_TOP = {0.25f, 0.33f, 0.45f};
+    static final float[] BADGE_TOP = {0.27f, 0.35f, 0.45f};
     /** The last stretch before a camera: badge in colour, screen edges glowing; 0 = off. */
     static final int[] STRETCH_METRES = {0, 100, 200, 300};
     static final int[] STRETCH_COLORS = {0xFFFB8C00, 0xFFEA4335, 0xFFFBBC04, 0xFFA142F4};
@@ -755,6 +755,7 @@ public final class BlitzerDe {
     /** From Steer.response: Google's driving routes, the first the one shown; each lat, lng, lat, lng, ... */
     static void routes(List<double[]> drives) {
         if (!ON || drives == null || drives.isEmpty() || drives.get(0).length < 4) return;
+        Trace.event("route from Maps: " + drives.size() + " route(s), navigating " + Gps.navigatingNow());
         LinkedHashSet<Long> keys = new LinkedHashSet<>();
         corridor(keys, drives.get(0), 400);
         List<Set<Long>> altTiles = new ArrayList<>();
@@ -782,10 +783,20 @@ public final class BlitzerDe {
     }
 
     /**
+     * Whether the last route is still yours: while navigating, or for 10 minutes after Maps last planned it (a route
+     * looked at and left, or a navigation whose end was not seen, stops warning "on your route").
+     */
+    static boolean routeLive() {
+        long age = System.currentTimeMillis() - routeAt;
+        return age < ROUTE_KEEP && (Gps.navigatingNow() || age < 10 * 60_000L);
+    }
+
+    /**
      * Navigation ended: its route goes (no more "on your route" warnings, no route pins, no closure lines along it),
      * and the card closes.
      */
     static void routeEnded() {
+        Trace.event("route cleared (navigation ended)");
         routeAt = 0;
         routeLine = null;
         alternatives = Collections.emptyList();
@@ -2515,7 +2526,7 @@ public final class BlitzerDe {
                 }
             }
         }
-        int route = System.currentTimeMillis() - routeAt < ROUTE_KEEP ? routeCount() : 0;
+        int route = routeLive() ? routeCount() : 0;
         return new int[]{inView, mine, route, fixedInView, fixedMine, hazardsNear};
     }
 
@@ -2876,7 +2887,7 @@ public final class BlitzerDe {
     private static List<Cam> pick() {
         List<Cam> picked = new ArrayList<>();
         Set<Long> ids = new HashSet<>(), spots = new HashSet<>();
-        if (System.currentTimeMillis() - routeAt < ROUTE_KEEP) {
+        if (routeLive()) {
             // While navigating the route you are on; before, every route offered.
             List<Route> routes = new ArrayList<>();
             Route mine = route();
@@ -2958,6 +2969,10 @@ public final class BlitzerDe {
 
     /** How often Maps' own label builder took up one of our pins (racy, for the log and the tests). */
     private static volatile int labelled;
+
+    static int drawnNow() {
+        return drawn;
+    }
 
     static int labelled() {
         return labelled;
@@ -3503,7 +3518,7 @@ public final class BlitzerDe {
         else {
             if (MUTED_UNTIL > now) b.append(t("stumm bis ", "muted until ")).append(clock(MUTED_UNTIL)).append(" · ");
             b.append(warnLabels()[WARN]);
-            int onRouteCams = now - routeAt < ROUTE_KEEP ? routeCount() : 0;
+            int onRouteCams = routeLive() ? routeCount() : 0;
             if (onRouteCams > 0) b.append(" · ").append(onRouteCams).append(t(" auf deiner Route", " on your route"));
             String country = BlitzerWarn.countryNote();
             if (country != null) b.append(" · ").append(country);

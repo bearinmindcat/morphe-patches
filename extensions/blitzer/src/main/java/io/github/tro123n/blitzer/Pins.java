@@ -61,6 +61,7 @@ public final class Pins {
                 mapsPlaces.put(labels, immutable(new ArrayList<>(maps)));
             }
             List<Object> out = route ? new ArrayList<>() : maps;
+            if (Trace.on()) Trace.event("maps asks for its places: " + maps.size() + " of Maps', route only: " + route);
             List<Object> pins = new ArrayList<>();
             try {
                 BlitzerDe.pins(pins);
@@ -96,6 +97,7 @@ public final class Pins {
      */
     public static boolean visible(Object labels, boolean wanted) {
         Hooks.used(Hooks.PINS);
+        if (Trace.on()) Trace.event("maps: places layer " + (wanted ? "on" : "off wanted (kept on for the pins: " + pinsOnRoute() + ")"));
         if (labels == null) return wanted;
         try {
             boolean changed;
@@ -133,6 +135,7 @@ public final class Pins {
 
     /** From the generator turning on or off, with the map: on, it draws the pins too. */
     public static void shown(Object labels, boolean on) {
+        if (Trace.on()) Trace.event("maps: places generator " + (on ? "shown" : "hidden"));
         // Maps asks again and again while a route is drawn (kept on by visible()): draw only when it comes on.
         synchronized (routeOnly) {
             if (on ? !generatorsOn.add(labels) : !generatorsOn.remove(labels)) return;
@@ -157,7 +160,9 @@ public final class Pins {
         if (labels == null) return;
         main.post(() -> {
             try {
+                long t0 = android.os.SystemClock.uptimeMillis();
                 redraw(labels);
+                if (Trace.on()) Trace.event("pins handed to Maps: " + BlitzerDe.drawnNow() + " (" + (android.os.SystemClock.uptimeMillis() - t0) + " ms)");
             } catch (Throwable t) {
                 BlitzerDe.log("pins: " + t);
             }

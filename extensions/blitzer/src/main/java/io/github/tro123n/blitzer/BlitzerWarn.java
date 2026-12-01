@@ -156,6 +156,7 @@ final class BlitzerWarn {
             speedLine = BlitzerDe.t("Du: ", "You: ") + Math.round(speedKmh) + " km/h";
             tooFast = cam.vmax > 0 && speedKmh > cam.vmax;
         }
+        if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "warning: %s %.0f m, on route %s", what, hit.metres, hit.onRoute));
         if (BlitzerDe.CARD) BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color);
         else if (!showSection()) BlitzerBanner.hide();
         String distance = BlitzerDe.distance(hit.metres);
@@ -200,6 +201,7 @@ final class BlitzerWarn {
         int stretch = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
         int stretchColor = BlitzerDe.STRETCH_COLORS[BlitzerDe.STRETCH_COLOR];
         if (BlitzerDe.BADGE && here) {
+            if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "ahead: %s %.0f m, on route %s", cam.code, hit.metres, hit.onRoute));
             BlitzerBanner.badge(icon, hit.metres, BlitzerDe.BADGE_LIMIT && !cam.hazard() ? cam.vmax : 0, stretch, color, stretchColor);
         } else {
             BlitzerBanner.badgeHide();
@@ -290,7 +292,7 @@ final class BlitzerWarn {
      */
     private static Hit routeHit(Location l, double reach) {
         List<BlitzerDe.Route> routes = BlitzerDe.ROUTES;
-        if (routes.isEmpty() || System.currentTimeMillis() - BlitzerDe.routeAt > 3 * 3600_000L) {
+        if (routes.isEmpty() || !BlitzerDe.routeLive()) {
             current = null;
             return null;
         }
