@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-01T22:31:12",
-  "description": "## [2.7.0](https://github.com/tro123N/morphe-patches/compare/v2.6.0...v2.7.0) (2026-12-01)\n\n### ✨ New Features\n\n* Knopf „Sperrung umfahren“ im Kästchen, wenn auf der gewählten Route eine Sperrung liegt ([d62daf9](https://github.com/tro123N/morphe-patches/commit/d62daf922bbb44fa4ff23139e61aebbfac30a737))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.7.0/patches-2.7.0.mpp",
+  "created_at": "2026-12-01T22:50:03",
+  "description": "## [2.7.1](https://github.com/tro123N/morphe-patches/compare/v2.7.0...v2.7.1) (2026-12-01)\n\n### 🐛 Bug Fixes\n\n* Kästchen verschwindet, wenn eine Seite von Maps über der Karte liegt (Einstellungen, Suche) ([b181e6e](https://github.com/tro123N/morphe-patches/commit/b181e6e9ace5ac9fd37d8226a8d1fab475e0141b))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.7.1/patches-2.7.1.mpp",
   "signature_download_url": "",
-  "version": "2.7.0"
+  "version": "2.7.1"
 }

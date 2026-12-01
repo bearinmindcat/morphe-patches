@@ -1,3 +1,9 @@
+## [2.7.1](https://github.com/tro123N/morphe-patches/compare/v2.7.0...v2.7.1) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* Kästchen verschwindet, wenn eine Seite von Maps über der Karte liegt (Einstellungen, Suche) ([b181e6e](https://github.com/tro123N/morphe-patches/commit/b181e6e9ace5ac9fd37d8226a8d1fab475e0141b))
+
 ## [2.7.0](https://github.com/tro123N/morphe-patches/compare/v2.6.0...v2.7.0) (2026-12-01)
 
 ### ✨ New Features
