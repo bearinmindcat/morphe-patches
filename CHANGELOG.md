@@ -1,3 +1,9 @@
+## [2.6.0](https://github.com/tro123N/morphe-patches/compare/v2.5.0...v2.6.0) (2026-12-01)
+
+### ✨ New Features
+
+* Sperrungs-Linien in der Karte selbst (wie Blitzer.de: rot, hellrote Mitte), kein Wackeln mehr ([21e5516](https://github.com/tro123N/morphe-patches/commit/21e551615dc2af6e30b3183d5605f113796319a7))
+
 ## [2.5.0](https://github.com/tro123N/morphe-patches/compare/v2.4.1...v2.5.0) (2026-12-01)
 
 ### ✨ New Features
