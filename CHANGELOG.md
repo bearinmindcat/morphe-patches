@@ -1,3 +1,9 @@
+## [2.8.0](https://github.com/tro123N/morphe-patches/compare/v2.7.1...v2.8.0) (2026-12-01)
+
+### ✨ New Features
+
+* neues Kästchen – feste Breite, Aktionen per Tippen, „Als Nächstes“, hell/dunkel wie Maps ([1ac6e97](https://github.com/tro123N/morphe-patches/commit/1ac6e975e420f0ef8644cdeaf79fa1980a766388))
+
 ## [2.7.1](https://github.com/tro123N/morphe-patches/compare/v2.7.0...v2.7.1) (2026-12-01)
 
 ### 🐛 Bug Fixes
