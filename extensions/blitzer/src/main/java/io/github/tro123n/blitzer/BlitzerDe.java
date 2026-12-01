@@ -2921,6 +2921,14 @@ public final class BlitzerDe {
         return h;
     }
 
+    /**
+     * At most this many pins: while navigating Maps redraws its map every frame (tilted, turning), and labelling
+     * two thousand pins there made it stutter -- the route's own and the nearest 600 then.
+     */
+    private static int pinCap() {
+        return Gps.navigatingNow() ? MAX_ROUTE_PINS + 600 : MAX_PINS;
+    }
+
     /** At least this long between two pin lists: longer while navigating, when Maps is busiest. */
     private static long pinGap() {
         return Gps.navigatingNow() ? 10_000L : 1500L;
@@ -3003,7 +3011,7 @@ public final class BlitzerDe {
         Collections.sort(near, (p, q) -> Double.compare(sq(p, lat, lng, k), sq(q, lat, lng, k)));
         int added = 0;
         for (Cam cam : near) {
-            if (added >= quota || picked.size() >= MAX_PINS) break;
+            if (added >= quota || picked.size() >= pinCap()) break;
             if (ids.contains(cam.id) || repeated(cam, spots)) continue;
             ids.add(cam.id);
             picked.add(cam);
@@ -3453,6 +3461,19 @@ public final class BlitzerDe {
             q = QUEUE.size();
         }
         return ON && (q > 0 || asking != null || loadingNear()) && retryAt <= System.currentTimeMillis();
+    }
+
+    /** Whether what the screen shows (else around you) was all downloaded at or after [at]. */
+    static boolean refreshedSince(long at) {
+        if (!ON) return true;
+        if (retryAt > System.currentTimeMillis()) return true;   // offline or at the limit: the button says so
+        double[] near = nearBox();
+        View v = currentView();
+        if (v != null) {
+            double hs = Math.min(0.4, v.latSpan * 0.5), hw = Math.min(0.6, v.lngSpan * 0.5);
+            near = new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw};
+        }
+        return near == null || freshAt(near) >= at;
     }
 
     static String loadLine() {

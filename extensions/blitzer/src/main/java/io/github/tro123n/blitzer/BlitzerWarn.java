@@ -170,7 +170,7 @@ final class BlitzerWarn {
             BlitzerDe.log("ahead: " + what + ", " + Math.round(hit.metres) + " m" + (hit.onRoute ? " on the route" : ""));
             if (BlitzerDe.CHIME) Chime.camera();
             if (BlitzerDe.VOICE) BlitzerVoice.say(announcement(cam, hit.metres));
-            if (BlitzerDe.VIBRATE) BlitzerVoice.vibrate(false);
+            if (BlitzerDe.VIBRATE && !cam.hazard()) BlitzerVoice.vibrate(false);   // cameras only, never jams or roadworks
             if (BlitzerDe.FLASH) BlitzerBanner.flash(color);
             count("warn", cam);
         } else if (BlitzerDe.SECOND > 0 && !cam.hazard() && hit.metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND] && secondDone.add(cam.id)) {

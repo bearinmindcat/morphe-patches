@@ -38,6 +38,11 @@ public final class Trace {
         on = true;
         add("Aufnahme gestartet · " + new SimpleDateFormat("dd.MM.yyyy HH:mm:ss", Locale.GERMANY).format(new Date())
                 + " · Hooks: " + Hooks.applied() + " · " + Hooks.patched());
+        try {
+            String crash = App.context() == null ? null : App.context().getSharedPreferences(App.PREFS, 0).getString(App.KEY_CRASH, null);
+            if (crash != null) add("letzter Absturz: " + crash);
+        } catch (Throwable ignored) {
+        }
         BlitzerDe.MAIN.post(Trace::frames);
         BlitzerDe.MAIN.postDelayed(TICK, 1000);
     }

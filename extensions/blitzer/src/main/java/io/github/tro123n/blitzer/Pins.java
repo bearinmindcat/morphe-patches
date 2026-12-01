@@ -145,6 +145,26 @@ public final class Pins {
         refresh();
     }
 
+    /**
+     * From the generator's place filter: a place sheet (a search result, a list) wants only its own places labelled
+     * ([only]). With Blitzer.de's pins on the map the filter stays off, so the pins stay on the map behind the sheet.
+     */
+    public static boolean filtered(boolean only) {
+        boolean keep = only && BlitzerDe.ON && BlitzerDe.MAP;
+        if (Trace.on()) Trace.event("maps: place sheet filter " + only + (keep ? " (kept off for the pins)" : ""));
+        return keep ? false : only;
+    }
+
+    /**
+     * From the generator's route style setter: while a route is shown Maps labels its places in a route style, in
+     * which ours are left out when zoomed out. With Blitzer.de's pins on the map the normal style stays.
+     */
+    public static boolean routeStyle(boolean on) {
+        boolean keep = on && BlitzerDe.ON && BlitzerDe.MAP;
+        if (Trace.on()) Trace.event("maps: route style " + on + (keep ? " (kept normal for the pins)" : ""));
+        return keep ? false : on;
+    }
+
     /** Whether Maps' generator has been seen (the pins hook works in this Maps). */
     static boolean seen() {
         return generator.get() != null;

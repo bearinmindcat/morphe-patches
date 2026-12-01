@@ -95,9 +95,10 @@ final class BlitzerBanner {
         Runnable check = new Runnable() {
             @Override public void run() {
                 if (refresh != r) return;
-                boolean busy = BlitzerDe.refreshing();
+                // Done once what the screen shows was downloaded after the tap (the live sync keeps the queue busy).
+                boolean busy = !BlitzerDe.refreshedSince(BlitzerDe.refreshAt);
                 long took = SystemClock.uptimeMillis() - started;
-                if ((busy || took < 1200) && took < 30_000) {
+                if ((busy || took < 800) && took < 20_000) {
                     BlitzerDe.MAIN.postDelayed(this, 400);
                     return;
                 }
@@ -472,6 +473,7 @@ final class BlitzerBanner {
         Menu m = menu.getMenu();
         boolean warning = alertOn || aheadOn;
         if (warning && cam != null) m.add(0, 0, 0, BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam)).setEnabled(false);
+        if (warning && cam != null) m.add(0, 8, 0, BlitzerDe.t("Details: gemeldet, bestätigt, Beschreibung", "Details: reported, confirmed, description"));
         if (warning && cam != null && !cam.hazard()) m.add(0, 1, 0, BlitzerDe.t("Vor diesem Blitzer nie mehr warnen", "Never warn about this camera"));
         boolean muted = BlitzerDe.MUTED_UNTIL > System.currentTimeMillis();
         m.add(0, 2, 0, muted ? BlitzerDe.t("Warnungen wieder an", "Warnings on again") : BlitzerDe.t("Warnungen 1 Stunde stumm", "Mute warnings for an hour"));
@@ -491,6 +493,7 @@ final class BlitzerBanner {
                 case 5: BlitzerSettings.open(a, null); break;
                 case 6: searchHere(a); break;
                 case 7: BlitzerDe.set(a, BlitzerDe.KEY_MAP, !BlitzerDe.MAP); break;
+                case 8: Details.show(a, cam); break;
                 default: break;
             }
             dataChanged();
@@ -931,7 +934,7 @@ final class BlitzerBanner {
                 .setTitle(BlitzerDe.t("Blitzer auf der Route", "Cameras on the route"))
                 .setItems(items, (dialog, which) -> {
                     if (Gps.navigatingNow()) return;
-                    showOnMap(a, (BlitzerDe.Cam) route.get(which)[0]);
+                    Details.show(a, (BlitzerDe.Cam) route.get(which)[0]);
                 })
                 .setNegativeButton(BlitzerDe.t("Schließen", "Close"), null)
                 .show();

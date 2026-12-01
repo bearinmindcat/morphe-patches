@@ -19,6 +19,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import java.util.logging.Logger
 
 /** What Maps' "lat/lng: (" toString belongs to: its LatLng. */
 private fun BytecodePatchContext.latLngType(): String {
@@ -43,6 +44,8 @@ private fun BytecodePatchContext.latLngType(): String {
  * Other bundles may hook the same three methods (bearinmind's Local saved and speed cameras do): ours go after theirs
  * where a value is handed on (afterForeignHooks), and the methods added to Maps' classes have names of our own.
  */
+private val logger = Logger.getLogger("BlitzerPatch")
+
 internal fun BytecodePatchContext.hookPins() {
     fun Instruction.ref() = (this as? ReferenceInstruction)?.reference
     fun params(m: Method) = m.parameterTypes.map(CharSequence::toString)
@@ -374,6 +377,49 @@ internal fun BytecodePatchContext.hookPins() {
         """,
     )
 
+    // A place sheet (a search result, a list) has the generator label only "its" places -- the (Z, list) filter
+    // switch. With Blitzer.de's pins on the map, PINS.filtered keeps the filter off so the pins stay.
+    try {
+        val filters = classDefBy(generatorType).methods.filter {
+            it.returnType == "V" && params(it) == listOf("Z", IMMUTABLE_LIST) && it.implementation != null
+        }
+        val filter = filters.singleOrNull() ?: throw PatchException("found ${filters.size} place filters")
+        val method = mutableClassDefBy(generatorType).methods.single { it.name == filter.name && params(it) == listOf("Z", IMMUTABLE_LIST) }
+        if (method.implementation!!.registerCount > 16) throw PatchException("the place filter has no room")
+        method.addInstructions(
+            method.afterForeignHooks(),
+            """
+                invoke-static { p1 }, $PINS->filtered(Z)Z
+                move-result p1
+            """,
+        )
+        logger.info("Blitzer.de: place sheets keep the pins ($generatorType->${filter.name})")
+    } catch (e: Throwable) {
+        logger.info("Blitzer.de: place sheets keep the pins: not found (${e.message})")
+    }
+    // While a route is shown (navigation), the generator labels its places in a route style -- a (Z)V setter that
+    // only stores its flag and asks for new labels. Ours would be the first left out when zoomed out; PINS.routeStyle
+    // keeps the normal style while Blitzer.de's pins are on the map.
+    try {
+        val styles = classDefBy(generatorType).methods.filter { m ->
+            m.returnType == "V" && params(m) == listOf("Z") && m.implementation != null &&
+                m.code().any { it.opcode == Opcode.IPUT_BOOLEAN && (it.ref() as? FieldReference)?.definingClass == generatorType } &&
+                m.code().none { it.opcode.name.startsWith("IF_") }
+        }
+        val style = styles.singleOrNull() ?: throw PatchException("found ${styles.size} route style setters")
+        val method = mutableClassDefBy(generatorType).methods.single { it.name == style.name && params(it) == listOf("Z") && it.returnType == "V" }
+        if (method.implementation!!.registerCount > 16) throw PatchException("the route style setter has no room")
+        method.addInstructions(
+            method.afterForeignHooks(),
+            """
+                invoke-static { p1 }, $PINS->routeStyle(Z)Z
+                move-result p1
+            """,
+        )
+        logger.info("Blitzer.de: pins keep their style along a route ($generatorType->${style.name})")
+    } catch (e: Throwable) {
+        logger.info("Blitzer.de: pins keep their style along a route: not found (${e.message})")
+    }
 }
 
 /** What the patch adds to Maps' generator and toggle classes: names no other bundle uses. */

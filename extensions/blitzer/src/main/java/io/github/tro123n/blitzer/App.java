@@ -56,8 +56,39 @@ final class App {
         } catch (Throwable t) {
             android.util.Log.w(TAG, "start", t);
         }
+        crashes(a);
         android.util.Log.i(TAG, "started in " + a.getPackageName() + ", hooks: " + Hooks.applied() + ", " + Hooks.patched());
         new Handler(Looper.getMainLooper()).postDelayed(() -> shortcut(a), 8000L);
+    }
+
+    static final String KEY_CRASH = "blitzer_last_crash";
+
+    /**
+     * Maps crashing: what and where is kept (the next start puts it into the log and the recording), then Maps'
+     * own handler goes on as before -- nothing is swallowed.
+     */
+    private static void crashes(Context a) {
+        try {
+            String last = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CRASH, null);
+            if (last != null) BlitzerDe.log("last crash: " + last);
+            Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
+            Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
+                try {
+                    java.io.StringWriter w = new java.io.StringWriter();
+                    e.printStackTrace(new java.io.PrintWriter(w));
+                    String s = w.toString();
+                    String ours = s.contains("io.github.tro123n.blitzer") ? "Blitzer.de im Spiel" : "ohne Blitzer.de im Stack";
+                    String text = new java.text.SimpleDateFormat("dd.MM. HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date())
+                            + " [" + thread.getName() + ", " + ours + "] " + (s.length() > 3000 ? s.substring(0, 3000) : s);
+                    a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CRASH, text).commit();
+                    Trace.event("ABSTURZ " + text);
+                } catch (Throwable ignored) {
+                }
+                if (before != null) before.uncaughtException(thread, e);
+            });
+        } catch (Throwable t) {
+            android.util.Log.w(TAG, "crash handler", t);
+        }
     }
 
     /**
