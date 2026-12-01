@@ -13,6 +13,7 @@ Usage: tests/check_emulator.py <out dir> <label>
 """
 import os
 import pathlib
+import html
 import re
 import sys
 
@@ -33,7 +34,7 @@ def xml(name):
 
 
 def texts(name):
-    return re.findall(r' (?:text|content-desc)="([^"]+)"', xml(name))
+    return [html.unescape(t) for t in re.findall(r' (?:text|content-desc)="([^"]+)"', xml(name))]
 
 
 def blitzer(pattern):
