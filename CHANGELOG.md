@@ -2,6 +2,13 @@
 
 ### 🐛 Bug Fixes
 
+* Release mit Navigations-Pins und kleinem Kästchen neu auslösen ([a13139b](https://github.com/tro123N/morphe-patches/commit/a13139b15aefb21b51aa7ee65580a1c301ba8933))
+* Sichtbarkeitsfilter der Navigation über Guavas Function finden ([af00009](https://github.com/tro123N/morphe-patches/commit/af000092b530aaace4bcc3d88edd3ab8c54f27a2))
+
+## [2.3.4](https://github.com/tro123N/morphe-patches/compare/v2.3.3...v2.3.4) (2026-12-01)
+
+### 🐛 Bug Fixes
+
 * Sichtbarkeitsfilter der Navigation über Guavas Function finden ([af00009](https://github.com/tro123N/morphe-patches/commit/af000092b530aaace4bcc3d88edd3ab8c54f27a2))
 
 ## [2.3.3](https://github.com/tro123N/morphe-patches/compare/v2.3.2...v2.3.3) (2026-12-01)
