@@ -520,8 +520,17 @@ final class BlitzerBanner {
     /** The warning the card last spread (or pulsed) for, and the item it shows (the actions close for a new one). */
     private static long burstFor = Long.MIN_VALUE, itemShown = Long.MIN_VALUE;
 
-    /** Draws the card from what is kept: the warning part when one is on, the line below when chosen. */
+    /** Draws the card from what is kept; never throws into Maps (whatever goes wrong is logged). */
     private static void render() {
+        try {
+            renderNow();
+        } catch (Throwable t) {
+            BlitzerDe.log("card: " + t);
+        }
+    }
+
+    /** Draws the card from what is kept: the warning part when one is on, the line below when chosen. */
+    private static void renderNow() {
         Activity a = host.get();
         CardView b = box.get();
         if (a == null || b == null || b.getParent() == null) return;
@@ -633,8 +642,17 @@ final class BlitzerBanner {
         inkOf(b.status, soft);
     }
 
-    /** The line and the data's freshness, for what is going on: the map, the route being chosen, the drive. */
+    /** The line and the data's freshness; never throws into Maps. */
     private static void updateChip() {
+        try {
+            updateChipNow();
+        } catch (Throwable t) {
+            BlitzerDe.log("card line: " + t);
+        }
+    }
+
+    /** The line and the data's freshness, for what is going on: the map, the route being chosen, the drive. */
+    private static void updateChipNow() {
         TextView sb = searchButton.get();
         if (sb != null) {
             boolean show = !covered && BlitzerDe.searchable();
@@ -872,6 +890,14 @@ final class BlitzerBanner {
      * is exactly where it was afterwards. [auto]: for 5 seconds (a new warning), else until tapped again.
      */
     private static void setWide(boolean on, boolean auto) {
+        try {
+            setWideNow(on, auto);
+        } catch (Throwable t) {
+            BlitzerDe.log("card width: " + t);
+        }
+    }
+
+    private static void setWideNow(boolean on, boolean auto) {
         CardView b = box.get();
         if (b == null || !(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
         View parent = (View) b.getParent();
@@ -924,6 +950,15 @@ final class BlitzerBanner {
 
     /** The actions opening (filled for what is going on now) or closing; they close by themselves after 10 s. */
     private static void setPanel(boolean open) {
+        try {
+            setPanelNow(open);
+        } catch (Throwable t) {
+            panelOpen = false;
+            BlitzerDe.log("card actions: " + t);
+        }
+    }
+
+    private static void setPanelNow(boolean open) {
         Activity a = host.get();
         CardView b = box.get();
         BlitzerDe.MAIN.removeCallbacks(PANEL_CLOSE);
@@ -1206,7 +1241,11 @@ final class BlitzerBanner {
             BlitzerDe.MAIN.removeCallbacks(this);
             Activity a = host.get();
             if (a == null || box.get() == null) return;
-            checkCovered(a);
+            try {
+                checkCovered(a);
+            } catch (Throwable t) {
+                BlitzerDe.log("card cover: " + t);
+            }
             BlitzerDe.MAIN.postDelayed(this, 500);
         }
     };
@@ -1215,7 +1254,11 @@ final class BlitzerBanner {
     private static final Runnable COVER_SOON = () -> {
         coverSoon = false;
         Activity a = host.get();
-        if (a != null && box.get() != null) checkCovered(a);
+        try {
+            if (a != null && box.get() != null) checkCovered(a);
+        } catch (Throwable t) {
+            BlitzerDe.log("card cover: " + t);
+        }
     };
     private static final android.view.ViewTreeObserver.OnGlobalLayoutListener LAID_OUT = () -> {
         if (coverSoon) return;
@@ -1477,6 +1520,14 @@ final class BlitzerBanner {
     };
 
     private static void fitToScreen() {
+        try {
+            fitToScreenNow();
+        } catch (Throwable t) {
+            BlitzerDe.log("card fit: " + t);
+        }
+    }
+
+    private static void fitToScreenNow() {
         CardView b = box.get();
         if (b == null || !(b.getParent() instanceof View) || !(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
         View parent = (View) b.getParent();
@@ -1508,15 +1559,31 @@ final class BlitzerBanner {
                 // One width, always: it never creeps across the screen as its texts change.
                 cardWidth = widthFor(a, scale, screenW);
                 paletteIfChanged(a, c);
-                c.refresh.setOnClickListener(v -> refreshTapped(a));
-                c.avoid.setOnClickListener(v -> avoidTapped(a));
+                c.refresh.setOnClickListener(v -> {
+                    try {
+                        refreshTapped(a);
+                    } catch (Throwable t) {
+                        BlitzerDe.log("card refresh: " + t);
+                    }
+                });
+                c.avoid.setOnClickListener(v -> {
+                    try {
+                        avoidTapped(a);
+                    } catch (Throwable t) {
+                        BlitzerDe.log("card avoid: " + t);
+                    }
+                });
                 c.setOnClickListener(v -> {
                     // With a warning: wide or narrow; without one: the actions.
                     if (isOpen(c.alert) && (alertOn || aheadOn)) setWide(!wide, false);
                     else setPanel(!panelOpen);
                 });
                 c.setOnLongClickListener(v -> {
-                    cardMenu(a, v);
+                    try {
+                        cardMenu(a, v);
+                    } catch (Throwable t) {
+                        BlitzerDe.log("card menu: " + t);
+                    }
                     return true;
                 });
                 draggable(a, c, BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
@@ -1639,6 +1706,15 @@ final class BlitzerBanner {
 
             @Override
             public boolean onTouch(View view, android.view.MotionEvent e) {
+                try {
+                    return touch(view, e);
+                } catch (Throwable t) {
+                    BlitzerDe.log("card touch: " + t);
+                    return false;
+                }
+            }
+
+            private boolean touch(View view, android.view.MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         downX = e.getRawX();
