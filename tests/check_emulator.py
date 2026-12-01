@@ -135,6 +135,8 @@ if card:
     switch = any(t == 'Blitzer auf der Karte' for t in texts('02-map') + texts('03-map-moved'))
     (info if switch else must).append('the card has its switch for the cameras on the map' if switch else
                                       'the card has no switch for the cameras on the map')
+    again = any(t == 'Aktualisieren' for t in texts('02-map') + texts('03-map-moved'))
+    (info if again else must).append('the card has its refresh button' if again else 'the card has no refresh button')
 if blitzer(r'blitzer\.de: steer: Maps builds its directions requests through the hook'):
     info.append('Maps built a directions request through the directions hook (no error)')
 routes = re.findall(r'blitzer\.de: (route[^\n]*)', log)

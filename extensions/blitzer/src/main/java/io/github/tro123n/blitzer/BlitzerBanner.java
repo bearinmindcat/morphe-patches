@@ -69,6 +69,54 @@ final class BlitzerBanner {
     private static double shownMetres = -1;
     private static long shownFor;
 
+    private static TextView refresh;
+    private static android.animation.ObjectAnimator spin;
+
+    /**
+     * The refresh button: everything on the screen (at any zoom) and around you downloaded again now; it turns
+     * until the downloads are done (or 30 s), then shows ✓ and the line under the counts the time.
+     */
+    private static void refreshTapped(Activity a) {
+        BlitzerDe.refreshNow();
+        Trace.event("card: refresh tapped");
+        TextView r = refresh;
+        if (r == null) return;
+        if (spin != null) spin.cancel();
+        r.setText("⟳");
+        spin = android.animation.ObjectAnimator.ofFloat(r, View.ROTATION, 0f, 360f);
+        spin.setDuration(800);
+        spin.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        spin.setInterpolator(new android.view.animation.LinearInterpolator());
+        spin.start();
+        put(status, "⟳ " + BlitzerDe.t("aktualisiere, was du siehst …", "refreshing what you see …"));
+        show(status, View.VISIBLE);
+        statusText = null;
+        long started = SystemClock.uptimeMillis();
+        Runnable check = new Runnable() {
+            @Override public void run() {
+                if (refresh != r) return;
+                boolean busy = BlitzerDe.refreshing();
+                long took = SystemClock.uptimeMillis() - started;
+                if ((busy || took < 1200) && took < 30_000) {
+                    BlitzerDe.MAIN.postDelayed(this, 400);
+                    return;
+                }
+                if (spin != null) spin.cancel();
+                r.setRotation(0f);
+                r.setText(busy ? "!" : "✓");
+                put(status, busy ? "⚠️ " + BlitzerDe.t("noch nicht alles geladen", "not all loaded yet")
+                        : "✓ " + BlitzerDe.t("aktualisiert ", "refreshed ") + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date()));
+                statusHold = SystemClock.uptimeMillis() + 8000;
+                BlitzerDe.MAIN.postDelayed(() -> { if (refresh == r) r.setText("⟳"); }, 3000);
+                dataChanged();
+            }
+        };
+        BlitzerDe.MAIN.postDelayed(check, 400);
+    }
+
+    /** Until when the refresh's result stays on the line under the counts. */
+    private static long statusHold;
+
     /** For the recording: what the card shows. */
     static String state() {
         LinearLayout b = box.get();
@@ -612,11 +660,11 @@ final class BlitzerBanner {
                 c.setOrientation(LinearLayout.VERTICAL);
                 GradientDrawable bg = new GradientDrawable();
                 bg.setColor(0xE6202124);
-                bg.setCornerRadius(dp(a, 18));
+                bg.setCornerRadius(dp(a, 20));
                 bg.setStroke(dp(a, 1), 0xFF5F6368);
                 c.setBackground(bg);
                 c.setElevation(dp(a, 6));
-                c.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
+                c.setPadding(dp(a, 14), dp(a, 10), dp(a, 12), dp(a, 10));
                 // The warning: symbol, metres and limit; what it is, more, your speed; the bar of the last stretch.
                 LinearLayout w = new LinearLayout(a);
                 w.setOrientation(LinearLayout.VERTICAL);
@@ -693,6 +741,21 @@ final class BlitzerBanner {
                 LinearLayout countRow = new LinearLayout(a);
                 countRow.setOrientation(LinearLayout.HORIZONTAL);
                 countRow.setGravity(Gravity.CENTER_VERTICAL);
+                // Bottom left: refresh what the screen shows now; it turns while loading, then shows ✓.
+                TextView again = text(a, 18, true, 0xFFFFFFFF);
+                again.setText("⟳");
+                again.setGravity(Gravity.CENTER);
+                again.setIncludeFontPadding(false);
+                GradientDrawable ring = new GradientDrawable();
+                ring.setShape(GradientDrawable.OVAL);
+                ring.setColor(0x33FFFFFF);
+                again.setBackground(ring);
+                again.setContentDescription(BlitzerDe.t("Aktualisieren", "Refresh"));
+                again.setOnClickListener(v -> refreshTapped(a));
+                LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(dp(a, 36), dp(a, 36));
+                al.rightMargin = dp(a, 10);
+                countRow.addView(again, al);
+                refresh = again;
                 countRow.addView(main, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
                 android.widget.Switch pinsOn = new android.widget.Switch(a);
                 pinsOn.setChecked(BlitzerDe.MAP);
@@ -719,7 +782,6 @@ final class BlitzerBanner {
                 c.setLongClickable(true);
                 c.setOnClickListener(v -> {
                     if (warnPart.getVisibility() == View.VISIBLE) setWide(!wide, false);
-                    else tapped(a);
                 });
                 c.setOnLongClickListener(v -> {
                     cardMenu(a, v);
@@ -810,7 +872,7 @@ final class BlitzerBanner {
     /** The line under the counts, turning while loading ("⟳ lädt …"). */
     private static void setStatus(String load) {
         TextView st = status;
-        if (st == null) return;
+        if (st == null || SystemClock.uptimeMillis() < statusHold) return;
         String text = load == null ? "" : load;
         if (!text.equals(statusText)) {
             statusText = text;
@@ -1050,6 +1112,8 @@ final class BlitzerBanner {
         wideFor = Long.MIN_VALUE;
         if (counter != null) counter.cancel();
         shownMetres = -1;
+        if (spin != null) spin.cancel();
+        refresh = null;
         remove(box.get());
         box = new WeakReference<>(null);
         remove(searchButton.get());

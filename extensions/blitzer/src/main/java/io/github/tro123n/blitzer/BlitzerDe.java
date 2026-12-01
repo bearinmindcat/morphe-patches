@@ -3403,10 +3403,16 @@ public final class BlitzerDe {
         if (!ON) return;
         View v = currentView();
         List<double[]> boxes = new ArrayList<>();
-        if (v != null && v.zoom >= LIVE_ZOOM) {
-            double hs = v.latSpan * 0.6, hw = v.lngSpan * 0.6;
+        if (v != null) {
+            // What the screen shows, at any zoom (far out: the middle of it, up to about 90 km across).
+            double hs = Math.min(0.4, v.latSpan * 0.6), hw = Math.min(0.6, v.lngSpan * 0.6);
             boxes.add(new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw});
+            searchLat = v.lat;
+            searchLng = v.lng;
+            searchRing = (int) Math.max(1, Math.min(3, Math.ceil(Math.max(v.latSpan, v.lngSpan) / 2 / TILE)));
+            searchAt = System.currentTimeMillis();
         }
+        refreshAt = System.currentTimeMillis();
         if (!Double.isNaN(gpsLat)) {
             double dLat = 0.02, dLng = 0.02 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
             boxes.add(new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng});
@@ -3437,6 +3443,18 @@ public final class BlitzerDe {
      * the route just ahead are being downloaded, "✓ aktuell" when they were within two minutes (else the time of their
      * last download), "⏸ Limit, weiter in 40 s" during blitzer.de's request limit, "⚠️ offline, neu in 30 s".
      */
+    /** When the card's refresh button was last tapped (System.currentTimeMillis()). */
+    static volatile long refreshAt;
+
+    /** For the card's refresh button: whether what it asked for is still being downloaded. */
+    static boolean refreshing() {
+        int q;
+        synchronized (QUEUE) {
+            q = QUEUE.size();
+        }
+        return ON && (q > 0 || asking != null || loadingNear()) && retryAt <= System.currentTimeMillis();
+    }
+
     static String loadLine() {
         if (!ON) return null;
         long now = System.currentTimeMillis();
