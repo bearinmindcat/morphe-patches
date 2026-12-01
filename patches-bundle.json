@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-11-30T20:36:20",
-  "description": "## [2.0.0](https://github.com/tro123N/morphe-patches/compare/v1.17.0...v2.0.0) (2026-11-30)\n\n### ⚠ BREAKING CHANGES\n\n* only the Blitzer.de Morphe patch is left in this bundle.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01PCb53nnpXhhxKSVHkqYkLg\n\n### 🐛 Bug Fixes\n\n* closure days in German time; tests never go online ([2d9a1a5](https://github.com/tro123N/morphe-patches/commit/2d9a1a57ee260e2f289b90ce8202337ac29f5a0e))\n* Maps' directions builder may call the pass-through iterator stub (IllegalAccessError) ([9055e87](https://github.com/tro123N/morphe-patches/commit/9055e875a4bc04a100e81e7c0e08ee97989bfe04))\n* start hook in the onCreate Maps' Application inherits; settings say what this Maps version lacks ([46e93cb](https://github.com/tro123N/morphe-patches/commit/46e93cb19bb2f0a195ce969c77302c14aedf2975))\n\n### ✨ New Features\n\n* Blitzer.de Morphe patch, on its own for every Maps version ([18f0e66](https://github.com/tro123N/morphe-patches/commit/18f0e664bc28d12f1b466dafbedec81575e72d13))\n* Diagnose tells hooks in use from hooks only built in; reasons on one line ([9200fb4](https://github.com/tro123N/morphe-patches/commit/9200fb47d7b9dfd0908a5ced1580f306409a017b))\n* the patch is offered for bearinmind's already patched Maps (Ungoogled Maps) too ([f5dde33](https://github.com/tro123N/morphe-patches/commit/f5dde33a3327c2e8ad87dec2e9b21d789adfed21))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.0.0/patches-2.0.0.mpp",
+  "created_at": "2026-12-01T08:09:35",
+  "description": "## [2.1.0](https://github.com/tro123N/morphe-patches/compare/v2.0.0...v2.1.0) (2026-12-01)\n\n### ✨ New Features\n\n* Blitzer.de on bearinmind's Waze & external data source page, with Waze's alerts only through Blitzer.de ([eb365ab](https://github.com/tro123N/morphe-patches/commit/eb365ab0cf6e8c73d59c596cee3fb741e4e10265))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.1.0/patches-2.1.0.mpp",
   "signature_download_url": "",
-  "version": "2.0.0"
+  "version": "2.1.0"
 }

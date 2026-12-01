@@ -1,3 +1,9 @@
+## [2.1.0](https://github.com/tro123N/morphe-patches/compare/v2.0.0...v2.1.0) (2026-12-01)
+
+### ✨ New Features
+
+* Blitzer.de on bearinmind's Waze & external data source page, with Waze's alerts only through Blitzer.de ([eb365ab](https://github.com/tro123N/morphe-patches/commit/eb365ab0cf6e8c73d59c596cee3fb741e4e10265))
+
 ## [2.0.0](https://github.com/tro123N/morphe-patches/compare/v1.17.0...v2.0.0) (2026-11-30)
 
 ### ⚠ BREAKING CHANGES
