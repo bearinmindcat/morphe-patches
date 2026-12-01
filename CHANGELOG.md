@@ -1,3 +1,9 @@
+## [2.3.5](https://github.com/tro123N/morphe-patches/compare/v2.3.4...v2.3.5) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* Pins in der Navigation auch unterhalb der Gebäude-Zoomstufe ([b99bc24](https://github.com/tro123N/morphe-patches/commit/b99bc24c69b1ad94211580b7e70b823a07346139))
+
 ## [2.3.4](https://github.com/tro123N/morphe-patches/compare/v2.3.3...v2.3.4) (2026-12-01)
 
 ### 🐛 Bug Fixes

@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-01T17:31:13",
-  "description": "## [2.3.4](https://github.com/tro123N/morphe-patches/compare/v2.3.3...v2.3.4) (2026-12-01)\n\n### 🐛 Bug Fixes\n\n* Release mit Navigations-Pins und kleinem Kästchen neu auslösen ([a13139b](https://github.com/tro123N/morphe-patches/commit/a13139b15aefb21b51aa7ee65580a1c301ba8933))\n* Sichtbarkeitsfilter der Navigation über Guavas Function finden ([af00009](https://github.com/tro123N/morphe-patches/commit/af000092b530aaace4bcc3d88edd3ab8c54f27a2))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.3.4/patches-2.3.4.mpp",
+  "created_at": "2026-12-01T17:56:19",
+  "description": "## [2.3.5](https://github.com/tro123N/morphe-patches/compare/v2.3.4...v2.3.5) (2026-12-01)\n\n### 🐛 Bug Fixes\n\n* Pins in der Navigation auch unterhalb der Gebäude-Zoomstufe ([b99bc24](https://github.com/tro123N/morphe-patches/commit/b99bc24c69b1ad94211580b7e70b823a07346139))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.3.5/patches-2.3.5.mpp",
   "signature_download_url": "",
-  "version": "2.3.4"
+  "version": "2.3.5"
 }
