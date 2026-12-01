@@ -1,3 +1,9 @@
+## [2.3.2](https://github.com/tro123N/morphe-patches/compare/v2.3.1...v2.3.2) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* **pins:** while navigating, Maps' places are asked per tile at the camera's zoom ([d2edb17](https://github.com/tro123N/morphe-patches/commit/d2edb17d6c305ea51a79fb494c9c810757ee0155))
+
 ## [2.3.1](https://github.com/tro123N/morphe-patches/compare/v2.3.0...v2.3.1) (2026-12-01)
 
 ### 🐛 Bug Fixes
