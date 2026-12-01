@@ -13,6 +13,7 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+      packages: read
 
   release:
     name: Release
