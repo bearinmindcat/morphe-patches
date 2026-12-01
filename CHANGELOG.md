@@ -1,3 +1,9 @@
+## [2.7.0](https://github.com/tro123N/morphe-patches/compare/v2.6.0...v2.7.0) (2026-12-01)
+
+### ✨ New Features
+
+* Knopf „Sperrung umfahren“ im Kästchen, wenn auf der gewählten Route eine Sperrung liegt ([d62daf9](https://github.com/tro123N/morphe-patches/commit/d62daf922bbb44fa4ff23139e61aebbfac30a737))
+
 ## [2.6.0](https://github.com/tro123N/morphe-patches/compare/v2.5.0...v2.6.0) (2026-12-01)
 
 ### ✨ New Features
