@@ -1,3 +1,10 @@
+## [2.3.0](https://github.com/tro123N/morphe-patches/compare/v2.2.0...v2.3.0) (2026-12-01)
+
+### ✨ New Features
+
+* **card:** a new warning spreads the card across the screen for 5 seconds, then back to its corner; a tap makes it big or small ([20c2041](https://github.com/tro123N/morphe-patches/commit/20c2041911069932448a775dd52e68b6fb7f329d))
+* **card:** a refresh button at the bottom left that turns while what the screen shows downloads again, then ✓ with the time ([db62940](https://github.com/tro123N/morphe-patches/commit/db62940af102d856c1917b110551b6aab008634d))
+
 ## [2.2.0](https://github.com/tro123N/morphe-patches/compare/v2.1.1...v2.2.0) (2026-12-01)
 
 ### ✨ New Features
