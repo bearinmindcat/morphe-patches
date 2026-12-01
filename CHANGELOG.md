@@ -1,3 +1,9 @@
+## [2.5.0](https://github.com/tro123N/morphe-patches/compare/v2.4.1...v2.5.0) (2026-12-01)
+
+### ✨ New Features
+
+* Sperrungs-Linien selbst über die Karte zeichnen; bearinminds Waze komplett aus; Waze ganz ausschalten ([8e8d00b](https://github.com/tro123N/morphe-patches/commit/8e8d00bc5c0d64f3babb2682d297ed063b7c313e))
+
 ## [2.4.1](https://github.com/tro123N/morphe-patches/compare/v2.4.0...v2.4.1) (2026-12-01)
 
 ### 🐛 Bug Fixes
