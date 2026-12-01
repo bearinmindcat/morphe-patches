@@ -406,7 +406,15 @@ internal fun BytecodePatchContext.hookPins() {
                 m.code().any { it.opcode == Opcode.IPUT_BOOLEAN && (it.ref() as? FieldReference)?.definingClass == generatorType } &&
                 m.code().none { it.opcode.name.startsWith("IF_") }
         }
-        val style = styles.singleOrNull() ?: throw PatchException("found ${styles.size} route style setters")
+        // The route style is read in the generator's run() right before the route itself (a boolean, then an object).
+        val run = classDefBy(generatorType).methods.single { it.name == "run" && params(it).isEmpty() }.code()
+        val readBeforeObject = run.indices.filter { i ->
+            run[i].opcode == Opcode.IGET_BOOLEAN && i + 1 < run.size && run[i + 1].opcode == Opcode.IGET_OBJECT &&
+                (run[i + 1].ref() as? FieldReference)?.let { f -> f.definingClass == generatorType && !f.type.startsWith("Ljava/") && !f.type.startsWith("Lcom/google/common/") } == true
+        }.mapNotNull { (run[it].ref() as? FieldReference)?.name }.toSet()
+        val written = { m: Method -> m.code().mapNotNull { i -> (i.ref() as? FieldReference)?.takeIf { i.opcode == Opcode.IPUT_BOOLEAN }?.name }.toSet() }
+        val style = styles.filter { (written(it) intersect readBeforeObject).isNotEmpty() }.singleOrNull()
+            ?: throw PatchException("found ${styles.size} route style setters ${styles.map { it.name + written(it) }}, read before the route: $readBeforeObject")
         val method = mutableClassDefBy(generatorType).methods.single { it.name == style.name && params(it) == listOf("Z") && it.returnType == "V" }
         if (method.implementation!!.registerCount > 16) throw PatchException("the route style setter has no room")
         method.addInstructions(
