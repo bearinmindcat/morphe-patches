@@ -28,22 +28,26 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Blitzer.de's (and Waze's) pins over Maps' navigation map. While navigating, Maps' map stops drawing personal places
- * -- our pins are Maps' personal places -- once zoomed out past the building outlines: the pins were gone. Here they
- * are drawn over the map instead, at the points Maps' own projection gives (the camera comes with Maps' tile source,
- * Pins.camera), so they stay at every zoom and sit where Maps would put them. Meanwhile Maps gets none of them
- * (Pins.withPins), so no pin shows twice; without navigation nothing changes.
+ * What Blitzer.de draws over Maps' map itself, at the points Maps' own projection gives (the camera comes with Maps'
+ * tile source, Pins.camera), so it sits where Maps would draw it:
  *
- * The projection runs on a thread of its own, once a frame (Maps' camera answers under a lock of its renderer, which
- * the main thread should not wait for); the main thread only draws the last result, in the overlay of the map's
- * surface's parent: above the map, below Maps' buttons and cards.
+ * - the closures' red lines, between their two ⛔ -- always (Maps' own line helper is not there in every session);
+ * - while navigating, the pins (Blitzer.de's and Waze's): Maps' navigation map stops drawing personal places -- our
+ *   pins are Maps' personal places -- once zoomed out past the building outlines. Meanwhile Maps gets none of them
+ *   (Pins.withPins), so no pin shows twice; without navigation Maps draws the pins as before.
+ *
+ * The projection runs on a thread of its own, once a frame while the map moves (Maps' camera answers under a lock of
+ * its renderer, which the main thread should not wait for); the main thread only draws the last result, in the
+ * overlay of the map's surface's parent: above the map, below Maps' buttons and cards.
  */
 final class NavPins {
     private NavPins() {}
 
     /** At most this many pins are projected a frame (the nearest), and drawn. */
     private static final int MAX_PROJECTED = 700, MAX_DRAWN = 160;
-    /** Without a projected frame for this long, Maps draws the pins again. */
+    /** At most this many closures are drawn, and this many of their points projected a frame. */
+    private static final int MAX_LINES = 150, MAX_LINE_POINTS = 6000;
+    /** Without a projected frame for this long, Maps draws the pins (and lines) again. */
     private static final long STALE_MS = 2500;
 
     // ---- from the patch -------------------------------------------------------------------
@@ -60,19 +64,33 @@ final class NavPins {
 
     // ---- what goes on ---------------------------------------------------------------------
 
-    private static volatile boolean drawing;
+    private static volatile boolean drawing, linesDrawing;
     private static volatile long okAt;
     private static volatile String state = "aus";
     private static volatile Frame frame = Frame.EMPTY;
 
     /** Whether the pins should be drawn over the map: navigating, with Blitzer.de's or Waze's pins on the map. */
-    static boolean wanted() {
+    static boolean wantPins() {
         return BlitzerDe.ON && BlitzerDe.NAV_PINS && (BlitzerDe.MAP || WazeAlerts.MAP) && Gps.navigatingNow();
+    }
+
+    /** Whether the closures' lines should be drawn over the map. */
+    static boolean wantLines() {
+        return BlitzerDe.ON && BlitzerDe.MAP && BlitzerDe.CLOSURE_LINES && (BlitzerDe.HAZARDS & BlitzerLines.closureBit()) != 0;
+    }
+
+    static boolean wanted() {
+        return wantPins() || wantLines();
     }
 
     /** Whether the pins are drawn over the map now (Maps then gets none of them). */
     static boolean drawing() {
         return drawing;
+    }
+
+    /** Whether the closures' lines are drawn over the map now (Maps' line helper then draws none). */
+    static boolean linesDrawing() {
+        return linesDrawing;
     }
 
     /** For the recording. */
@@ -117,57 +135,73 @@ final class NavPins {
         else worker.post(LATER);
     }
 
-    private static long hostAskedAt, candidatesAt, failedAt;
+    /** Worker thread: in [ms], not at the next frame (the map stands still, or is not on the screen). */
+    private static void scheduleIn(long ms) {
+        if (queued) return;
+        queued = true;
+        running = true;
+        worker.postDelayed(LATER, ms);
+    }
 
-    /** Worker thread, once a frame while navigating (twice a second while Maps is not on the screen). */
+    private static long hostAskedAt, candidatesAt, failedAt, movedAt;
+
+    /** Worker thread, once a frame while the map moves (ten times a second while it stands, twice off the screen). */
     private static void tick() {
         queued = false;
         long now = SystemClock.uptimeMillis();
-        boolean want = false;
+        boolean want = false, pins = false, lines = false, moved = false;
         try {
-            want = wanted() && now - failedAt > 10_000;
+            pins = wantPins();
+            lines = wantLines();
+            want = (pins || lines) && now - failedAt > 10_000;
             if (want) {
                 if (now - hostAskedAt > 1000) {
                     hostAskedAt = now;
                     BlitzerDe.MAIN.post(NavPins::ensureHost);
                 }
-                if (now - candidatesAt > 1000 || candidates.isEmpty() && now - candidatesAt > 250) {
+                if (now - candidatesAt > 1000 || candidates.isEmpty() && closures.isEmpty() && now - candidatesAt > 250) {
                     candidatesAt = now;
-                    candidates = candidates();
+                    candidates = pins ? candidates() : Collections.emptyList();
+                    closures = lines ? closures() : Collections.emptyList();
+                    moved = true;   // new things to draw
                 }
-                if (hostShown && project()) okAt = now;
+                if (hostShown) {
+                    int r = project(pins, lines, moved);
+                    if (r >= 0) okAt = now;
+                    if (r > 0) movedAt = now;
+                }
             } else {
-                state = !BlitzerDe.NAV_PINS ? "aus (Einstellung)" : Gps.navigatingNow() ? "aus" : "aus (keine Navigation)";
+                state = !BlitzerDe.ON ? "aus" : !Gps.navigatingNow() ? "aus (keine Navigation, keine Linien)" : "aus (Einstellung)";
             }
         } catch (Throwable t) {
             failedAt = now;
             state = "Fehler: " + t;
             BlitzerDe.log("navpins: " + t);
         }
-        if (!want && frame.n > 0) {
+        if (!want && frame.n + frame.segs > 0) {
             frame = Frame.EMPTY;
             invalidateHost();
         }
-        boolean draw = want && now - okAt < STALE_MS;
+        boolean ok = want && now - okAt < STALE_MS;
+        boolean draw = ok && pins, drawLines = ok && lines;
         if (draw != drawing) {
             drawing = draw;
             if (Trace.on()) Trace.event(draw ? "navpins: draws the pins over the navigation map" : "navpins: Maps draws the pins again");
             BlitzerDe.log(draw ? "navpins: pins over the navigation map" : "navpins: pins back to Maps");
             Pins.refresh();
         }
+        if (drawLines != linesDrawing) {
+            linesDrawing = drawLines;
+            if (Trace.on()) Trace.event(drawLines ? "navpins: draws the closures' lines" : "navpins: closures' lines stopped");
+            BlitzerLines.update();
+        }
         if (!want) {
             running = false;
             return;
         }
-        if (hostShown) {
-            schedule();
-        } else {
-            queued = true;
-            worker.postDelayed(() -> {
-                queued = false;
-                schedule();
-            }, 500);
-        }
+        if (!hostShown) scheduleIn(500);
+        else if (pins || now - movedAt < 1500) schedule();
+        else scheduleIn(100);
     }
 
     // ---- what is drawn --------------------------------------------------------------------
@@ -184,6 +218,9 @@ final class NavPins {
     }
 
     private static volatile List<Cand> candidates = Collections.emptyList();
+    /** The closures' stretches near the view: lat, lng, lat, lng ... each. */
+    private static volatile List<double[]> closures = Collections.emptyList();
+    private static final Map<Long, double[]> DECODED = new HashMap<>();   // worker thread only
 
     /** The map's cameras and hazards (and Waze's alerts), nearest to the camera first. */
     private static List<Cand> candidates() {
@@ -214,6 +251,25 @@ final class NavPins {
         return out;
     }
 
+    /** The closures near the view, as their stretches (decoded once each). */
+    private static List<double[]> closures() {
+        List<double[]> out = new ArrayList<>();
+        try {
+            if (DECODED.size() > 600) DECODED.clear();
+            for (BlitzerDe.Cam c : BlitzerDe.closuresNear(MAX_LINES)) {
+                double[] p = DECODED.get(c.id);
+                if (p == null) {
+                    p = BlitzerDe.decodePolyline(c.line);
+                    DECODED.put(c.id, p);
+                }
+                if (p.length >= 4) out.add(p);
+            }
+        } catch (Throwable t) {
+            return closures;
+        }
+        return out;
+    }
+
     private static double sq(Cand c, double lat, double lng, double k) {
         double dy = c.lat - lat, dx = (c.lng - lng) * k;
         return dx * dx + dy * dy;
@@ -229,32 +285,37 @@ final class NavPins {
 
     private static final int[] SIZES = new int[2];
     private static final float[] POINT = new float[2];
+    private static final float[] LAST = new float[6];
+    private static double anchorLat = Double.NaN, anchorLng;
     private static float[] px = new float[MAX_PROJECTED], py = new float[MAX_PROJECTED];
     private static int[] pi = new int[MAX_PROJECTED];
 
-    /** Worker thread: the pins projected with Maps' camera now; false when there is no camera or surface yet. */
-    private static boolean project() {
+    /**
+     * Worker thread: the pins and lines projected with Maps' camera now. -1 when there is no camera or surface yet,
+     * 0 when the map stood still (nothing drawn anew), 1 when drawn anew.
+     */
+    private static int project(boolean pins, boolean lines, boolean changed) {
         Object cam = camera.get();
         if (cam == null) {
             state = "wartet auf Maps' Kamera";
-            return false;
+            return -1;
         }
         Object proj = Pins.projection(cam);
         if (proj == null) {
             state = "keine Projektion (Patch?)";
-            return false;
+            return -1;
         }
         int sw = surfW, sh = surfH;
         if (sw <= 0 || sh <= 0) {
             state = "wartet auf die Kartenfläche";
-            return false;
+            return -1;
         }
         SIZES[0] = SIZES[1] = 0;
         Pins.sizes(proj, SIZES);
         float a = SIZES[0], b = SIZES[1];
         if (a <= 0 || b <= 0) {
             state = "Projektion ohne Größe";
-            return false;
+            return -1;
         }
         // Which of the two is the width: the pair with the surface's shape.
         double shape = (double) sw / sh;
@@ -263,32 +324,109 @@ final class NavPins {
         float sx = sw / pw, sy = sh / ph, left = surfLeft, top = surfTop;
         float d = density, margin = 40 * d;
 
-        // Only what could be on the screen: within a distance that grows as the map zooms out.
         double[] at = centre();
-        double radius = 1e9, lat0 = 0, lng0 = 0, k = 1;
+        double lat0 = 0, lng0 = 0, k = 1, zoom = 15;
         if (at != null) {
-            lat0 = at[0]; lng0 = at[1]; k = Math.cos(Math.toRadians(lat0));
-            double metresPerDp = 156543.03 * Math.max(0.2, k) / Math.pow(2, Math.max(2, at[2]));
-            radius = Math.max(3000, metresPerDp * 5000) / 111_320.0;   // in degrees of latitude
+            lat0 = at[0]; lng0 = at[1]; k = Math.cos(Math.toRadians(lat0)); zoom = at[2];
         }
-        double r2 = radius * radius;
-        List<Cand> list = candidates;
+        // Did the map move? Two fixed points' places against the last frame's (the view's own centre stays in the
+        // middle of the screen, so a point of the world is taken, kept until it is far off the screen).
+        if (at != null) {
+            if (Double.isNaN(anchorLat)) { anchorLat = lat0; anchorLng = lng0; changed = true; }
+            boolean okA = Pins.screen(proj, anchorLat, anchorLng, POINT);
+            float ax = POINT[0], ay = POINT[1];
+            boolean okB = okA && Pins.screen(proj, anchorLat + 0.01, anchorLng + 0.01, POINT);
+            float bx = POINT[0], by = POINT[1];
+            if (!okA || !okB || Math.abs(ax - pw / 2) > 3 * pw || Math.abs(ay - ph / 2) > 3 * ph) {
+                anchorLat = lat0;
+                anchorLng = lng0;
+                changed = true;
+            }
+            boolean same = !changed && near(ax, LAST[0]) && near(ay, LAST[1]) && near(bx, LAST[2]) && near(by, LAST[3])
+                    && LAST[4] == sw && LAST[5] == sh;
+            LAST[0] = ax; LAST[1] = ay; LAST[2] = bx; LAST[3] = by; LAST[4] = sw; LAST[5] = sh;
+            if (same) return 0;
+        }
+
+        double metresPerDp = 156543.03 * Math.max(0.2, k) / Math.pow(2, Math.max(2, zoom));
+
+        // The closures' lines: their points, a few dp apart at this zoom, joined where both ends are on the screen side.
+        float[] segs = new float[0];
+        int nsegs = 0;
+        List<double[]> stretches = lines ? closures : Collections.emptyList();
+        if (!stretches.isEmpty()) {
+            double step = metresPerDp * 3 / 111_320.0;   // in degrees of latitude
+            double step2 = step * step;
+            float[] buf = new float[256];
+            int points = 0;
+            for (double[] p : stretches) {
+                if (points > MAX_LINE_POINTS) break;
+                boolean have = false;
+                float lx = 0, ly = 0;
+                double klat = Math.cos(Math.toRadians(p[0]));
+                double plat = Double.NaN, plng = Double.NaN;
+                for (int i = 0; i + 1 < p.length; i += 2) {
+                    boolean last = i + 3 >= p.length;
+                    if (!last && !Double.isNaN(plat)) {
+                        double dy = p[i] - plat, dx = (p[i + 1] - plng) * klat;
+                        if (dx * dx + dy * dy < step2) continue;
+                    }
+                    plat = p[i]; plng = p[i + 1];
+                    points++;
+                    if (!Pins.screen(proj, p[i], p[i + 1], POINT)) {
+                        have = false;
+                        continue;
+                    }
+                    float x = left + POINT[0] * sx, y = top + POINT[1] * sy;
+                    if (Float.isNaN(x) || Float.isNaN(y)) {
+                        have = false;
+                        continue;
+                    }
+                    if (have && !offSameSide(lx, ly, x, y, left - margin, top - margin, left + sw + margin, top + sh + margin)) {
+                        if (nsegs * 4 + 4 > buf.length) buf = java.util.Arrays.copyOf(buf, buf.length * 2);
+                        buf[nsegs * 4] = lx; buf[nsegs * 4 + 1] = ly; buf[nsegs * 4 + 2] = x; buf[nsegs * 4 + 3] = y;
+                        nsegs++;
+                    }
+                    lx = x; ly = y;
+                    have = true;
+                }
+            }
+            segs = buf;
+        }
+
+        // The pins: only what could be on the screen, within a distance that grows as the map zooms out.
+        List<Cand> list = pins ? candidates : Collections.emptyList();
         int n = 0;
-        for (int i = 0, size = list.size(); i < size && n < MAX_PROJECTED; i++) {
-            Cand c = list.get(i);
-            if (at != null && sq(c, lat0, lng0, k) > r2) break;   // nearest first: the rest is farther
-            if (!Pins.screen(proj, c.lat, c.lng, POINT)) continue;
-            float x = left + POINT[0] * sx, y = top + POINT[1] * sy;
-            if (Float.isNaN(x) || Float.isNaN(y) || x < left - margin || x > left + sw + margin || y < top - margin || y > top + sh + margin) continue;
-            px[n] = x; py[n] = y; pi[n] = i; n++;
+        if (!list.isEmpty()) {
+            double radius = at == null ? 1e9 : Math.max(3000, metresPerDp * 5000) / 111_320.0;
+            double r2 = radius * radius;
+            for (int i = 0, size = list.size(); i < size && n < MAX_PROJECTED; i++) {
+                Cand c = list.get(i);
+                if (at != null && sq(c, lat0, lng0, k) > r2) break;   // nearest first: the rest is farther
+                if (!Pins.screen(proj, c.lat, c.lng, POINT)) continue;
+                float x = left + POINT[0] * sx, y = top + POINT[1] * sy;
+                if (Float.isNaN(x) || Float.isNaN(y) || x < left - margin || x > left + sw + margin || y < top - margin || y > top + sh + margin) continue;
+                px[n] = x; py[n] = y; pi[n] = i; n++;
+            }
         }
-        publish(list, n, top, sh, d);
-        state = String.format(Locale.ROOT, "zeichnet %d von %d (Projektion %.0fx%.0f, Fläche %dx%d)", frame.n, list.size(), pw, ph, sw, sh);
-        return true;
+        publish(list, n, top, sh, d, segs, nsegs);
+        state = String.format(Locale.ROOT, "%s%s (Projektion %.0fx%.0f, Fläche %dx%d)",
+                pins ? "Pins " + frame.n + " von " + list.size() : "ohne Pins",
+                lines ? ", Linien " + stretches.size() + " (" + nsegs + " Abschnitte)" : ", Linien aus", pw, ph, sw, sh);
+        return 1;
+    }
+
+    private static boolean near(float a, float b) {
+        return Math.abs(a - b) < 0.25f;
+    }
+
+    /** Whether a segment lies wholly beside the box (left of it, right, above or below): it cannot be seen. */
+    private static boolean offSameSide(float x0, float y0, float x1, float y1, float l, float t, float r, float b) {
+        return (x0 < l && x1 < l) || (x0 > r && x1 > r) || (y0 < t && y1 < t) || (y0 > b && y1 > b);
     }
 
     /** Worker thread: the projected pins thinned out where they crowd (cameras first, the nearest first), drawn far to near. */
-    private static void publish(List<Cand> list, int n, float top, int sh, float d) {
+    private static void publish(List<Cand> list, int n, float top, int sh, float d, float[] segs, int nsegs) {
         Integer[] order = new Integer[n];
         for (int i = 0; i < n; i++) order[i] = i;
         final List<Cand> l = list;
@@ -323,7 +461,7 @@ final class NavPins {
         for (int i = 0; i < m; i++) draw[i] = i;
         final float[] yy = fy;
         java.util.Arrays.sort(draw, (x, y) -> Float.compare(yy[x], yy[y]));
-        Frame f = new Frame(m);
+        Frame f = new Frame(m, segs, nsegs);
         for (int i = 0; i < m; i++) {
             int j = draw[i];
             f.x[i] = fx[j]; f.y[i] = fy[j]; f.s[i] = fs[j]; f.text[i] = text[j]; f.color[i] = color[j];
@@ -333,17 +471,19 @@ final class NavPins {
     }
 
     private static final class Frame {
-        static final Frame EMPTY = new Frame(0);
-        final int n;
-        final float[] x, y, s;
+        static final Frame EMPTY = new Frame(0, new float[0], 0);
+        final int n, segs;
+        final float[] x, y, s, seg;
         final String[] text;
         final int[] color;
 
-        Frame(int n) {
+        Frame(int n, float[] seg, int segs) {
             this.n = n;
             x = new float[n]; y = new float[n]; s = new float[n];
             text = new String[n];
             color = new int[n];
+            this.seg = seg;
+            this.segs = segs;
         }
     }
 
@@ -419,13 +559,29 @@ final class NavPins {
 
     private static final class Layer extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF dst = new RectF();
         private final Map<String, Badge> badges = new HashMap<>();
+
+        Layer() {
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeCap(Paint.Cap.ROUND);
+            edge.setColor(0xFF7F1D1D);
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeCap(Paint.Cap.ROUND);
+            line.setColor(BlitzerLines.COLOUR);
+        }
 
         @Override
         public void draw(Canvas canvas) {
             Frame f = frame;
-            if (f.n == 0) return;
+            if (f.segs > 0) {
+                // The closed stretch: red with a dark edge, under the pins.
+                edge.setStrokeWidth(7.5f * density);
+                line.setStrokeWidth(5f * density);
+                canvas.drawLines(f.seg, 0, f.segs * 4, edge);
+                canvas.drawLines(f.seg, 0, f.segs * 4, line);
+            }
             for (int i = 0; i < f.n; i++) {
                 Badge b = badge(f.text[i], f.color[i]);
                 if (b == null) continue;

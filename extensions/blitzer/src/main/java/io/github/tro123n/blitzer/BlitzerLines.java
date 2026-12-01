@@ -102,8 +102,10 @@ public final class BlitzerLines {
         Context c = App.context();
         if (!guardChecked && c != null) checkGuard(c);
         boolean on = hooked() && !broken && BlitzerDe.ON && BlitzerDe.MAP && BlitzerDe.CLOSURE_LINES && (BlitzerDe.HAZARDS & closureBit()) != 0;
-        if (!on) {
+        if (!on || NavPins.linesDrawing()) {
+            // Drawn over the map by NavPins (with Maps' own projection): not twice.
             clear();
+            if (NavPins.linesDrawing()) problem = "";
             return;
         }
         Object a = argA.get(), b = argB.get();
@@ -159,7 +161,7 @@ public final class BlitzerLines {
         DRAWN.clear();
     }
 
-    private static int closureBit() {
+    static int closureBit() {
         int i = java.util.Arrays.asList(BlitzerDe.HAZARD_CODES).indexOf("closure");
         return i < 0 ? 0 : 1 << i;
     }
@@ -185,9 +187,9 @@ public final class BlitzerLines {
         File f = guard(c);
         if (!f.exists()) return;
         f.delete();
-        BlitzerDe.setPref(c, BlitzerDe.KEY_CLOSURE_LINES, false);
-        BlitzerDe.CLOSURE_LINES = false;
-        problem = BlitzerDe.t("nach einem Absturz beim Zeichnen ausgeschaltet", "turned off after a crash while drawing");
-        BlitzerDe.log("closure lines: off after a crash while drawing them");
+        // Maps' own line helper rests for this run; the setting stays (NavPins draws the lines over the map anyway).
+        broken = true;
+        problem = BlitzerDe.t("Maps' Linien nach einem Absturz für diesmal aus", "Maps' lines off for this run after a crash");
+        BlitzerDe.log("closure lines: Maps' helper off for this run after Maps went down while drawing");
     }
 }

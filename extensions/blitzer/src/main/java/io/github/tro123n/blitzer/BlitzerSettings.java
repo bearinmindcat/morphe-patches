@@ -769,19 +769,33 @@ public final class BlitzerSettings extends Activity {
         wazeOnlyRow(body);
     }
 
-    /** With bearinmind's Waze display in this Maps too: Waze's alerts only through Blitzer.de (theirs off), or both. */
+    /**
+     * With bearinmind's Waze in this Maps too: all of its Waze settings off, Blitzer.de showing Waze alone (nothing twice),
+     * or both; and one action turning every Waze thing off.
+     */
     private void wazeOnlyRow(LinearLayout body) {
-        if (!WazeHost.theirsPresent()) return;
-        Switch only = new Switch(this);
-        only.setChecked(WazeHost.only(this));
-        body.addView(toggleRow(BlitzerDe.t("Waze nur hier, bearinminds Waze-Anzeige aus", "Waze only here, bearinmind's Waze display off"),
-                BlitzerDe.t("Die Waze-Pins und der Waze-Ton unter „Waze & external data source“ bleiben aus, damit nichts doppelt kommt; "
-                        + "die Verbindung zu Waze dort bleibt", "The Waze pins and chime under Waze & external data source stay off, "
-                        + "so nothing comes twice; the connection to Waze there stays"), only));
-        only.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
-            WazeHost.setOnly(this, checked);
-            recreate();
-        });
+        if (WazeHost.theirsPresent()) {
+            Switch only = new Switch(this);
+            only.setChecked(WazeHost.only(this));
+            body.addView(toggleRow(BlitzerDe.t("bearinminds Waze komplett aus", "bearinmind's Waze completely off"),
+                    BlitzerDe.t("Schaltet alle Waze-Einstellungen unter „Waze & external data source“ aus – Meldungen, Pins, Ton und Waze-Start. "
+                            + "Blitzer.de zeigt Waze dann allein (blau), nichts kommt doppelt. Wieder aus: bearinminds Einstellungen kommen zurück, wie sie waren",
+                            "Turns off every Waze setting under Waze & external data source -- alerts, pins, chime and starting Waze. Blitzer.de then "
+                            + "shows Waze alone (blue), nothing comes twice. Off again: bearinmind's settings come back as they were"), only));
+            only.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+                WazeHost.setOnly(this, checked);
+                recreate();
+            });
+        }
+        blitzerAction(body, BlitzerDe.t("Waze ganz ausschalten", "Turn Waze off completely"),
+                BlitzerDe.t(WazeHost.theirsPresent() ? "Blitzer.de und bearinmind: keine Waze-Meldungen, kein Ton, Waze wird nicht gestartet"
+                                : "Keine Waze-Meldungen, kein Ton, Waze wird nicht gestartet",
+                        WazeHost.theirsPresent() ? "Blitzer.de and bearinmind: no Waze alerts, no chime, Waze is not started"
+                                : "No Waze alerts, no chime, Waze is not started"),
+                () -> confirm(BlitzerDe.t("Waze ganz aus", "Waze off"), BlitzerDe.t("Alle Waze-Funktionen ausschalten?", "Turn off everything Waze?"), () -> {
+                    WazeHost.allOff(this);
+                    recreate();
+                }));
     }
 
     /** Loading: following the map, the search button, live, reloading, data saver; offline; language. */

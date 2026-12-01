@@ -22,10 +22,12 @@ public final class WazeHost {
 
     /** bearinmind's settings and its Waze keys (org.ungoogled.ui.WazeAlerts). */
     private static final String THEIR_PREFS = "ungoogled_ui";
-    private static final String THEIR_MAP = "waze_alerts_map", THEIR_CHIME = "waze_alerts_chime";
-    /** Ours: whether Blitzer.de takes Waze's alerts over, and what bearinmind's two switches were before. */
+    private static final String THEIR_ON = "waze_alerts", THEIR_MAP = "waze_alerts_map", THEIR_CHIME = "waze_alerts_chime",
+            THEIR_START = "waze_alerts_start";
+    /** Ours: whether bearinmind's Waze is off for Blitzer.de's, and what its four switches were before. */
     static final String KEY_ONLY = "waze_only_blitzer";
-    private static final String KEY_WAS_MAP = "waze_their_map_was", KEY_WAS_CHIME = "waze_their_chime_was";
+    private static final String KEY_WAS_ON = "waze_their_on_was", KEY_WAS_MAP = "waze_their_map_was", KEY_WAS_CHIME = "waze_their_chime_was",
+            KEY_WAS_START = "waze_their_start_was";
 
     private static SharedPreferences ours(Context c) {
         return c.getSharedPreferences(App.PREFS, Context.MODE_PRIVATE);
@@ -35,7 +37,7 @@ public final class WazeHost {
         return c.getSharedPreferences(THEIR_PREFS, Context.MODE_PRIVATE);
     }
 
-    /** Whether Blitzer.de takes Waze's alerts over from bearinmind's Waze display. */
+    /** Whether bearinmind's Waze is switched off, Blitzer.de showing Waze's alerts alone. */
     static boolean only(Context c) {
         return ours(c).getBoolean(KEY_ONLY, false);
     }
@@ -51,30 +53,63 @@ public final class WazeHost {
     }
 
     /**
-     * Switches the take-over on or off, with bearinmind's two switches and Blitzer.de's own Waze display: on, Blitzer.de
-     * shows Waze's alerts (blue) and warns about them, bearinmind's pins and chime go off; off, theirs come back as
-     * they were.
+     * bearinmind's Waze completely off ([on]) -- its alerts, pins, chime and its starting Waze --, Blitzer.de's Waze
+     * display on, so each alert shows and warns once, blue; off again, bearinmind's four switches come back as they
+     * were. Blitzer.de reads Waze's broadcasts itself (and starts Waze itself if asked), so it needs nothing of theirs.
      */
     static void setOnly(Context c, boolean on) {
-        SharedPreferences t = theirs(c);
-        SharedPreferences.Editor mine = ours(c).edit().putBoolean(KEY_ONLY, on);
+        boolean start = theirsOff(c, on);
         if (on) {
-            if (!ours(c).contains(KEY_WAS_MAP)) {
-                mine.putBoolean(KEY_WAS_MAP, t.getBoolean(THEIR_MAP, true)).putBoolean(KEY_WAS_CHIME, t.getBoolean(THEIR_CHIME, true));
-            }
-            // Blitzer.de's Waze display on, on the map too: the alerts must show somewhere.
-            mine.putBoolean(WazeAlerts.KEY_ON, true).putBoolean(WazeAlerts.KEY_MAP, true);
-            mine.commit();
-            theirSwitches(c, false, false);
-        } else {
-            boolean map = ours(c).getBoolean(KEY_WAS_MAP, true), chime = ours(c).getBoolean(KEY_WAS_CHIME, true);
-            mine.remove(KEY_WAS_MAP).remove(KEY_WAS_CHIME).commit();
-            theirSwitches(c, map, chime);
+            ours(c).edit().putBoolean(WazeAlerts.KEY_ON, true).putBoolean(WazeAlerts.KEY_MAP, true).commit();
+            // Their "Start Waze with Maps" was on: Blitzer.de's does it now.
+            if (start) ours(c).edit().putBoolean(WazeAlerts.KEY_START, true).commit();
         }
-        BlitzerDe.log("waze: only through Blitzer.de " + (on ? "on" : "off") + ", bearinmind's pins " + theirMap(c));
+        after(c, "bearinmind's Waze " + (on ? "off, Blitzer.de's on" : "back"));
+    }
+
+    /** Every Waze thing off: Blitzer.de's Waze display and bearinmind's (its switches come back with setOnly(false)). */
+    static void allOff(Context c) {
+        theirsOff(c, true);
+        ours(c).edit().putBoolean(WazeAlerts.KEY_ON, false).putBoolean(WazeAlerts.KEY_START, false).commit();
+        after(c, "all of Waze off");
+    }
+
+    private static void after(Context c, String what) {
+        BlitzerDe.log("waze: " + what + " (bearinmind's alerts " + theirs(c).getBoolean(THEIR_ON, false) + ", pins " + theirMap(c) + ")");
         try {
             WazeAlerts.refresh(c);
             Pins.refresh();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** bearinmind's four Waze switches off (remembered first) or back; returns whether its Waze start was on. */
+    private static boolean theirsOff(Context c, boolean off) {
+        SharedPreferences t = theirs(c), mine = ours(c);
+        boolean start = t.getBoolean(THEIR_START, false);
+        SharedPreferences.Editor e = mine.edit().putBoolean(KEY_ONLY, off);
+        if (off) {
+            if (!mine.contains(KEY_WAS_ON)) e.putBoolean(KEY_WAS_ON, t.getBoolean(THEIR_ON, false)).putBoolean(KEY_WAS_START, start);
+            if (!mine.contains(KEY_WAS_MAP)) e.putBoolean(KEY_WAS_MAP, t.getBoolean(THEIR_MAP, true)).putBoolean(KEY_WAS_CHIME, t.getBoolean(THEIR_CHIME, true));
+            e.commit();
+            theirSwitches(c, false, false, false, false);
+        } else {
+            boolean was = mine.getBoolean(KEY_WAS_ON, t.getBoolean(THEIR_ON, false)), map = mine.getBoolean(KEY_WAS_MAP, true),
+                    chime = mine.getBoolean(KEY_WAS_CHIME, true), back = mine.getBoolean(KEY_WAS_START, start);
+            e.remove(KEY_WAS_ON).remove(KEY_WAS_MAP).remove(KEY_WAS_CHIME).remove(KEY_WAS_START).commit();
+            theirSwitches(c, was, map, chime, back);
+        }
+        return start || mine.getBoolean(KEY_WAS_START, false);
+    }
+
+    /** As Maps starts: with bearinmind's Waze off, all four of its switches stay off (2.4.1 turned off two of them). */
+    static void apply(Context c) {
+        try {
+            if (!only(c) || !theirsPresent()) return;
+            SharedPreferences t = theirs(c);
+            if (t.getBoolean(THEIR_ON, false) || t.getBoolean(THEIR_MAP, true) || t.getBoolean(THEIR_CHIME, true) || t.getBoolean(THEIR_START, false)) {
+                theirsOff(c, true);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -84,32 +119,21 @@ public final class WazeHost {
         return theirs(c).getBoolean(THEIR_MAP, true);
     }
 
-    /** As Maps starts: with the take-over on, bearinmind's Waze pins and chime stay off. */
-    static void apply(Context c) {
-        try {
-            if (!only(c) || !theirsPresent()) return;
-            SharedPreferences t = theirs(c);
-            if (t.getBoolean(THEIR_MAP, true) || t.getBoolean(THEIR_CHIME, true)) theirSwitches(c, false, false);
-        } catch (Throwable ignored) {
-        }
-    }
-
     /**
-     * bearinmind's "Waze alerts on the map" and "Chime for a Waze alert ahead": written into its settings, then its
-     * own setters (they read the settings again and draw its pins again); without them its settings refresh, then its
-     * pins are drawn again (SavedOnMap.refresh), so the change shows at once.
+     * bearinmind's Waze switches -- alerts on, on the map, chime, start Waze --: written into its settings, then its own
+     * setters (they read the settings again, connect or let go of Waze and draw its pins again); without them its
+     * settings refresh and its pins are drawn again (SavedOnMap.refresh), so the change shows at once.
      */
-    private static void theirSwitches(Context c, boolean map, boolean chime) {
-        theirs(c).edit().putBoolean(THEIR_MAP, map).putBoolean(THEIR_CHIME, chime).commit();
+    private static void theirSwitches(Context c, boolean on, boolean map, boolean chime, boolean start) {
+        theirs(c).edit().putBoolean(THEIR_ON, on).putBoolean(THEIR_MAP, map).putBoolean(THEIR_CHIME, chime).putBoolean(THEIR_START, start).commit();
         try {
             Class<?> w = Class.forName("org.ungoogled.ui.WazeAlerts");
-            try {
-                w.getMethod("setOnMap", Context.class, boolean.class).invoke(null, c, map);
-                w.getMethod("setChime", Context.class, boolean.class).invoke(null, c, chime);
-                return;
-            } catch (Throwable ignored) {
-                // Older or newer: their settings are written; their refresh reads them.
-            }
+            boolean all = true;
+            all &= call(w, "setStartWaze", c, start);
+            all &= call(w, "setChime", c, chime);
+            all &= call(w, "setOnMap", c, map);
+            all &= call(w, "setEnabled", c, on);
+            if (all) return;
             java.lang.reflect.Method refresh = w.getDeclaredMethod("refresh", Context.class);
             refresh.setAccessible(true);
             refresh.invoke(null, c);
@@ -119,6 +143,15 @@ public final class WazeHost {
             redraw.invoke(null);
         } catch (Throwable t) {
             BlitzerDe.log("waze: bearinmind's switches: " + t);
+        }
+    }
+
+    private static boolean call(Class<?> w, String name, Context c, boolean value) {
+        try {
+            w.getMethod(name, Context.class, boolean.class).invoke(null, c, value);
+            return true;
+        } catch (Throwable t) {
+            return false;
         }
     }
 
@@ -155,11 +188,11 @@ public final class WazeHost {
             body.addView(open);
             Switch sw = new Switch(a);
             sw.setChecked(only(a));
-            LinearLayout r = row(a, dark, BlitzerDe.t("Waze-Meldungen nur über Blitzer.de", "Waze's alerts only through Blitzer.de"),
-                    BlitzerDe.t("Blitzer.de zeigt sie blau und warnt davor; die Waze-Pins und der Waze-Ton hier unten "
-                            + "bleiben dann aus, damit nichts doppelt kommt",
-                            "Blitzer.de shows them blue and warns about them; the Waze pins and chime below stay off, "
-                            + "so nothing comes twice"));
+            LinearLayout r = row(a, dark, BlitzerDe.t("Waze nur über Blitzer.de (hier alles aus)", "Waze only through Blitzer.de (all off here)"),
+                    BlitzerDe.t("Blitzer.de zeigt die Meldungen blau und warnt davor; alle Waze-Einstellungen hier unten "
+                            + "(Meldungen, Pins, Ton, Waze-Start) bleiben dann aus, damit nichts doppelt kommt",
+                            "Blitzer.de shows the alerts blue and warns about them; all Waze settings below (alerts, pins, chime, "
+                            + "starting Waze) stay off, so nothing comes twice"));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
             lp.setMarginStart(dp(a, 12));
             r.addView(sw, lp);

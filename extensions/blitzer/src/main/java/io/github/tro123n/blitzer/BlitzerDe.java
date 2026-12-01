@@ -468,6 +468,10 @@ public final class BlitzerDe {
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
         PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 4);
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
+        if (!p.getBoolean("blitzer_lines_back", false)) {
+            // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
+            p.edit().putBoolean(KEY_CLOSURE_LINES, true).putBoolean("blitzer_lines_back", true).apply();
+        }
         CLOSURE_LINES = pref(c, KEY_CLOSURE_LINES);
         LIVE = pref(c, KEY_LIVE);
         DRAG = pref(c, KEY_DRAG);
