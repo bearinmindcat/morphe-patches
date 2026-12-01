@@ -87,7 +87,7 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -95,7 +95,7 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS, KEY_AVOID_BUTTON};
+                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -165,6 +165,10 @@ public final class BlitzerDe {
 
     static String[] positionLabels() {
         return new String[]{t("Oben", "Top"), t("Mitte", "Middle"), t("Unten", "Bottom")};
+    }
+
+    static String[] cardLookLabels() {
+        return new String[]{t("Automatisch (wie Maps)", "Automatic (like Maps)"), t("Dunkel", "Dark"), t("Hell", "Light")};
     }
 
     static String[] sizeLabels() {
@@ -278,6 +282,10 @@ public final class BlitzerDe {
     static volatile boolean NAV_PINS = true;
     /** The card's "Sperrung umfahren" button, while a route with a closure on it is chosen or driven. */
     static volatile boolean AVOID_BUTTON = true;
+    /** A new warning spreads the card over the screen's width for 5 seconds (then back to its own width). */
+    static volatile boolean CARD_BURST = true;
+    /** The card's look: 0 automatic (dark in the phone's dark mode, and while navigating after sunset, as Maps' map), 1 dark, 2 light. */
+    static volatile int CARD_LOOK;
     /** Until when closures are steered around though the setting is off: the card's button was tapped. */
     static volatile long closuresForcedUntil;
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
@@ -473,6 +481,8 @@ public final class BlitzerDe {
         PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 4);
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
         AVOID_BUTTON = ON && pref(c, KEY_AVOID_BUTTON);
+        CARD_BURST = pref(c, KEY_CARD_BURST);
+        CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 0);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
             p.edit().putBoolean(KEY_CLOSURE_LINES, true).putBoolean("blitzer_lines_back", true).apply();
@@ -697,6 +707,20 @@ public final class BlitzerDe {
     }
 
     // ---- what to load ---------------------------------------------------------------------------
+
+    /** Where you are (the last fix), or null while not known. */
+    static double[] here() {
+        double lat = gpsLat, lng = gpsLng;
+        return Double.isNaN(lat) || Double.isNaN(lng) ? null : new double[]{lat, lng};
+    }
+
+    /** Whether every square along the chosen route was downloaded, so its cameras and hazards are all known. */
+    static boolean routeLoaded() {
+        if (ROUTE == null) return false;
+        long now = System.currentTimeMillis();
+        for (long k : routeTiles) if (!fresh(FETCHED, k, now, ROUTE_REFETCH)) return false;
+        return true;
+    }
 
     /** From SpeedCameras.moved: a GPS or rough fix. */
     static void located(double lat, double lng) {

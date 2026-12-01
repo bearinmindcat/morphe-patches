@@ -644,12 +644,15 @@ public final class BlitzerSettings extends Activity {
     /** The card at the top right: counts, warning, preview, where, how big, the last metres and their colour. */
     private void buildCard(LinearLayout body) {
         heading(body, BlitzerDe.t("Was es zeigt", "What it shows"));
-        blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zähler und Status", "Counts and status"),
-                BlitzerDe.t("Blitzer und Gefahren in Sicht, was gerade passiert, ein Schalter für die Blitzer auf der Karte. Eine neue Warnung zeigt es 5 Sekunden über die ganze Breite, dann klein oben rechts bis du vorbei bist. Antippen: groß oder klein (ohne Warnung: neu laden), lange drücken: stumm, Liste, melden, Einstellungen",
-                        "Cameras and hazards in view, what is going on, a switch for the cameras on the map. A new warning shows it across the screen for 5 seconds, then small at the top right until you pass. Tap: big or small (without a warning: reload), long press: mute, list, report, settings"));
+        blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zeile mit dem Wichtigsten", "Line with what matters"),
+                BlitzerDe.t("Auf der Karte: Blitzer und Gefahren in Sicht. Bei der Routenwahl: was auf der Route liegt (und auf den anderen). In der Navigation: was als Nächstes kommt. Darunter, wie aktuell die Daten sind (farbiger Punkt), daneben Neuladen und ein Schalter für die Pins. Antippen: Liste, stumm, suchen, melden, Einstellungen; lange drücken: das Menü",
+                        "On the map: cameras and hazards in view. Choosing a route: what lies on it (and on the others). Navigating: what comes next. Below, how fresh the data is (a coloured dot), beside it refresh and a switch for the pins. Tap: list, mute, search, report, settings; long press: the menu"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung auf der Karte oben rechts", "Warning on the card at the top right"),
-                BlitzerDe.t("Die Karte klappt auf: Symbol, Meter (zählen live herunter), was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
-                        "The card opens: symbol, metres (counting down live), what it is, since when, your speed. Off: only the preview, chime and voice"));
+                BlitzerDe.t("Die Karte klappt nach unten auf: Symbol, Meter (zählen live herunter), Limit, was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
+                        "The card opens downwards: symbol, metres (counting down live), limit, what it is, since when, your speed. Off: only the preview, chime and voice"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD_BURST, BlitzerDe.t("Neue Warnung kurz breit", "New warning wide for a moment"),
+                BlitzerDe.t("Eine neue Warnung zieht die Karte 5 Sekunden über die Bildschirmbreite, danach steht sie wieder genau wie vorher. Antippen: breit oder schmal",
+                        "A new warning spreads the card over the screen for 5 seconds, then it stands exactly as before again. Tap: wide or narrow"));
         blitzerSwitch(body, BlitzerDe.KEY_SPEED_CARD, BlitzerDe.t("Dein Tempo in der Warnung", "Your speed in the warning"),
                 BlitzerDe.t("Rot über dem Limit", "Red above the limit"));
         blitzerSwitch(body, BlitzerDe.KEY_SECTION, BlitzerDe.t("Abschnittskontrolle: Durchschnitt", "Section control: average"),
@@ -670,11 +673,12 @@ public final class BlitzerSettings extends Activity {
         heading(body, BlitzerDe.t("Wo und wie groß", "Where and how big"));
         positionChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position der Karte", "Card position"), BlitzerDe.badgePositionLabels(), 0,
                 BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
-        blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Zähler", "Counts"), BlitzerDe.orientationLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Zeile", "Line"), BlitzerDe.orientationLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_DRAG, BlitzerDe.t("Karte verschieben", "Move the card"),
                 BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert", "Drag it elsewhere with a finger; the place is kept"));
-        blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe der Warnung", "Size of the warning"), BlitzerDe.sizeLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe der Karte", "Size of the card"), BlitzerDe.sizeLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft der Karte", "Card opacity"), BlitzerDe.alphaLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_CARD_LOOK, BlitzerDe.t("Aussehen der Karte", "Look of the card"), BlitzerDe.cardLookLabels(), 0);
         blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
                 BlitzerDe.t("Karte und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
                     BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
