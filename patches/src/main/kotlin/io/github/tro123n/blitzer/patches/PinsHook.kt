@@ -478,13 +478,20 @@ internal fun BytecodePatchContext.hookPins() {
         val made = runDef.code().filter { it.opcode == Opcode.NEW_INSTANCE || it.opcode == Opcode.INVOKE_DIRECT || it.opcode == Opcode.INVOKE_DIRECT_RANGE }
             .mapNotNull { (it.ref() as? TypeReference)?.type ?: it.methodRef()?.takeIf { r -> r.name == "<init>" }?.definingClass }
             .distinct()
+        // A function (its apply(Object) bridge) with one method taking a place and giving one back. The function
+        // interface is Guava's, renamed, so it is known by that bridge, not by its name.
         val filters = made.mapNotNull { type ->
             val def = classDefByOrNull(type) ?: return@mapNotNull null
-            if ("Ljava/util/function/Function;" !in def.interfaces) return@mapNotNull null
-            def.methods.singleOrNull { m -> m.implementation != null && m.returnType == itemType && params(m) == listOf(itemType) }?.let { type to it }
+            if (def.methods.none { it.name == "apply" && params(it) == listOf("Ljava/lang/Object;") && it.returnType == "Ljava/lang/Object;" }) return@mapNotNull null
+            def.methods.singleOrNull { m ->
+                m.implementation != null && m.name != "apply" && params(m).size == 1 && m.returnType == params(m)[0] && m.returnType.startsWith("L") &&
+                    !m.returnType.startsWith("Ljava/")
+            }?.let { type to it }
         }
-        val (owner, ref) = filters.singleOrNull() ?: throw PatchException("found ${filters.size} visibility filters ${filters.map { it.first }}")
-        val method = mutableClassDefBy(owner).methods.single { it.name == ref.name && params(it) == listOf(itemType) && it.returnType == itemType }
+        val (owner, ref) = (filters.filter { it.second.returnType == itemType }.singleOrNull() ?: filters.singleOrNull())
+            ?: throw PatchException("found ${filters.size} visibility filters ${filters.map { it.first + "->" + it.second.name + it.second.returnType }} (place $itemType)")
+        val place = ref.returnType
+        val method = mutableClassDefBy(owner).methods.single { it.name == ref.name && params(it) == listOf(place) && it.returnType == place }
         val impl = method.implementation!!
         val self = impl.registerCount - 2
         if (self < 1 || self + 1 > 15) throw PatchException("the visibility filter has no room")
@@ -499,7 +506,7 @@ internal fun BytecodePatchContext.hookPins() {
             """,
             ExternalLabel("blitzer_filter", impl.instructions.elementAt(at)),
         )
-        logger.info("Blitzer.de: navigation keeps the pins ($owner->${ref.name})")
+        logger.info("Blitzer.de: navigation keeps the pins ($owner->${ref.name}, place $place, ours $itemType)")
     } catch (e: Throwable) {
         logger.info("Blitzer.de: navigation keeps the pins: not found (${e.message})")
     }
