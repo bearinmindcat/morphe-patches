@@ -1,3 +1,9 @@
+## [2.8.2](https://github.com/tro123N/morphe-patches/compare/v2.8.1...v2.8.2) (2026-12-01)
+
+### 🐛 Bug Fixes
+
+* Kästchen – „Nächstes: 📷 50 in 4,2 km“ passt in eine Zeile, „dann noch 2“ ([093fd84](https://github.com/tro123N/morphe-patches/commit/093fd8406a83255df6ec188cd98b78789f19fa77))
+
 ## [2.8.1](https://github.com/tro123N/morphe-patches/compare/v2.8.0...v2.8.1) (2026-12-01)
 
 ### 🐛 Bug Fixes
