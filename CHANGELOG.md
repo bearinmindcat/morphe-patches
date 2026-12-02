@@ -1,3 +1,9 @@
+## [2.8.5](https://github.com/tro123N/morphe-patches/compare/v2.8.4...v2.8.5) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* Sperrungen nur noch per Knopf, Knopf nur mit Route, grüner Punkt nur wenn wirklich aktuell ([55df01f](https://github.com/tro123N/morphe-patches/commit/55df01f8535e0aa1c9dde46829498d398f418938))
+
 ## [2.8.4](https://github.com/tro123N/morphe-patches/compare/v2.8.3...v2.8.4) (2026-12-02)
 
 ### 🐛 Bug Fixes
