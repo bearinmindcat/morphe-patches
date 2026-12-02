@@ -99,6 +99,15 @@ public class CardTest {
                 BlitzerText.applies(0, 0, 20 * 60, 5 * 60, night) && !BlitzerText.applies(0, 0, 20 * 60, 5 * 60, noon)
                         && BlitzerText.applies(0, 0, 20 * 60, 5 * 60, early));
 
+        // Frame rate: bearinmind's patches not in a test, nothing measured, then a second's measurement told as it came
+        // (not navigating: kept out of the last drive's numbers).
+        DownloadTest.check("frame rate: bearinmind missing, nothing measured yet",
+                FrameRate.bearinmind() == FrameRate.BEARINMIND_MISSING && FrameRate.compact().equals("?/?") && FrameRate.lastDrive() == null);
+        FrameRate.measured(31.4f, 120f);
+        DownloadTest.check("frame rate: 31/120 told, not kept as a drive", FrameRate.compact().equals("31/120") && FrameRate.lastDrive() == null
+                && FrameRate.limitText(FrameRate.LIMIT_NONE) == null && FrameRate.limitText(FrameRate.LIMIT_SAVER).contains("10"));
+        FrameRate.neutral(null);
+
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);
     }

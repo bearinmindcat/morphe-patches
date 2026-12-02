@@ -514,6 +514,7 @@ final class BlitzerBanner {
             t.setSingleLine(true);
             t.setEllipsize(TextUtils.TruncateAt.END);
             if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+            FrameRate.neutral(t);
             return t;
         }
     }
@@ -801,7 +802,33 @@ final class BlitzerBanner {
         touchSizes(a, b, now == M_NAV);
         // Navigation has its own place for the card (where it was moved to while navigating).
         if (was >= 0 && (was == M_NAV) != (now == M_NAV)) BlitzerDe.MAIN.post(BlitzerBanner::fitToScreen);
+        BlitzerDe.MAIN.removeCallbacks(FPS_CHECK);
+        if (now == M_NAV) BlitzerDe.MAIN.postDelayed(FPS_CHECK, 15_000);
     }
+
+    /**
+     * 15 s into a navigation: what holds Maps' picture back, told on the card -- the battery saver (Maps draws the
+     * navigation at 10 frames a second then) once a day, bearinmind's "120 refresh rate" switched off once only (it may
+     * be off on purpose), heat once per start of Maps. Tap: the diagnosis, with the way to lift it.
+     */
+    private static final Runnable FPS_CHECK = () -> {
+        Activity a = host.get();
+        if (a == null || !Gps.navigatingNow()) return;
+        try {
+            Trace.event("frame rate: " + FrameRate.line(a));
+            int limit = FrameRate.limit(a);
+            if (limit == FrameRate.LIMIT_NONE) return;
+            String key = limit == FrameRate.LIMIT_SAVER ? "blitzer_fps_saver_day" : limit == FrameRate.LIMIT_120_OFF ? "blitzer_fps_120_told" : null;
+            if (key != null) {
+                long mark = limit == FrameRate.LIMIT_SAVER ? System.currentTimeMillis() / 86_400_000L : 1;
+                if (BlitzerDe.prefs(a).getLong(key, -1) == mark) return;
+                BlitzerDe.prefs(a).edit().putLong(key, mark).apply();
+            }
+            hint(FrameRate.limitText(limit) + BlitzerDe.t(" (antippen)", " (tap)"));
+        } catch (Throwable t) {
+            BlitzerDe.log("frame rate check: " + t);
+        }
+    };
 
     /** The line of what matters and the freshness under it, written again (each only when it changed). */
     private static void line(CardView b) {
@@ -1304,15 +1331,14 @@ final class BlitzerBanner {
     private static int evadeNextX, evadeNextY, evadeSeen;
 
     /**
-     * At each look (twice a second; once a second while navigating): Maps' own buttons, bars and cards under the card
-     * (drawn over the map, not the map itself) -- the card moves below them (or to their left) while they stay, then
-     * back to its own place. Only for what stays: a place is moved to when two looks in a row found it, and back only
-     * after three (navigating: six) -- Maps' banner growing and shrinking as you drive does not push the card about.
-     * Navigating with the card put somewhere for navigation: it stays exactly there.
+     * Twice a second, not while navigating: Maps' own buttons, bars and cards under the card (drawn over the map, not
+     * the map itself) -- the card moves below them (or to their left) while they stay, then back to its own place. Only
+     * for what stays: a place is moved to when two looks in a row found it, and back only after three. Navigating the
+     * card stays at its place for navigation (where it was put, or its own): nothing moves on the screen but the map,
+     * and Maps' screen is not looked through while it drives the map along.
      */
     private static void evade(Activity a, CardView b) {
-        boolean nav = Gps.navigatingNow();
-        if (nav && BlitzerDe.CHIP_NAV_X >= 0) {
+        if (Gps.navigatingNow()) {
             evadeSeen = 0;
             if (evadeX != 0 || evadeY != 0) moveAside(b, 0, 0);
             return;
@@ -1368,7 +1394,7 @@ final class BlitzerBanner {
         }
         // Further out of the way at the second look; back (or less far) only once that stayed so a while.
         boolean back = Math.abs(dx) + Math.abs(dy) < Math.abs(evadeX) + Math.abs(evadeY);
-        if (evadeSeen < (back ? (nav ? 6 : 3) : 2)) return;
+        if (evadeSeen < (back ? 3 : 2)) return;
         evadeSeen = 0;
         moveAside(b, dx, dy);
     }
@@ -1735,6 +1761,7 @@ final class BlitzerBanner {
         if (!Gps.navigatingNow() && BlitzerDe.MAP) action(a, b, "🔍 " + BlitzerDe.t("In diesem Gebiet suchen", "Search this area"), () -> searchHere(a));
         action(a, b, "📣 " + BlitzerDe.t("Melden (wo ich bin)", "Report (where I am)"), () -> Report.here(a));
         action(a, b, "⚙️ " + BlitzerDe.t("Einstellungen", "Settings"), () -> BlitzerSettings.open(a, null));
+        FrameRate.neutral(b.panel);
     }
 
     /** A switch in the quick row: on or off. */
@@ -2286,6 +2313,7 @@ final class BlitzerBanner {
             frame.setFocusable(false);
             frame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             frame.setAlpha(0f);
+            FrameRate.neutral(frame);
             decor.addView(frame, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             // The card and the button stay above it.
             View card = box.get();
@@ -2336,6 +2364,7 @@ final class BlitzerBanner {
                 remove(g);
                 g = new Glow(a);
                 g.setVisibility(View.GONE);
+                FrameRate.neutral(g);
                 ((ViewGroup) a.getWindow().getDecorView()).addView(g, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 edge = new WeakReference<>(g);
@@ -2553,6 +2582,7 @@ final class BlitzerBanner {
                 chipText = null;
                 statusHold = 0;
                 decor.addView(c, lp);
+                FrameRate.neutral(c);   // its lines changing take no part in Android's choice of the screen's rate
                 box = new WeakReference<>(c);
                 builtFor = buildKey();
                 c.post(() -> keepCardOnScreen(c));
@@ -2841,6 +2871,7 @@ final class BlitzerBanner {
         BlitzerDe.MAIN.removeCallbacks(EXPLAIN_END);
         BlitzerDe.MAIN.removeCallbacks(HINT_END);
         BlitzerDe.MAIN.removeCallbacks(UNFADE);
+        BlitzerDe.MAIN.removeCallbacks(FPS_CHECK);
         if (fading != null) fading.cancel();
         if (evading != null) evading.cancel();
         faded = false;

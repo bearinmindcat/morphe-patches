@@ -181,11 +181,50 @@ public final class BlitzerSettings extends Activity {
         TextView nowSub = (TextView) ((LinearLayout) now.getChildAt(0)).getChildAt(1);
         body.addView(now);
         live(() -> nowSub.setText(state()));
+        buildFrameRate(body);
         blitzerAction(body, BlitzerDe.t("Protokoll teilen", "Share the log"), BlitzerDe.t("Für die Fehlersuche", "For troubleshooting"), () -> {
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT, "Hooks: " + Hooks.applied() + "\n" + Hooks.problems() + "\n" + Hooks.patched() + "\n\n" + BlitzerDe.logText());
             startActivity(Intent.createChooser(send, BlitzerDe.t("Protokoll teilen", "Share the log")));
         });
+    }
+
+    /**
+     * How smoothly the navigation is drawn: what the last navigation measured, what decides it (Maps' 30, its 10 in the
+     * battery saver, bearinmind's 120 Hz, heat), and the way to lift what holds it back.
+     */
+    private void buildFrameRate(LinearLayout body) {
+        heading(body, BlitzerDe.t("Bildrate in der Navigation", "Frame rate in navigation"));
+        String drive = FrameRate.lastDrive();
+        body.addView(rowBase(BlitzerDe.t("Zuletzt gemessen", "Last measured"), drive != null ? drive
+                : BlitzerDe.t("Noch nichts – gemessen wird beim Fahren, solange Blitzer über die Navigationskarte gezeichnet werden",
+                "Nothing yet – measured while driving, as long as cameras are drawn over the navigation map")));
+        LinearLayout now = rowBase(BlitzerDe.t("Jetzt", "Now"), FrameRate.line(this));
+        TextView nowSub = (TextView) ((LinearLayout) now.getChildAt(0)).getChildAt(1);
+        body.addView(now);
+        live(() -> nowSub.setText(FrameRate.line(this)));
+        body.addView(rowBase(BlitzerDe.t("Wer sie bestimmt", "What decides it"), BlitzerDe.t(
+                "Maps zeichnet die Navigation mit 30 Bildern pro Sekunde, im Energiesparmodus des Handys nur mit 10. "
+                        + "bearinmind „120 refresh rate“ (Konto → Customization) hebt die 30 auf die volle Rate des Bildschirms – die 10 nicht. "
+                        + "Ist das Handy heiß, senkt Android die Rate selbst. Dieser Patch legt keine Bildrate fest; seine Anzeigen nehmen an Androids Wahl nicht teil.",
+                "Maps draws the navigation at 30 frames a second, in the phone's battery saver at 10 only. "
+                        + "bearinmind's \"120 refresh rate\" (account → Customization) lifts the 30 to the screen's full rate – not the 10. "
+                        + "When the phone is hot, Android lowers the rate itself. This patch sets no frame rate; its views take no part in Android's choice.")));
+        int limit = FrameRate.limit(this);
+        if (limit == FrameRate.LIMIT_SAVER || limit == FrameRate.LIMIT_120_OFF) {
+            blitzerAction(body, limit == FrameRate.LIMIT_SAVER ? BlitzerDe.t("🔋 Energiesparmodus ausschalten", "🔋 Switch the battery saver off")
+                            : BlitzerDe.t("⚡ „120 refresh rate“ einschalten", "⚡ Switch on \"120 refresh rate\""),
+                    FrameRate.limitText(limit), () -> {
+                        if (!FrameRate.openFix(this)) {
+                            android.widget.Toast.makeText(this, limit == FrameRate.LIMIT_SAVER
+                                    ? BlitzerDe.t("Einstellungen → Akku → Energiesparmodus", "Settings → Battery → Battery saver")
+                                    : BlitzerDe.t("In Maps: Konto → Customization → „120 refresh rate“", "In Maps: account → Customization → \"120 refresh rate\""),
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    });
+        } else if (limit == FrameRate.LIMIT_HOT) {
+            body.addView(rowBase("🌡️ " + BlitzerDe.t("Heiß", "Hot"), FrameRate.limitText(limit)));
+        }
     }
 
     /** When Maps' code goes through the hook named [name] the first time. */

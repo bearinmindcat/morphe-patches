@@ -166,8 +166,37 @@ final class NavPins {
         }
     }
 
-    private static final Choreographer.FrameCallback FRAME = time -> tick();
-    private static final Runnable LATER = NavPins::tick;
+    /**
+     * For FrameRate, counted over a second: frames the map's picture changed in, the screen's frames (vsyncs), and
+     * ticks that came by the clock instead of a frame (the map standing still: then the screen's rate is not known).
+     */
+    private static int mapFrames, vsyncs, timed;
+    private static long countedSince;
+
+    private static final Choreographer.FrameCallback FRAME = time -> {
+        vsyncs++;
+        tick();
+    };
+    private static final Runnable LATER = () -> {
+        timed++;
+        tick();
+    };
+
+    private static void count(long now, boolean drawn) {
+        // A gap (the map off the screen, nothing drawn over it): counting starts anew.
+        if (countedSince == 0 || now - countedSince > 2500) {
+            countedSince = now;
+            mapFrames = vsyncs = timed = 0;
+        }
+        if (drawn) mapFrames++;
+        long span = now - countedSince;
+        if (span < 1000) return;
+        float map = mapFrames * 1000f / span;
+        float screen = timed == 0 ? vsyncs * 1000f / span : -1;
+        FrameRate.measured(map, screen);
+        mapFrames = vsyncs = timed = 0;
+        countedSince = now;
+    }
 
     /** Worker thread: the next frame. */
     private static void schedule() {
@@ -212,6 +241,7 @@ final class NavPins {
                     int r = project(pins, lines, moved);
                     if (r >= 0) okAt = now;
                     if (r > 0) movedAt = now;
+                    count(now, r > 0 && !moved);
                 }
             } else {
                 state = !BlitzerDe.ON ? "aus" : !Gps.navigatingNow() ? "aus (keine Navigation, keine Linien)" : "aus (Einstellung)";

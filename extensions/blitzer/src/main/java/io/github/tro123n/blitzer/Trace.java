@@ -62,6 +62,15 @@ public final class Trace {
                 + ", Aussehen " + new String[]{"automatisch", "dunkel", "hell"}[Math.max(0, Math.min(2, BlitzerDe.CARD_LOOK))]
                 + ", Größe " + BlitzerDe.CARD_SIZE + ", Deckkraft " + BlitzerDe.CARD_ALPHA
                 + (BlitzerDe.CHIP_X >= 0 ? String.format(Locale.ROOT, ", verschoben (%.2f, %.2f)", BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y) : ""));
+        try {
+            android.content.Context c = App.context();
+            if (c != null) {
+                String drive = FrameRate.lastDrive();
+                add("Bildrate: " + FrameRate.line(c) + (drive == null ? "" : " · letzte Navigation: " + drive)
+                        + " · Android " + android.os.Build.VERSION.SDK_INT + " · " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+            }
+        } catch (Throwable ignored) {
+        }
         BlitzerDe.MAIN.post(Trace::frames);
         BlitzerDe.MAIN.postDelayed(TICK, 1000);
     }
@@ -128,12 +137,13 @@ public final class Trace {
             try {
                 BlitzerDe.View v = BlitzerDe.currentView();
                 int labelled = BlitzerDe.labelled();
-                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s lines=%s waze=%s",
+                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s lines=%s waze=%s fps=%s",
                         Gps.navigatingNow(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.tilt),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.bearing),
                         Pins.drawn(), labelled - lastLabelled, Pins.keptFromFilter - lastKept, Pins.seen() ? "ja" : "nein",
-                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state(), NavPins.state(), BlitzerLines.state(), WazeAlerts.traceState()));
+                        BlitzerDe.routeLive() ? "live" : "keine", BlitzerBanner.state(), NavPins.state(), BlitzerLines.state(), WazeAlerts.traceState(),
+                        FrameRate.compact()));
                 lastLabelled = labelled;
                 lastKept = Pins.keptFromFilter;
             } catch (Throwable t) {
