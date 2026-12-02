@@ -1,6 +1,9 @@
 package io.github.tro123n.blitzer;
 
+import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Toast;
@@ -53,6 +56,11 @@ public final class Steer {
      * roads beside and across it stay open; and the route counts as on it only this close.
      */
     private static final int CLOSED_NOGO_M = 15, CLOSED_ON_ROUTE_M = 12;
+    /**
+     * A closure the card shows on the route that has no closed stretch of its own, or whose stretch lies a little off
+     * the road (kind -2): counts as on the route within 20 m, and is blocked with 25 m around each of its points.
+     */
+    private static final int SPOT_NOGO_M = 25, SPOT_ON_ROUTE_M = 20;
     /** Where the camera-free path is this far from Google's route, it has left it. */
     private static final double LEFT_ROUTE_M = 60;
     private static final int MAX_VIAS = 12;
@@ -106,6 +114,10 @@ public final class Steer {
         /** When the last ask went out, and plain answers that came back since. */
         long askedAt;
         int plainSince;
+        /** Asked for by the card's button (navigation starts again through the points; no "too long"). */
+        boolean forced;
+        /** Where the trip ends: navigation starts again to here. */
+        double[] end;
 
         Trip(String key, double[] clean, int before) {
             this.key = key; this.clean = clean; this.before = before;
@@ -146,7 +158,7 @@ public final class Steer {
 
     /** Whether any of [hits] is a point of a closed stretch (Blitzer.de's closures). */
     private static boolean closed(List<Camera> hits) {
-        for (Camera c : hits) if (c.kind == -1) return true;
+        for (Camera c : hits) if (c.kind == -1 || c.kind == -2) return true;
         return false;
     }
     /** Trips already worked out (their pass-through points), and trips given up on. */
@@ -185,10 +197,21 @@ public final class Steer {
         return Gps.navigatingNow() || sessionOpen();
     }
 
+    /** Navigating: until when the points go into every request (navigation starts again through them), and whether its answer came. */
+    private static volatile long restartUntil;
+    private static volatile boolean restartDone;
+    /** The trip navigation was started again for: the new guidance keeps its points for its reroutes. */
+    private static volatile Trip restartTrip;
+    /** The waypoints of the last answer: 2 without stops on the way. */
+    private static volatile int lastWaypoints = 2;
+
     /** Whether a way around is being worked out or asked for after a tap (the button shows it). */
     static boolean avoidBusy() {
-        if (System.currentTimeMillis() - tappedAt > 120_000) return false;
-        return planning || (armed != null && current != null);
+        long now = System.currentTimeMillis();
+        if (now - tappedAt > 120_000) return false;
+        if (planning) return true;
+        if (now < restartUntil) return !restartDone;
+        return armed != null && current != null;
     }
 
     /**
@@ -203,6 +226,10 @@ public final class Steer {
         double[] own = BlitzerDe.routeForAvoiding();
         final double[] plain = navigating ? own : lastPlain != null ? lastPlain : own;
         if (plain == null || plain.length < 4) return BlitzerDe.t("Keine Route bekannt", "No route known");
+        // Navigation starts again to the route's end: with stops on the way they would be lost.
+        if (navigating && lastWaypoints > 2) {
+            return BlitzerDe.t("Mit Zwischenstopps kann die Route nicht neu gestartet werden", "Not with stops on the way");
+        }
         long now = System.currentTimeMillis();
         BlitzerDe.closuresForcedUntil = now + FORCED_MS;
         tappedAt = now;
@@ -214,10 +241,10 @@ public final class Steer {
         current = null;
         replannedAt = now;
         planning = true;
-        BlitzerDe.log("steer: the card's button, around the closures of " + key);
+        BlitzerDe.log("steer: the card's button, around the closures of " + key + (navigating ? " (navigating)" : ""));
         WORK.execute(() -> {
             try {
-                plan(plain);
+                plan(plain, true);
             } catch (Throwable t) {
                 android.util.Log.w("Blitzer", "steer: button", t);
                 tell(BlitzerDe.t("Umweg konnte nicht berechnet werden", "Couldn't work out a way around"));
@@ -235,6 +262,11 @@ public final class Steer {
 
     /** What to steer around on [google]: Flock cameras when they are avoided, Blitzer.de's when they are (BlitzerDe). */
     private static List<Camera> obstacles(double[] google) throws Exception {
+        return obstacles(google, false);
+    }
+
+    /** [forced] (the card's button): also every closure the card shows on the route, as it shows them. */
+    private static List<Camera> obstacles(double[] google, boolean forced) throws Exception {
         List<Camera> out = null;
         if (false) {
             List<Camera> flock = Camera.none(google);
@@ -246,7 +278,7 @@ public final class Steer {
             out.addAll(blitzer);
         }
         // Closures Google's route drives into the closed way, as points along each closed stretch.
-        List<Camera> closed = BlitzerDe.closuresAlong(google);
+        List<Camera> closed = forced ? BlitzerDe.closuresForButton(google) : BlitzerDe.closuresAlong(google);
         if (closed != null) {
             if (out == null) out = new ArrayList<>();
             out.addAll(closed);
@@ -348,7 +380,9 @@ public final class Steer {
 
     /** From the navigation camera hook: guidance started or ended. */
     static void navigation(boolean on) {
-        navTrip = on ? steered : null;
+        Trip again = restartTrip;
+        boolean restarting = again != null && System.currentTimeMillis() < restartUntil + 60_000;
+        navTrip = on ? (restarting ? again : steered) : null;
         if (on && navTrip != null) android.util.Log.i("Blitzer", "steer: navigating the steered route, " + navTrip.asked.size() + " points");
     }
 
@@ -358,7 +392,7 @@ public final class Steer {
      */
     private static List<double[]> navigationVias(Object list) {
         Trip t = navTrip;
-        if (t == null || !on() || !Gps.navigatingNow()) return null;
+        if (t == null || !(on() || t.forced) || !Gps.navigatingNow()) return null;
         if (list instanceof List && !((List<?>) list).isEmpty()) return null;
         android.location.Location l = Gps.lastLocation();
         if (l == null) return t.asked.isEmpty() ? null : t.asked;
@@ -420,6 +454,8 @@ public final class Steer {
             }
             if (debug()) android.util.Log.d("Blitzer", "steer: answer with " + trips + " trips to a request with "
                     + (n == null ? "?" : n[0] + " waypoints, " + n[1] + " pass-through points"));
+            // With stops on the way or not: the route navigation started on comes from the directions screen.
+            if (n != null && n[0] >= 2) lastWaypoints = n[0];
             if (!on() || n == null || n[0] != 2) {           // off, no trip, or one with stops
                 if (n != null && n[1] == 0 && !Gps.navigatingNow()) steered = null;
                 return;
@@ -452,7 +488,12 @@ public final class Steer {
                 waiting = google;
                 return;
             }
-            if (steered) armed = null;     // the steered answer is in: stop offering the points
+            if (steered) {
+                // The steered answer is in: stop offering the points -- unless navigation is starting again through
+                // them (an answer to one of the old guidance's checks can come first).
+                if (System.currentTimeMillis() > restartUntil) armed = null;
+                else restartDone = true;
+            }
             WORK.execute(() -> {
                 try {
                     if (steered) checkSteered(google);
@@ -475,6 +516,11 @@ public final class Steer {
 
     /** Google's plain route [google]: when it passes Flock cameras, a camera-free path and a second ask. */
     private static void plan(double[] google) throws Exception {
+        plan(google, false);
+    }
+
+    /** [forced]: asked for by the card's button (its closures as the card shows them; navigation starts again). */
+    private static void plan(double[] google, boolean forced) throws Exception {
         String key = tripKey(google);
         Trip shown = steered;
         if (shown != null && !shown.key.equals(key) && !Gps.navigatingNow()) steered = null;
@@ -491,10 +537,11 @@ public final class Steer {
             }
             return;
         }
-        List<Camera> cams = obstacles(google);
+        List<Camera> cams = obstacles(google, forced);
         if (cams == null) return;
         List<Camera> hits = onRoute(google, cams);
         android.util.Log.i("Blitzer", "steer: Google's route " + key + " passes " + hits.size() + " Flock cameras");
+        if (forced) BlitzerDe.log("steer: button, " + hits.size() + " points of closures on the route");
         if (hits.isEmpty()) {
             tellOnce(key, say("No " + plural() + " on this route", "Keine " + whatDe(true) + " auf dieser Route"));
             return;
@@ -509,22 +556,33 @@ public final class Steer {
             Trip t = new Trip(key, known.clean, hits.size());
             t.rounds = 2;
             t.plainLength = length(google);
+            t.forced = forced;
+            t.end = new double[]{google[google.length - 2], google[google.length - 1]};
             current = t;
             ask(t, known.asked);
             return;
         }
         double[] path = cleanPath(google, cams, hits);
         if (path == null) {
+            if (forced) BlitzerDe.log("steer: button, no way around within the time allowed");
             declined.add(key);
             tellOnce(key, say(count(hits.size()) + " on this route; no way around them within 10 minutes or half again the time",
                     whatDe(true) + " auf dieser Route; kein Umweg innerhalb von 10 Minuten oder der Hälfte mehr Zeit"));
             return;
         }
         List<double[]> points = detours(path, google);
-        if (points.isEmpty()) return;
+        if (points.isEmpty()) {
+            if (forced) {
+                BlitzerDe.log("steer: button, the way around never leaves Google's route");
+                tell(BlitzerDe.t("Kein anderer Weg um die Sperrung gefunden", "No other way around the closure found"));
+            }
+            return;
+        }
         Trip t = new Trip(key, path, hits.size());
         t.rounds = 1;
         t.plainLength = length(google);
+        t.forced = forced;
+        t.end = new double[]{google[google.length - 2], google[google.length - 1]};
         current = t;
         ask(t, points);
     }
@@ -532,8 +590,12 @@ public final class Steer {
     /** The answer to a steered request, [google]: done, one more ask, or back to Google's own route. */
     private static void checkSteered(double[] google) throws Exception {
         Trip t = current;
-        if (t == null || !t.key.equals(tripKey(google))) return;
-        List<Camera> cams = obstacles(google);
+        if (t == null) return;
+        String key = tripKey(google);
+        // Navigating, the route starts wherever you are now: the same trip by its end.
+        boolean same = t.key.equals(key) || (Gps.navigatingNow() && t.key.substring(t.key.indexOf('>')).equals(key.substring(key.indexOf('>'))));
+        if (!same) return;
+        List<Camera> cams = obstacles(google, t.forced);
         if (cams == null) return;
         List<Camera> hits = onRoute(google, cams);
         android.util.Log.i("Blitzer", "steer: steered route passes " + hits.size() + " Flock cameras (round " + t.rounds + ", was " + t.before + ")");
@@ -541,7 +603,7 @@ public final class Steer {
         double steeredLength = length(google);
         android.util.Log.i("Blitzer", String.format(Locale.ROOT, "steer: steered route %.1f km, plain %.1f km",
                 steeredLength / 1000, t.plainLength / 1000));
-        if (t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
+        if (!t.forced && t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
             giveUp(t, say("Avoiding the " + plural() + " on this route would make it too long",
                     "Der Umweg um " + whatDe(false) + " wäre zu lang"));
             return;
@@ -612,12 +674,18 @@ public final class Steer {
         t.askedAt = System.currentTimeMillis();
         t.plainSince = 0;
         if (Gps.navigatingNow()) {
-            // Navigating: Maps' own next reroute or route check carries the points still ahead (navigationVias),
-            // never one behind you.
             navTrip = t;
             steered = t;
-            tellOnce(t.key + "#navigating", say("Closure on the route: the next reroute goes around it",
-                    "Sperrung auf der Route – die nächste Neuberechnung fährt drumherum"));
+            if (t.forced && t.end != null) {
+                // The button: Maps keeps the route it drives when its checks find a slower one (and the way around is
+                // slower), so navigation starts again, to the same end, through the points.
+                restartThrough(t, points);
+                return;
+            }
+            // By itself: Maps' own next reroute carries the points still ahead (navigationVias), never one behind you
+            // -- but its route checks keep the faster route, so the card's button is the way to go around it now.
+            tellOnce(t.key + "#navigating", say("Closure on the route: tap \"Avoid the closure\" on the card to go around it",
+                    "Sperrung auf der Route – „Sperrung umfahren“ im Kästchen fährt drumherum"));
             return;
         }
         armed = points;
@@ -632,6 +700,64 @@ public final class Steer {
                 refetchNow();
             }
         }, 25_000);
+    }
+
+    /**
+     * Navigating, for the button: navigation started again from where you are to the trip's end, its request carrying
+     * [points] (every request of the next 30 s does: an answer to one of the old guidance's checks can come first).
+     * Maps' reroutes after that get the points still ahead (navigationVias).
+     */
+    private static void restartThrough(Trip t, List<double[]> points) {
+        long now = System.currentTimeMillis();
+        restartTrip = t;
+        restartDone = false;
+        restartUntil = now + 30_000;
+        armed = points;
+        armedUntil = now + 30_000;
+        BlitzerDe.log(String.format(Locale.ROOT, "steer: navigation again to %.5f,%.5f through %d points", t.end[0], t.end[1], points.size()));
+        MAIN.post(() -> {
+            try {
+                Activity a = BlitzerBanner.mapsNow();
+                Context c = a != null ? a : App.context();
+                if (c == null) throw new IllegalStateException("no context");
+                // Maps' navigation link; where this Maps has none, its directions link that starts navigating.
+                String[] links = {
+                        String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f&mode=d", t.end[0], t.end[1]),
+                        String.format(Locale.ROOT, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f&travelmode=driving&dir_action=navigate", t.end[0], t.end[1]),
+                };
+                Throwable failed = null;
+                boolean started = false;
+                for (String link : links) {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
+                        i.setPackage(c.getPackageName());
+                        i.putExtra("noconfirm", true);
+                        if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        c.startActivity(i);
+                        BlitzerDe.log("steer: navigation again through " + link.substring(0, link.indexOf(':')));
+                        started = true;
+                        break;
+                    } catch (Throwable e) {
+                        failed = e;
+                    }
+                }
+                if (!started) throw failed != null ? new IllegalStateException(failed) : new IllegalStateException("no link");
+                Trace.event("steer: navigation started again around the closure");
+                tell(BlitzerDe.t("Neue Route um die Sperrung wird berechnet …", "Working out a route around the closure …"));
+            } catch (Throwable e) {
+                armed = null;
+                restartUntil = 0;
+                BlitzerDe.log("steer: navigation again: " + e);
+                tell(BlitzerDe.t("Navigation konnte nicht neu gestartet werden", "Couldn't start the navigation again"));
+            }
+        });
+        MAIN.postDelayed(() -> {
+            if (restartTrip == t && !restartDone && System.currentTimeMillis() >= restartUntil) {
+                armed = null;
+                BlitzerDe.log("steer: no answer through the points after starting again");
+                tell(BlitzerDe.t("Maps hat keine Route um die Sperrung geliefert", "Maps gave no route around the closure"));
+            }
+        }, 31_000);
     }
 
     /** Runs Maps' last directions fetch again, a moment from now: Maps finishes with the last answer first. */
@@ -782,7 +908,8 @@ public final class Steer {
         }
         for (Camera c : cams) {
             if (c.lat < minLat - 0.001 || c.lat > maxLat + 0.001 || c.lng < minLng - 0.001 || c.lng > maxLng + 0.001) continue;
-            if (distanceToLine(c.lat, c.lng, line) <= (c.kind == -1 ? CLOSED_ON_ROUTE_M : ON_ROUTE_M)) out.add(c);
+            double within = c.kind == -1 ? CLOSED_ON_ROUTE_M : c.kind == -2 ? SPOT_ON_ROUTE_M : ON_ROUTE_M;
+            if (distanceToLine(c.lat, c.lng, line) <= within) out.add(c);
         }
         return out;
     }
@@ -820,7 +947,7 @@ public final class Steer {
             for (int i = 0; i < nogos.size(); i++) {
                 Camera c = nogos.get(i);
                 if (i > 0) url.append('|');
-                url.append(String.format(Locale.ROOT, "%.6f,%.6f,%d", c.lng, c.lat, c.kind == -1 ? CLOSED_NOGO_M : NOGO_M));
+                url.append(String.format(Locale.ROOT, "%.6f,%.6f,%d", c.lng, c.lat, c.kind == -1 ? CLOSED_NOGO_M : c.kind == -2 ? SPOT_NOGO_M : NOGO_M));
             }
         }
         try {
@@ -898,9 +1025,11 @@ public final class Steer {
         if (key.equals(told)) return;
         told = key;
         android.util.Log.i("Blitzer", "steer: " + text);
+        // Blitzer.de's closures alone: their sign; its cameras too: a camera.
+        String icon = blitzer() ? (BlitzerDe.AVOID ? "📷 " : "⛔ ") : "📹 ";
         MAIN.post(() -> {
             Context c = App.context();
-            if (c != null) Toast.makeText(c, "📹 " + text, Toast.LENGTH_LONG).show();
+            if (c != null) Toast.makeText(c, icon + text, Toast.LENGTH_LONG).show();
         });
     }
 

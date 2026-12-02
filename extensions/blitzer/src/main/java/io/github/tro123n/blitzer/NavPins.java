@@ -102,6 +102,39 @@ final class NavPins {
         return state;
     }
 
+    /** Maps' map camera, as last seen by its tile source (PinTaps projects with it); null before. */
+    static Object cameraNow() {
+        return camera.get();
+    }
+
+    private static final int[] HOST_AT = new int[2];
+
+    /**
+     * Main thread: what the pin drawn over the navigation map at window point [wx], [wy] is (its round head, where a
+     * finger lands on it; the nearest on top), or null.
+     */
+    static Object pinAt(float wx, float wy) {
+        Frame f = frame;
+        ViewGroup h = host.get();
+        if (!drawing || f.n == 0 || h == null || !h.isShown()) return null;
+        h.getLocationInWindow(HOST_AT);
+        float d = density;
+        Object best = null;
+        float bestD = Float.MAX_VALUE;
+        // Drawn far to near: the last drawn lies on top.
+        for (int i = f.n - 1; i >= 0; i--) {
+            float s = f.s[i];
+            // The head's centre: 21 dp above the point's tip (scaled like the picture); a finger within 24 dp of it.
+            float cx = HOST_AT[0] + f.x[i], cy = HOST_AT[1] + f.y[i] - 21 * d * s, r = 24 * d * s;
+            float dx = wx - cx, dy = wy - cy, dd = dx * dx + dy * dy;
+            if (dd <= r * r && dd < bestD) {
+                bestD = dd;
+                best = f.what[i];
+            }
+        }
+        return best;
+    }
+
     // ---- the thread -----------------------------------------------------------------------
 
     private static Handler worker;
@@ -115,6 +148,12 @@ final class NavPins {
         t.start();
         worker = new Handler(t.getLooper());
         worker.post(() -> choreographer = Choreographer.getInstance());
+    }
+
+    /** [r] on the overlay's thread, where Maps' camera may be asked (PinTaps: which pin a finger landed on). */
+    static void onWorker(Runnable r) {
+        ensureThread();
+        worker.post(r);
     }
 
     /** Something changed (navigation, a setting, Maps came to the front): look again. Any thread. */
@@ -215,9 +254,11 @@ final class NavPins {
         final double lat, lng;
         final String text;
         final int color, rank;
+        /** What it is: a Blitzer.de camera or hazard, or one of Waze's alerts (a tap shows its details). */
+        final Object what;
 
-        Cand(double lat, double lng, String text, int color, int rank) {
-            this.lat = lat; this.lng = lng; this.text = text; this.color = color; this.rank = rank;
+        Cand(double lat, double lng, String text, int color, int rank, Object what) {
+            this.lat = lat; this.lng = lng; this.text = text; this.color = color; this.rank = rank; this.what = what;
         }
     }
 
@@ -231,7 +272,7 @@ final class NavPins {
         List<Cand> out = new ArrayList<>();
         try {
             for (BlitzerDe.Cam c : BlitzerDe.mapCams()) {
-                out.add(new Cand(c.lat, c.lng, BlitzerDe.pinSymbol(c), BlitzerDe.pinColor(c), c.hazard() ? 1 : 3));
+                out.add(new Cand(c.lat, c.lng, BlitzerDe.pinSymbol(c), BlitzerDe.pinColor(c), c.hazard() ? 1 : 3, c));
             }
         } catch (Throwable t) {
             // The lists changed while read: the last ones stay a second longer.
@@ -241,7 +282,7 @@ final class NavPins {
             if (WazeAlerts.MAP) {
                 for (WazeAlerts.Alert a : WazeAlerts.current()) {
                     if (BlitzerDe.ON && BlitzerDe.blitzerFor(a.lat, a.lng, a.kind) != null) continue;
-                    out.add(new Cand(a.lat, a.lng, WazeAlerts.emoji(a), 0xFF1A73E8, 2));
+                    out.add(new Cand(a.lat, a.lng, WazeAlerts.emoji(a), 0xFF1A73E8, 2, a));
                 }
             }
         } catch (Throwable ignored) {
@@ -441,6 +482,7 @@ final class NavPins {
         float[] fx = new float[Math.min(n, MAX_DRAWN)], fy = new float[fx.length], fs = new float[fx.length];
         String[] text = new String[fx.length];
         int[] color = new int[fx.length];
+        Object[] what = new Object[fx.length];
         int m = 0;
         float base = BADGE_DP * d;
         for (int o = 0; o < n && m < fx.length; o++) {
@@ -458,7 +500,7 @@ final class NavPins {
             }
             if (!free) continue;
             Cand c = l.get(pi[i]);
-            fx[m] = x; fy[m] = y; fs[m] = s; text[m] = c.text; color[m] = c.color; m++;
+            fx[m] = x; fy[m] = y; fs[m] = s; text[m] = c.text; color[m] = c.color; what[m] = c.what; m++;
         }
         // Far (small y) first, so the near ones lie on top.
         Integer[] draw = new Integer[m];
@@ -468,7 +510,7 @@ final class NavPins {
         Frame f = new Frame(m, segs, nsegs);
         for (int i = 0; i < m; i++) {
             int j = draw[i];
-            f.x[i] = fx[j]; f.y[i] = fy[j]; f.s[i] = fs[j]; f.text[i] = text[j]; f.color[i] = color[j];
+            f.x[i] = fx[j]; f.y[i] = fy[j]; f.s[i] = fs[j]; f.text[i] = text[j]; f.color[i] = color[j]; f.what[i] = what[j];
         }
         frame = f;
         invalidateHost();
@@ -480,12 +522,14 @@ final class NavPins {
         final float[] x, y, s, seg;
         final String[] text;
         final int[] color;
+        final Object[] what;
 
         Frame(int n, float[] seg, int segs) {
             this.n = n;
             x = new float[n]; y = new float[n]; s = new float[n];
             text = new String[n];
             color = new int[n];
+            what = new Object[n];
             this.seg = seg;
             this.segs = segs;
         }

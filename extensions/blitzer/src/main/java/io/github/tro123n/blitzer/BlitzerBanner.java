@@ -1,7 +1,6 @@
 package io.github.tro123n.blitzer;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -20,12 +19,10 @@ import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -48,14 +45,14 @@ import java.util.WeakHashMap;
  *    and a bar fills up to it. The line below then says what comes after it. A new warning spreads the card over the
  *    screen for 5 seconds, then it is back at its own width, exactly where it was;
  *  - a closure on the chosen route: "⛔ Sperrung umfahren" (Steer plans around it);
- *  - a tap: with a warning, wide or narrow; without one, a few actions (the route's list, mute, search here, the pins
- *    on the map, report, settings), closing by themselves; a long press: the menu; a drag: elsewhere, kept.
+ *  - a tap: a few actions (the shown one's details, the route's list, mute, search here, the pins on the map,
+ *    report, settings), closing by themselves; a drag: elsewhere, kept.
  *
- * It steps away while a page of Maps' lies over the map (settings, the search, a sheet pulled up); it is light or
- * dark as Maps is (and dark while navigating after sunset, as Maps' navigation map is); it fits itself to a turned
- * screen; it changes a text only when it changed (each new text can lay Maps' window out again). Besides: the
- * screen's edges blink as a warning starts and glow over the last metres; the search button at the top middle once
- * the map looks somewhere not loaded.
+ * It steps away while a page of Maps' lies over the map (settings, the search, a sheet pulled up); it is dark and
+ * see-through as it always was (or light, or as Maps is, by the setting); it fits itself to a turned screen; it
+ * changes a text only when it changed (each new text can lay Maps' window out again). Besides: the screen's edges
+ * blink as a warning starts and glow over the last metres; the search button at the top middle once the map looks
+ * somewhere not loaded.
  */
 final class BlitzerBanner {
     private BlitzerBanner() {}
@@ -205,6 +202,8 @@ final class BlitzerBanner {
             if (host.get() != a) removeAll();
             host = new WeakReference<>(a);
             attachMapViews(a);
+            // A tap on a pin shows its details.
+            if (isMaps(a) && BlitzerDe.ON) PinTaps.install(a);
         } else if (host.get() == a) {
             removeAll();
             host = new WeakReference<>(null);
@@ -288,7 +287,7 @@ final class BlitzerBanner {
             setElevation(dp(a, 6));
             setPadding(dp(a, 12), dp(a, 9), dp(a, 12), dp(a, 9));
             setClickable(true);
-            setLongClickable(true);
+            setLongClickable(false);
             setContentDescription("Blitzer.de");
 
             // The warning: symbol, metres and limit; what it is, more, your speed; the bar over the last metres.
@@ -454,52 +453,13 @@ final class BlitzerBanner {
 
     // ---- drawing the card ----------------------------------------------------------------------------
 
-    /** The look: light or dark as chosen, or as Maps is (and dark while navigating after sunset). */
+    /** The look: dark and see-through as it always was, light, or as Maps is (dark in its dark mode and while navigating). */
     private static boolean darkLook(Activity a) {
         int look = BlitzerDe.CARD_LOOK;
-        if (look == 1) return true;
         if (look == 2) return false;
+        if (look != 0) return true;
         if ((a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) return true;
-        return Gps.navigatingNow() && night();
-    }
-
-    private static long nightAt;
-    private static boolean nightNow;
-
-    /**
-     * Whether the sun is down where you are (Maps' navigation map turns dark then); while where you are is not known,
-     * between 8 pm and 6 am. Worked out at most once a minute.
-     */
-    private static boolean night() {
-        long now = System.currentTimeMillis();
-        if (now - nightAt < 60_000L && nightAt != 0) return nightNow;
-        nightAt = now;
-        double[] here = BlitzerDe.here();
-        if (here == null) {
-            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-            nightNow = hour >= 20 || hour < 6;
-        } else {
-            nightNow = sunAltitude(here[0], here[1], now) < -0.833;
-        }
-        return nightNow;
-    }
-
-    /**
-     * The sun's height above the horizon in degrees at [lat], [lng] at [millis] (the almanac's low-precision
-     * formulas: well within a degree, which is minutes at sunset).
-     */
-    static double sunAltitude(double lat, double lng, long millis) {
-        double d = millis / 86_400_000.0 - 10_957.5;   // days since 2000-01-01 12:00 UTC
-        double g = Math.toRadians(357.529 + 0.98560028 * d);
-        double q = 280.459 + 0.98564736 * d;
-        double l = Math.toRadians(q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g));
-        double e = Math.toRadians(23.439 - 0.00000036 * d);
-        double dec = Math.asin(Math.sin(e) * Math.sin(l));
-        double ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l));
-        double gmst = (18.697374558 + 24.06570982441908 * d) % 24;
-        double ha = Math.toRadians(gmst * 15 + lng) - ra;
-        double phi = Math.toRadians(lat);
-        return Math.toDegrees(Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha)));
+        return Gps.navigatingNow();
     }
 
     /** The look again when it changed (light or dark): its fixed colours, and the texts drawn again. */
@@ -981,6 +941,12 @@ final class BlitzerBanner {
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1)));
         tl.bottomMargin = dp(a, 2);
         b.panel.addView(top, tl);
+        // What the card shows now: its details, and never again (a camera).
+        BlitzerDe.Cam cam = isOpen(b.alert) && (alertOn || aheadOn) ? BlitzerWarn.current() : null;
+        if (cam != null) {
+            action(a, b, "ℹ️ " + BlitzerDe.t("Details: ", "Details: ") + BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam), () -> Details.show(a, cam));
+            if (!cam.hazard()) action(a, b, "🚫 " + BlitzerDe.t("Vor diesem Blitzer nie mehr warnen", "Never warn about this camera"), () -> BlitzerWarn.mute(a, cam));
+        }
         List<Object[]> route = BlitzerDe.routeList();
         if (!route.isEmpty()) {
             action(a, b, "📋 " + BlitzerDe.t("Auf der Route", "On the route") + " (" + route.size() + ")", () -> routeList(a));
@@ -1188,52 +1154,15 @@ final class BlitzerBanner {
         }
     }
 
-    // ---- the menu ---------------------------------------------------------------------------------
-
-    private static void cardMenu(Activity a, View anchor) {
-        BlitzerDe.Cam cam = BlitzerWarn.current();
-        PopupMenu menu = new PopupMenu(a, anchor, Gravity.END);
-        Menu m = menu.getMenu();
-        boolean warning = alertOn || aheadOn;
-        if (warning && cam != null) m.add(0, 0, 0, BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam)).setEnabled(false);
-        if (warning && cam != null) m.add(0, 8, 0, BlitzerDe.t("Details: gemeldet, bestätigt, Beschreibung", "Details: reported, confirmed, description"));
-        if (warning && cam != null && !cam.hazard()) m.add(0, 1, 0, BlitzerDe.t("Vor diesem Blitzer nie mehr warnen", "Never warn about this camera"));
-        boolean muted = BlitzerDe.MUTED_UNTIL > System.currentTimeMillis();
-        m.add(0, 2, 0, muted ? BlitzerDe.t("Warnungen wieder an", "Warnings on again") : BlitzerDe.t("Warnungen 1 Stunde stumm", "Mute warnings for an hour"));
-        List<Object[]> route = BlitzerDe.routeList();
-        if (!route.isEmpty()) m.add(0, 3, 0, BlitzerDe.t("Auf der Route (", "On the route (") + route.size() + ")");
-        m.add(0, 6, 0, BlitzerDe.t("In diesem Gebiet suchen", "Search this area"));
-        m.add(0, 7, 0, BlitzerDe.MAP ? BlitzerDe.t("Blitzer auf der Karte ausblenden", "Hide cameras on the map")
-                : BlitzerDe.t("Blitzer auf der Karte zeigen", "Show cameras on the map"));
-        m.add(0, 4, 0, BlitzerDe.t("Blitzer melden oder bestätigen …", "Report or confirm …"));
-        m.add(0, 5, 0, BlitzerDe.t("Blitzer.de-Einstellungen", "Blitzer.de settings"));
-        menu.setOnMenuItemClickListener(item -> {
-            try {
-                switch (item.getItemId()) {
-                    case 1: if (cam != null) BlitzerWarn.mute(a, cam); break;
-                    case 2: BlitzerWarn.muteAll(a, muted ? 0 : 60); break;
-                    case 3: routeList(a); break;
-                    case 4: report(a); break;
-                    case 5: BlitzerSettings.open(a, null); break;
-                    case 6: searchHere(a); break;
-                    case 7: BlitzerDe.set(a, BlitzerDe.KEY_MAP, !BlitzerDe.MAP); break;
-                    case 8: if (cam != null) Details.show(a, cam); break;
-                    default: break;
-                }
-            } catch (Throwable t) {
-                BlitzerDe.log("card menu: " + t);
-            }
-            lastChipUpdate = 0;
-            dataChanged();
-            return true;
-        });
-        menu.show();
-    }
-
     // ---- only over the map --------------------------------------------------------------------
 
     /** Whether a page of Maps' lies over the map (its settings, the search, a sheet pulled up): the card steps away. */
     private static boolean covered;
+
+    /** For PinTaps: whether a page of Maps' lies over the map now (known while the card is there). */
+    static boolean coveredNow() {
+        return covered && box.get() != null;
+    }
 
     /** Twice a second while the card is there, and as Maps lays its screen out anew: is the map still what shows? */
     private static final Runnable COVER = new Runnable() {
@@ -1573,18 +1502,10 @@ final class BlitzerBanner {
                         BlitzerDe.log("card avoid: " + t);
                     }
                 });
+                // A tap: the actions (with a warning on the card, its details first). No long press.
                 c.setOnClickListener(v -> {
-                    // With a warning: wide or narrow; without one: the actions.
-                    if (isOpen(c.alert) && (alertOn || aheadOn)) setWide(!wide, false);
-                    else setPanel(!panelOpen);
-                });
-                c.setOnLongClickListener(v -> {
-                    try {
-                        cardMenu(a, v);
-                    } catch (Throwable t) {
-                        BlitzerDe.log("card menu: " + t);
-                    }
-                    return true;
+                    if (wide) setWide(false, false);
+                    setPanel(!panelOpen);
                 });
                 draggable(a, c, BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
                 FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(cardWidth, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
@@ -1643,28 +1564,14 @@ final class BlitzerBanner {
         if (ok && sb != null) sb.setVisibility(View.GONE);
     }
 
-    /** The route's cameras and hazards, nearest first; a tap shows its details (not while navigating). */
+    /** The route's cameras and hazards, nearest first, in a sheet; a tap shows one's details. */
     static void routeList(Activity a) {
         List<Object[]> route = BlitzerDe.routeList();
         if (route.isEmpty()) {
             android.widget.Toast.makeText(a, BlitzerDe.t("Nichts auf der Route", "Nothing on the route"), android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
-        String[] items = new String[route.size()];
-        for (int i = 0; i < items.length; i++) {
-            BlitzerDe.Cam cam = (BlitzerDe.Cam) route.get(i)[0];
-            double d = (Double) route.get(i)[1];
-            String when = BlitzerDe.shortTime(cam);
-            items[i] = BlitzerDe.distance(d) + "  " + BlitzerDe.emojiOf(cam) + " " + BlitzerDe.title(cam) + (when.isEmpty() ? "" : " · " + when);
-        }
-        new AlertDialog.Builder(a)
-                .setTitle(BlitzerDe.t("Auf der Route", "On the route"))
-                .setItems(items, (dialog, which) -> {
-                    if (Gps.navigatingNow()) return;
-                    Details.show(a, (BlitzerDe.Cam) route.get(which)[0]);
-                })
-                .setNegativeButton(BlitzerDe.t("Schließen", "Close"), null)
-                .show();
+        Details.routeList(a, route);
     }
 
     /**

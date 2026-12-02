@@ -87,7 +87,8 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look";
+            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look",
+            KEY_PIN_DETAILS = "blitzer_pin_details";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -95,7 +96,7 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST};
+                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -168,7 +169,7 @@ public final class BlitzerDe {
     }
 
     static String[] cardLookLabels() {
-        return new String[]{t("Automatisch (wie Maps)", "Automatic (like Maps)"), t("Dunkel", "Dark"), t("Hell", "Light")};
+        return new String[]{t("Automatisch (wie Maps)", "Automatic (like Maps)"), t("Dunkel (wie immer)", "Dark (as always)"), t("Hell", "Light")};
     }
 
     static String[] sizeLabels() {
@@ -284,7 +285,9 @@ public final class BlitzerDe {
     static volatile boolean AVOID_BUTTON = true;
     /** A new warning spreads the card over the screen's width for 5 seconds (then back to its own width). */
     static volatile boolean CARD_BURST = true;
-    /** The card's look: 0 automatic (dark in the phone's dark mode, and while navigating after sunset, as Maps' map), 1 dark, 2 light. */
+    /** A tap on one of the pins shows its details (PinTaps), instead of Maps' sheet for a place there. */
+    static volatile boolean PIN_DETAILS = true;
+    /** The card's look: 0 automatic (dark in Maps' dark mode and while navigating), 1 dark and see-through as it always was (the default), 2 light. */
     static volatile int CARD_LOOK;
     /** Until when closures are steered around though the setting is off: the card's button was tapped. */
     static volatile long closuresForcedUntil;
@@ -482,7 +485,8 @@ public final class BlitzerDe {
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
         AVOID_BUTTON = ON && pref(c, KEY_AVOID_BUTTON);
         CARD_BURST = pref(c, KEY_CARD_BURST);
-        CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 0);
+        PIN_DETAILS = pref(c, KEY_PIN_DETAILS);
+        CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 1);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
             p.edit().putBoolean(KEY_CLOSURE_LINES, true).putBoolean("blitzer_lines_back", true).apply();
@@ -707,12 +711,6 @@ public final class BlitzerDe {
     }
 
     // ---- what to load ---------------------------------------------------------------------------
-
-    /** Where you are (the last fix), or null while not known. */
-    static double[] here() {
-        double lat = gpsLat, lng = gpsLng;
-        return Double.isNaN(lat) || Double.isNaN(lng) ? null : new double[]{lat, lng};
-    }
 
     /** Whether every square along the chosen route was downloaded, so its cameras and hazards are all known. */
     static boolean routeLoaded() {
@@ -2705,6 +2703,30 @@ public final class BlitzerDe {
         return out;
     }
 
+    /**
+     * For the card's button: the closures on [line] as steering finds them (closuresAlong), and every other closure
+     * the card shows on the route (it shows the button for them), as points along its stretch -- or its spot when it
+     * has none -- of kind -2 (Steer counts them on the route a little farther off, and blocks a little more around them).
+     */
+    static List<Camera> closuresForButton(double[] line) {
+        List<Camera> out = closuresAlong(line);
+        if (out == null) out = new ArrayList<>();
+        Set<Long> found = closuresTold;
+        for (Object[] o : routeList()) {
+            Cam cam = (Cam) o[0];
+            if (!"closure".equals(cam.code) || !applies(cam) || found.contains(cam.id)) continue;
+            double[] stretch = cam.line.isEmpty() ? null : decodePolyline(cam.line);
+            if (stretch == null || stretch.length < 4) {
+                out.add(new Camera(cam.id, cam.lat, cam.lng, -2, ""));
+            } else {
+                int k = 0;
+                for (double[] p : pointsAlong(stretch, length(stretch))) out.add(new Camera(cam.id ^ (++k), p[0], p[1], -2, ""));
+            }
+            log("avoid closure (as the card shows it): " + nameOf(cam) + ", " + Math.round((Double) o[1]) + " m ahead");
+        }
+        return out;
+    }
+
     /** For the card's button: how many closures lie on the chosen route (ahead of you while navigating). */
     static int closuresOnRoute() {
         int n = 0;
@@ -3026,6 +3048,18 @@ public final class BlitzerDe {
 
     /** The pins made last, by camera: kept while the camera and its look stay (fewer objects, no stutter). */
     private static volatile Map<Long, Object[]> ITEMS = new HashMap<>();
+
+    /** How many pins Maps got in its last draw. */
+    static int pinnedCount() {
+        return ITEMS.size();
+    }
+
+    /** The cameras and hazards handed to Maps as pins in its last draw (PinTaps finds a tapped one among them). */
+    static List<Cam> pinnedCams() {
+        List<Cam> out = new ArrayList<>();
+        for (Object[] o : ITEMS.values()) out.add((Cam) o[0]);
+        return out;
+    }
     private static final Object PIN_LOCK = new Object();
     /** The position objects of the pins handed to Maps (by identity): Maps' copies of our pins keep them. */
     private static volatile Set<Object> pinKeys = Collections.emptySet();

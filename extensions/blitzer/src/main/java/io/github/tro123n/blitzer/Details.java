@@ -133,6 +133,155 @@ final class Details {
         }
     }
 
+    /**
+     * The route's cameras and hazards ([route]: {cam, metres ahead}, nearest first) in the same dark sheet: each one's
+     * symbol, what it is, how far and since when; a tap opens its details.
+     */
+    static void routeList(Activity a, java.util.List<Object[]> route) {
+        if (a == null || route == null || route.isEmpty() || a.isFinishing()) return;
+        try {
+            Trace.event("route list: " + route.size());
+            Dialog d = new Dialog(a);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout sheet = new LinearLayout(a);
+            sheet.setOrientation(LinearLayout.VERTICAL);
+            sheet.setPadding(dp(a, 18), dp(a, 18), dp(a, 18), dp(a, 18));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF202124);
+            float r = dp(a, 24);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            sheet.setBackground(bg);
+            TextView head = text(a, 20, true, 0xFFFFFFFF);
+            head.setText(BlitzerDe.t("Auf der Route", "On the route") + " (" + route.size() + ")");
+            head.setPadding(dp(a, 4), 0, 0, dp(a, 10));
+            sheet.addView(head);
+
+            LinearLayout rows = new LinearLayout(a);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            for (Object[] o : route) {
+                BlitzerDe.Cam cam = (BlitzerDe.Cam) o[0];
+                double metres = (Double) o[1];
+                LinearLayout row = new LinearLayout(a);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(a, 4), dp(a, 10), dp(a, 4), dp(a, 10));
+                TypedValue ripple = new TypedValue();
+                if (a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true) && ripple.resourceId != 0) {
+                    row.setBackgroundResource(ripple.resourceId);
+                }
+                TextView icon = text(a, 22, false, 0xFFFFFFFF);
+                icon.setText(BlitzerDe.emojiOf(cam));
+                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(a, 40), ViewGroup.LayoutParams.WRAP_CONTENT);
+                row.addView(icon, il);
+                LinearLayout texts = new LinearLayout(a);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                TextView what = text(a, 15, true, 0xFFFFFFFF);
+                what.setText(BlitzerDe.title(cam));
+                what.setMaxLines(2);
+                texts.addView(what);
+                String when = BlitzerDe.shortTime(cam);
+                TextView more = text(a, 13, false, 0xFFBDC1C6);
+                more.setText(BlitzerDe.distance(metres) + BlitzerDe.t(" voraus", " ahead") + (when.isEmpty() ? "" : " · " + when)
+                        + (cam.where.isEmpty() ? "" : " · " + cam.where));
+                more.setMaxLines(2);
+                texts.addView(more);
+                row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView go = text(a, 18, false, accent(cam));
+                go.setText("›");
+                go.setPadding(dp(a, 8), 0, 0, 0);
+                row.addView(go);
+                row.setOnClickListener(v -> {
+                    d.dismiss();
+                    show(a, cam);
+                });
+                rows.addView(row);
+                View rule = new View(a);
+                rule.setBackgroundColor(0x1FFFFFFF);
+                rows.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1))));
+            }
+            ScrollView list = new ScrollView(a);
+            list.addView(rows);
+            int most = Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.55f);
+            rows.measure(View.MeasureSpec.makeMeasureSpec(a.getResources().getDisplayMetrics().widthPixels - dp(a, 36), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            sheet.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(most, rows.getMeasuredHeight())));
+
+            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), 0xFF3C4043, false);
+            close.setOnClickListener(v -> d.dismiss());
+            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48));
+            cl.topMargin = dp(a, 14);
+            sheet.addView(close, cl);
+            sheetWindow(d, sheet);
+        } catch (Throwable t) {
+            BlitzerDe.log("route list: " + t);
+        }
+    }
+
+    /** One of Waze's alerts, tapped on the map: what Waze says about it, in the same sheet, blue. */
+    static void showWaze(Activity a, WazeAlerts.Alert w) {
+        if (a == null || w == null || a.isFinishing()) return;
+        try {
+            Trace.event("details: waze " + w.kind + " " + w.id);
+            Dialog d = new Dialog(a);
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout sheet = new LinearLayout(a);
+            sheet.setOrientation(LinearLayout.VERTICAL);
+            sheet.setPadding(dp(a, 22), dp(a, 18), dp(a, 22), dp(a, 22));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF202124);
+            float r = dp(a, 24);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            bg.setStroke(dp(a, 2), 0xFF8AB4F8);
+            sheet.setBackground(bg);
+            TextView kind = text(a, 13, true, 0xFF8AB4F8);
+            kind.setText(WazeAlerts.emoji(w) + "  WAZE");
+            sheet.addView(kind);
+            String title = WazeAlerts.name(w);
+            TextView place = text(a, 22, true, 0xFFFFFFFF);
+            place.setText(title);
+            place.setPadding(0, dp(a, 4), 0, dp(a, 10));
+            sheet.addView(place);
+            // What Waze itself says (its own words, in English).
+            String own = w.title == null ? "" : w.title.trim(), desc = w.description == null ? "" : w.description.trim();
+            String about = (own.equals(title) ? "" : own) + (desc.isEmpty() || desc.equals(own) ? "" : (own.isEmpty() || own.equals(title) ? "" : "\n") + desc);
+            if (!about.trim().isEmpty()) {
+                TextView body = text(a, 15, false, 0xFFE8EAED);
+                body.setText(about);
+                GradientDrawable bubble = new GradientDrawable();
+                bubble.setColor(0xFF303134);
+                bubble.setCornerRadius(dp(a, 16));
+                body.setBackground(bubble);
+                body.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
+                sheet.addView(body);
+            }
+            TextView src = text(a, 12, false, 0xFF9AA0A6);
+            src.setText(BlitzerDe.t("Quelle: Waze (über die Waze-App auf diesem Handy)", "Source: Waze (through the Waze app on this phone)"));
+            src.setPadding(0, dp(a, 14), 0, dp(a, 12));
+            sheet.addView(src);
+            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), 0xFF3C4043, false);
+            close.setOnClickListener(v -> d.dismiss());
+            sheet.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48)));
+            sheetWindow(d, sheet);
+        } catch (Throwable t) {
+            BlitzerDe.log("waze details: " + t);
+        }
+    }
+
+    /** [d] shows [sheet] at the bottom of the screen, dimming the map a little. */
+    private static void sheetWindow(Dialog d, View sheet) {
+        d.setContentView(sheet);
+        Window w = d.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            w.setDimAmount(0.3f);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+        }
+        d.show();
+    }
+
     /** The sheet's colour: red for closures, amber for other hazards, orange for mobile, blue for fixed. */
     private static int accent(BlitzerDe.Cam cam) {
         if ("closure".equals(cam.code)) return 0xFFEA4335;
