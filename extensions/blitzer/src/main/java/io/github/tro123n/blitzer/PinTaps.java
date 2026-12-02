@@ -37,7 +37,7 @@ import java.util.List;
  * Maps' pages lies over the map, nor on the card.
  *
  * A long press anywhere else on the map is only watched (Maps gets it and drops its own pin): "Hier melden" comes up
- * there, for a report to Blitzer.de at that very point (Report).
+ * in the card, for a report to Blitzer.de at that very point (Report).
  */
 final class PinTaps implements Window.Callback {
     private final Window.Callback inner;
@@ -142,7 +142,7 @@ final class PinTaps implements Window.Callback {
 
     /**
      * A press on the map is watched (never held back: Maps gets it, and drops its own pin as ever): kept still for a
-     * long press, "Hier melden" comes up there -- unless it was on a pin (its details came up instead).
+     * long press, "Hier melden" comes up in the card for that spot -- unless it was on a pin (its details came up instead).
      */
     private boolean watching;
     private float watchX, watchY, watchRawX, watchRawY;
@@ -197,7 +197,9 @@ final class PinTaps implements Window.Callback {
                     BlitzerDe.log("report: the point under the finger is not known (Maps' camera not seen yet)");
                     return;
                 }
-                if (BlitzerBanner.mapsNow() == a && !a.isFinishing()) Report.chip(a, rawX, rawY, point[0], point[1]);
+                if (BlitzerBanner.mapsNow() != a || a.isFinishing()) return;
+                // In the card at the top right; only without the card (switched off, say) as a chip by the finger.
+                if (!BlitzerBanner.reportHere(a, point[0], point[1])) Report.chip(a, rawX, rawY, point[0], point[1]);
             });
         });
     }

@@ -180,7 +180,7 @@ final class BlitzerBanner {
         if (b == null) return "keins";
         if (covered) return "verdeckt";
         String w = isOpen(b.alert) ? "offen " + b.distance.getText() : "zu";
-        return w + (wide ? " breit" : "") + (panelOpen ? " aktionen" : "") + (isOpen(b.avoid) ? " umfahren" : "")
+        return w + (wide ? " breit" : "") + (panelOpen ? " aktionen" : "") + (isOpen(b.avoid) ? " umfahren" : "") + (isOpen(b.report) ? " melden" : "")
                 + (b.dark ? " dunkel" : " hell") + " x=" + b.getLeft() + " y=" + b.getTop() + " w=" + b.getWidth()
                 + " h=" + b.getHeight() + " soll=" + cardWidth;
     }
@@ -271,7 +271,7 @@ final class BlitzerBanner {
     static final class CardView extends LinearLayout {
         final float scale;
         final LinearLayout alert, idle, panel;
-        final TextView icon, distance, limit, title, sub, speed, refresh, main, status, avoid;
+        final TextView icon, distance, limit, title, sub, speed, refresh, main, status, avoid, report;
         final FrameLayout bar;
         final View fill, rule;
         final GradientDrawable speedPill;
@@ -404,6 +404,20 @@ final class BlitzerBanner {
             avl.topMargin = dp(a, 9);
             addView(avoid, avl);
 
+            // Held on the map: "Hier melden" for that spot, a few seconds (Report).
+            report = text(a, 13, true);
+            report.setGravity(Gravity.CENTER);
+            report.setTextColor(0xFFFFFFFF);
+            GradientDrawable rp = new GradientDrawable();
+            rp.setCornerRadius(dp(a, 17));
+            rp.setColor(0xFFE8710A);
+            report.setBackground(rp);
+            report.setPadding(dp(a, 10), dp(a, 8), dp(a, 10), dp(a, 8));
+            report.setVisibility(GONE);
+            LinearLayout.LayoutParams rpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rpl.topMargin = dp(a, 9);
+            addView(report, rpl);
+
             // The actions, a tap away (filled as they open).
             panel = new LinearLayout(a);
             panel.setOrientation(VERTICAL);
@@ -477,6 +491,9 @@ final class BlitzerBanner {
 
     /** Whether the avoid button is up (it alone keeps the card on the screen too). */
     private static boolean avoidOn;
+    /** The spot held on the map ("Hier melden" in the card until reportUntil, uptime); null when none. */
+    private static double[] reportAt;
+    private static boolean reportOn;
     /** The warning the card last spread (or pulsed) for, and the item it shows (the actions close for a new one). */
     private static long burstFor = Long.MIN_VALUE, itemShown = Long.MIN_VALUE;
 
@@ -501,7 +518,7 @@ final class BlitzerBanner {
         if (paletteIfChanged(a, b)) chipText = null;
         boolean alert = alertOn && BlitzerDe.CARD, ahead = aheadOn && BlitzerDe.BADGE;
         boolean warn = alert || ahead, line = BlitzerDe.CHIP;
-        if (!warn && !line && !avoidOn) {
+        if (!warn && !line && !avoidOn && !reportOn) {
             show(b, View.GONE);
             return;
         }
@@ -1142,6 +1159,42 @@ final class BlitzerBanner {
         setOpen(av, on);
     }
 
+    /** How long "Hier melden" stays in the card after the map was held. */
+    private static final long REPORT_MS = 8000;
+    private static final Runnable REPORT_END = BlitzerBanner::clearReport;
+
+    /**
+     * Main thread, from PinTaps: the map was held at [lat], [lng] -- "📣 Hier melden" in the card for a few seconds
+     * (the card comes up for it if it was hidden); held again elsewhere, that spot instead.
+     */
+    static boolean reportHere(Activity a, double lat, double lng) {
+        CardView b = box.get();
+        if (b == null || host.get() != a || covered || b.getParent() == null) return false;
+        reportAt = new double[]{lat, lng};
+        put(b.report, "📣 " + BlitzerDe.t("Hier melden", "Report here"));
+        BlitzerDe.MAIN.removeCallbacks(REPORT_END);
+        BlitzerDe.MAIN.postDelayed(REPORT_END, REPORT_MS);
+        if (!reportOn) {
+            reportOn = true;
+            render();
+        }
+        setOpen(b.report, true);
+        Trace.event(String.format(java.util.Locale.ROOT, "card: report here at %.5f,%.5f", lat, lng));
+        return true;
+    }
+
+    /** "Hier melden" gone from the card (tapped, timed out, or Maps' screen went). */
+    private static void clearReport() {
+        BlitzerDe.MAIN.removeCallbacks(REPORT_END);
+        reportAt = null;
+        CardView b = box.get();
+        if (b != null) setOpen(b.report, false);
+        if (reportOn) {
+            reportOn = false;
+            render();
+        }
+    }
+
     // ---- the counting metres --------------------------------------------------------------------
 
     /** Sets a text only when it changed: every new text can lay the whole window out again (Maps' too). */
@@ -1256,6 +1309,7 @@ final class BlitzerBanner {
         if (now) {
             if (panelOpen) setPanel(false);
             if (wide) setWide(false, false);
+            if (reportAt != null) clearReport();
         }
         render();
         TextView sb = searchButton.get();
@@ -1550,6 +1604,15 @@ final class BlitzerBanner {
                         BlitzerDe.log("card avoid: " + t);
                     }
                 });
+                c.report.setOnClickListener(v -> {
+                    try {
+                        double[] at = reportAt;
+                        clearReport();
+                        if (at != null) Report.at(a, at[0], at[1], false);
+                    } catch (Throwable t) {
+                        BlitzerDe.log("card report: " + t);
+                    }
+                });
                 // A tap: the actions (with a warning on the card, its details first). No long press.
                 c.setOnClickListener(v -> {
                     if (wide) setWide(false, false);
@@ -1561,6 +1624,8 @@ final class BlitzerBanner {
                 covered = false;
                 wide = false;
                 avoidOn = false;
+                reportOn = false;
+                reportAt = null;
                 burstFor = Long.MIN_VALUE;
                 itemShown = Long.MIN_VALUE;
                 panelOpen = false;
@@ -1821,7 +1886,10 @@ final class BlitzerBanner {
         BlitzerDe.MAIN.removeCallbacks(PANEL_CLOSE);
         BlitzerDe.MAIN.removeCallbacks(WAZE_END);
         BlitzerDe.MAIN.removeCallbacks(TICK);
+        BlitzerDe.MAIN.removeCallbacks(REPORT_END);
         Report.dismissChip();
+        reportAt = null;
+        reportOn = false;
         wazeUntil = 0;
         coverSoon = false;
         panelOpen = false;
