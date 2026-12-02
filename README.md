@@ -8,7 +8,7 @@ Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen
 
 1. [Morphe](https://morphe.software) installieren.
 2. Diese Quelle hinzufügen: **[morphe.software/add-source?github=tro123N/morphe-patches](https://morphe.software/add-source?github=tro123N/morphe-patches)**
-3. Optional die Quelle von bearinmind dazu: beide zusammen funktionieren.
+3. Die Quelle von bearinmind dazu: beide zusammen funktionieren.
 4. In Morphe Google Maps (APKM, beliebige Version) wählen, **Blitzer.de Morphe patch** anhaken, patchen, installieren.
    Ohne Root lässt sich Maps nur neben das vorinstallierte Maps installieren: dafür bei bearinmind „Change package name“ angehakt lassen.
 5. Maps öffnen und den Standort erlauben.
