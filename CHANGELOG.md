@@ -1,3 +1,9 @@
+## [2.9.0](https://github.com/tro123N/morphe-patches/compare/v2.8.5...v2.9.0) (2026-12-02)
+
+### ✨ New Features
+
+* Melden direkt aus Maps – auf der Karte gedrückt halten, „Hier melden“ ([c80c2be](https://github.com/tro123N/morphe-patches/commit/c80c2bece587c444920430299871aa33e3c50387))
+
 ## [2.8.5](https://github.com/tro123N/morphe-patches/compare/v2.8.4...v2.8.5) (2026-12-02)
 
 ### 🐛 Bug Fixes
