@@ -1,3 +1,9 @@
+## [2.13.0](https://github.com/tro123N/morphe-patches/compare/v2.12.0...v2.13.0) (2026-12-02)
+
+### ✨ New Features
+
+* Fahrmodus ohne Route – warnt auf dem Weg, den du wahrscheinlich fährst; Französisch vollständig; README neu ([bbbcc19](https://github.com/tro123N/morphe-patches/commit/bbbcc198d18ec26192c75ae1f4ed20d405dcc7ca))
+
 ## [2.12.0](https://github.com/tro123N/morphe-patches/compare/v2.11.2...v2.12.0) (2026-12-02)
 
 ### ✨ New Features
