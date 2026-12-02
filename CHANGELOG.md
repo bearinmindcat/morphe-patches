@@ -1,3 +1,9 @@
+## [2.11.1](https://github.com/tro123N/morphe-patches/compare/v2.11.0...v2.11.1) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* kein Ruckeln mehr in der Navigation ([2ab30c1](https://github.com/tro123N/morphe-patches/commit/2ab30c1400e7be50541572e5354aae7752ef508d))
+
 ## [2.11.0](https://github.com/tro123N/morphe-patches/compare/v2.10.1...v2.11.0) (2026-12-02)
 
 ### ✨ New Features

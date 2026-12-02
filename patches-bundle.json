@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T13:27:31",
-  "description": "## [2.11.0](https://github.com/tro123N/morphe-patches/compare/v2.10.1...v2.11.0) (2026-12-02)\n\n### ✨ New Features\n\n* Vibrationswarnung bei Bildschirm aus, schlaueres Kästchen, keine Sperrung ohne Route ([3999db8](https://github.com/tro123N/morphe-patches/commit/3999db8ce3197a3b5ebab00a1282860987b86cab))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.11.0/patches-2.11.0.mpp",
+  "created_at": "2026-12-02T15:58:45",
+  "description": "## [2.11.1](https://github.com/tro123N/morphe-patches/compare/v2.11.0...v2.11.1) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* kein Ruckeln mehr in der Navigation ([2ab30c1](https://github.com/tro123N/morphe-patches/commit/2ab30c1400e7be50541572e5354aae7752ef508d))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.11.1/patches-2.11.1.mpp",
   "signature_download_url": "",
-  "version": "2.11.0"
+  "version": "2.11.1"
 }
