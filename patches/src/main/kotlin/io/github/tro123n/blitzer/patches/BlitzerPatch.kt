@@ -203,11 +203,12 @@ private fun BytecodePatchContext.hookScreen() {
 val blitzerPatch = bytecodePatch(
     name = "Blitzer.de Morphe patch",
     description = "Blitzer.de in Google Maps: Live-Blitzer, Kontrollen, feste Blitzer, Staus, Baustellen, Sperrungen und " +
-        "Gefahren als Pins auf Maps' eigener Karte, Warnungen auf der Route (Karte oben rechts mit Countdown, Ton, " +
-        "Ansage, Vibration), Sperrungen umfahren, optional Waze-Meldungen (blau markiert). Alles in den eigenen " +
-        "Einstellungen schaltbar (das Blitzer-Kästchen oben rechts gedrückt halten oder \"Blitzer.de\" am " +
-        "Maps-Symbol). Ohne feste Versionsliste, auch zusammen mit den bearinmind-Patches oder auf bearinminds " +
-        "schon gepatchtem Maps: was eine Maps-Version nicht hergibt, fällt einzeln weg (Einstellungen > Diagnose).",
+        "Gefahren als Pins auf Maps' eigener Karte, Warnungen auf der Route (Kästchen oben rechts mit Countdown, Ton, " +
+        "Ansage, Vibration), Fahrmodus ohne Route (warnt auf dem Weg, den du wahrscheinlich fährst), Sperrungen " +
+        "umfahren, optional Waze-Meldungen (blau markiert). Alles in den eigenen Einstellungen schaltbar (Deutsch, " +
+        "Englisch, Französisch). Für die Google-Maps-Patches von bearinmind (github.com/bearinmindcat/morphe-patches): " +
+        "zusammen mit ihnen patchen. Ohne feste Versionsliste: was eine Maps-Version nicht hergibt, fällt einzeln weg " +
+        "(Einstellungen > Diagnose).",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_MAPS, COMPATIBILITY_UNGOOGLED_MAPS)

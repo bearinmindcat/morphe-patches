@@ -214,13 +214,7 @@ public final class BlitzerLines {
             DRAWN.clear();
             ownFor = manager;
         }
-        if (ownHelper == null) {
-            Object helper = newOwnHelper();
-            Object style = style(OUTER, FILL, CENTER, W_OUTER, W_FILL, W_CENTER, ZOOMS);
-            if (helper == null || style == null) throw new IllegalStateException("no line style");
-            putStyle(helper, KEY, style);
-            ownHelper = helper;
-        }
+        ensureOwnHelper();
         Map<Long, BlitzerDe.Cam> want = new HashMap<>();
         for (BlitzerDe.Cam cam : BlitzerDe.closuresNear(MAX_LINES)) want.put(cam.id, cam);
         for (Iterator<Map.Entry<Long, Object>> it = DRAWN.entrySet().iterator(); it.hasNext(); ) {
@@ -254,6 +248,108 @@ public final class BlitzerLines {
         if (made > 0) {
             if (Trace.on()) Trace.event("closure lines: " + made + " drawn in the map (" + DRAWN.size() + " in all)");
             BlitzerDe.log("closure lines: " + DRAWN.size() + " in the map");
+        }
+    }
+
+    /** Our own line helper (made once), with the closures' style. */
+    private static void ensureOwnHelper() {
+        if (ownHelper != null) return;
+        Object helper = newOwnHelper();
+        Object style = style(OUTER, FILL, CENTER, W_OUTER, W_FILL, W_CENTER, ZOOMS);
+        if (helper == null || style == null) throw new IllegalStateException("no line style");
+        putStyle(helper, KEY, style);
+        ownHelper = helper;
+    }
+
+    // ---- the drive mode's way ahead ----
+
+    /** The way ahead (Drive): a calm blue, a little see-through, narrower than a route. */
+    private static final int DRIVE_OUTER = 0xCC1967D2, DRIVE_FILL = 0xCC8AB4F8, DRIVE_COLOUR = 0xFF1A73E8;
+    private static final int[] DW_OUTER = {2, 3, 5, 7, 9}, DW_FILL = {1, 2, 3, 5, 7}, DW_CENTER = {0, 0, 0, 0, 0};
+    private static final int DRIVE_KEY = 0x7B1173;
+    private static Object driveHandle, driveOwner;
+    private static double[] driveDrawn;
+    private static boolean driveStyled, driveBroken;
+
+    /** Draws the drive mode's way ahead anew when it changed, takes it off when there is none. Main thread. */
+    static void updateDrive() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            MAIN.post(BlitzerLines::updateDrive);
+            return;
+        }
+        try {
+            updateDriveNow();
+        } catch (Throwable t) {
+            driveBroken = true;
+            BlitzerDe.log("drive line: " + t);
+            eraseDrive();
+        }
+    }
+
+    private static void updateDriveNow() {
+        double[] line = hooked() && !broken && !driveBroken && Drive.LINE && BlitzerDe.ON ? Drive.line() : null;
+        if (line == null || line.length < 4) {
+            eraseDrive();
+            return;
+        }
+        if (line == driveDrawn) return;
+        Context c = App.context();
+        if (!guardChecked && c != null) checkGuard(c);
+        if (broken) {
+            eraseDrive();
+            return;
+        }
+        List<Object> points = new ArrayList<>();
+        for (int i = 0; i + 1 < line.length; i += 2) points.add(point(line[i], line[i + 1]));
+        Object handle, owner;
+        if (onMapReady()) {
+            Object manager = labels.get();
+            ensureOwnHelper();
+            if (!driveStyled) {
+                Object style = style(DRIVE_OUTER, DRIVE_FILL, DRIVE_FILL, DW_OUTER, DW_FILL, DW_CENTER, ZOOMS);
+                if (style == null) throw new IllegalStateException("no line style");
+                putStyle(ownHelper, DRIVE_KEY, style);
+                driveStyled = true;
+            }
+            if (c != null) setGuard(c, true);
+            Object group = group(manager);
+            add(ownHelper, group, line(points), DRIVE_KEY);
+            handle = finish(group);
+            owner = manager;
+        } else {
+            Object a = argA.get(), b = argB.get();
+            if (a == null || b == null) return;
+            if (helper == null || helperA != a || helperB != b) {
+                DRAWN.clear();
+                helper = newHelper(a, b);
+                helperA = a;
+                helperB = b;
+                if (helper == null) throw new IllegalStateException("no line helper");
+            }
+            if (c != null) setGuard(c, true);
+            handle = draw(helper, line(points), DRIVE_COLOUR);
+            owner = helper;
+        }
+        // The new line first, then the old one off: no moment without one.
+        eraseDrive();
+        driveHandle = handle;
+        driveOwner = owner;
+        driveDrawn = line;
+        if (c != null) MAIN.postDelayed(() -> setGuard(c, false), GUARD_MS);
+    }
+
+    /** Takes the drive mode's line off (when its map is still the one it was drawn on). */
+    private static void eraseDrive() {
+        Object h = driveHandle;
+        driveHandle = null;
+        driveDrawn = null;
+        if (h == null) return;
+        Object owner = driveOwner;
+        driveOwner = null;
+        if (owner != labels.get() && owner != helper) return;   // its map is gone, and the line with it
+        try {
+            erase(h);
+        } catch (Throwable ignored) {
         }
     }
 

@@ -64,6 +64,8 @@ final class BlitzerBanner {
     private static WeakReference<Activity> host = new WeakReference<>(null);
     private static WeakReference<CardView> box = new WeakReference<>(null);
     private static WeakReference<TextView> searchButton = new WeakReference<>(null);
+    /** The drive mode's button (Drive): "🚗 Fahrmodus", blue while on. */
+    private static WeakReference<TextView> driveButton = new WeakReference<>(null);
     private static WeakReference<Glow> edge = new WeakReference<>(null);
     /** The card's own width: the width it always has, and goes back to after spreading. */
     private static int cardWidth;
@@ -700,6 +702,8 @@ final class BlitzerBanner {
 
     /** The line and the data's freshness, for what is going on: the map, the route being chosen, the drive. */
     private static void updateChipNow() {
+        TextView db = driveButton.get();
+        if (db != null) driveLook(db);
         TextView sb = searchButton.get();
         if (sb != null) {
             boolean show = !covered && BlitzerDe.searchable();
@@ -782,7 +786,7 @@ final class BlitzerBanner {
 
     // ---- what is going on: the map, a route being chosen, the drive ------------------------------
 
-    static final int M_MAP = 0, M_ROUTE = 1, M_NAV = 2;
+    static final int M_MAP = 0, M_ROUTE = 1, M_NAV = 2, M_DRIVE = 3;
     /** The mode the card shows now (-1: none yet). */
     private static int shownMode = -1;
 
@@ -790,16 +794,17 @@ final class BlitzerBanner {
     private static int mode() {
         if (Gps.navigatingNow()) return M_NAV;
         if (Steer.canAvoid() && BlitzerDe.routeLive()) return M_ROUTE;
+        if (Drive.active()) return M_DRIVE;
         return M_MAP;
     }
 
     /** Another mode: the actions close, the card is big again, at its place for the mode, with its touch sizes. */
     private static void modeChanged(Activity a, CardView b, int was, int now) {
-        Trace.event("card: mode " + new String[]{"Karte", "Routenwahl", "Navigation"}[now]);
+        Trace.event("card: mode " + new String[]{"Karte", "Routenwahl", "Navigation", "Fahrmodus"}[now]);
         activity();
         if (panelOpen) setPanel(false);
         if (mini) setMini(b, false);
-        touchSizes(a, b, now == M_NAV);
+        touchSizes(a, b, now == M_NAV || now == M_DRIVE);
         // Navigation has its own place for the card (where it was moved to while navigating).
         if (was >= 0 && (was == M_NAV) != (now == M_NAV)) BlitzerDe.MAIN.post(BlitzerBanner::fitToScreen);
         BlitzerDe.MAIN.removeCallbacks(FPS_CHECK);
@@ -848,6 +853,7 @@ final class BlitzerBanner {
         if (!BlitzerDe.MAP) return "📷 " + BlitzerDe.t("Pins aus · antippen", "pins off · tap");
         String sep = BlitzerDe.CHIP_VERTICAL ? "\n" : " · ";
         int m = mode();
+        if (m == M_DRIVE) return driveLine(b);
         if (m == M_MAP || !BlitzerDe.routeLive()) return around(sep);
         if (m == M_NAV) {
             // The warning shows one: the line tells what comes after it (the small lines under it the rest).
@@ -868,6 +874,28 @@ final class BlitzerBanner {
         return BlitzerDe.t("Route: ", "Route: ") + summary(n, sep) + (BlitzerDe.routeLoaded() ? "" : " …");
     }
 
+    /** The drive mode: what comes next on the way ahead -- or that it is clear, or why there is no way yet. */
+    private static CharSequence driveLine(CardView b) {
+        BlitzerDe.Route r = Drive.route();
+        if (r == null) {
+            int st = Drive.state();
+            return "🚗 " + (st == Drive.S_LOADING ? BlitzerDe.t("lädt die Straßen …", "loading the roads …")
+                    : st == Drive.S_NO_ROAD ? BlitzerDe.t("keine Straße – warnt geradeaus", "no road – warning straight ahead")
+                    : BlitzerDe.t("sucht deine Straße …", "finding your road …"));
+        }
+        boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
+        List<Object[]> next = upcoming(b);
+        if (next.isEmpty()) {
+            double left = r.cum[r.cum.length - 1] - Drive.hereOn(r);
+            return "🚗 " + (showing ? BlitzerDe.t("Danach frei", "Clear after that")
+                    : "✓ " + BlitzerDe.t("Weg frei", "Way clear") + " · " + BlitzerDe.distance(Math.max(0, left)));
+        }
+        BlitzerDe.Cam cam = (BlitzerDe.Cam) next.get(0)[0];
+        String what = BlitzerDe.emojiOf(cam) + (cam.vmax > 0 && !cam.hazard() ? " " + cam.vmax : "")
+                + BlitzerDe.t(" in ", " in ") + BlitzerDe.distance((Double) next.get(0)[1]);
+        return "🚗 " + (showing ? BlitzerDe.t("Danach: ", "Then: ") : BlitzerDe.t("Nächstes: ", "Next: ")) + what;
+    }
+
     /** "📷 2 · ⛔ 1 · 🚧 1 · ⚠️ 1 · +8 Min." for a route's summary (BlitzerDe.routeSummary). */
     private static String summary(int[] n, String sep) {
         StringBuilder s = new StringBuilder("📷 ").append(n[0]);
@@ -883,7 +911,7 @@ final class BlitzerBanner {
         boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
         double past = showing ? (alertOn && BlitzerDe.CARD ? aMetres : hMetres) + 30 : -1;
         List<Object[]> next = new ArrayList<>();
-        for (Object[] o : routeList()) if ((Double) o[1] > past) next.add(o);
+        for (Object[] o : mode() == M_DRIVE ? BlitzerDe.driveList() : routeList()) if ((Double) o[1] > past) next.add(o);
         return next;
     }
 
@@ -958,8 +986,8 @@ final class BlitzerBanner {
     private static List<CharSequence> rowsNow(CardView b) {
         List<CharSequence> rows = new ArrayList<>();
         int m = mode();
-        if (BlitzerDe.ON && BlitzerDe.MAP && BlitzerDe.routeLive()) {
-            if (m == M_NAV) {
+        if (BlitzerDe.ON && BlitzerDe.MAP && (BlitzerDe.routeLive() || m == M_DRIVE)) {
+            if (m == M_NAV || m == M_DRIVE) {
                 double[] sec = BlitzerWarn.sectionNow();
                 if (sec != null) {
                     String keep = BlitzerWarn.requiredLine(sec[3]);
@@ -1456,7 +1484,7 @@ final class BlitzerBanner {
 
     private static void collect(View v, long screen, List<android.graphics.Rect> out, int depth) {
         if (v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.5f || depth > 25 || out.size() >= 60) return;
-        if (v == box.get() || v == searchButton.get() || v == edge.get()) return;
+        if (v == box.get() || v == searchButton.get() || v == edge.get() || v == driveButton.get()) return;
         int w = v.getWidth(), h = v.getHeight();
         if (w <= 0 || h <= 0) return;
         long area = (long) w * h;
@@ -1758,14 +1786,25 @@ final class BlitzerBanner {
             if (!cam.hazard()) action(a, b, "🚫 " + BlitzerDe.t("Vor diesem Blitzer nie mehr warnen", "Never warn about this camera"), () -> BlitzerWarn.mute(a, cam));
         }
         List<Object[]> route = BlitzerDe.routeList();
+        List<Object[]> way = mode() == M_DRIVE ? BlitzerDe.driveList() : java.util.Collections.emptyList();
         if (!route.isEmpty()) {
             action(a, b, "📋 " + BlitzerDe.t("Auf der Route", "On the route") + " (" + route.size() + ")", () -> routeList(a));
+        } else if (!way.isEmpty()) {
+            action(a, b, "📋 " + BlitzerDe.t("Auf deinem Weg", "On your way") + " (" + way.size() + ")",
+                    () -> Details.list(a, BlitzerDe.t("Auf deinem Weg", "On your way"), BlitzerDe.driveList(), true));
         } else if (mode() == M_MAP && BlitzerDe.MAP) {
             List<Object[]> seen = BlitzerDe.inViewList();
             if (!seen.isEmpty()) {
                 action(a, b, "📋 " + BlitzerDe.t("Alles im Bild", "All in view") + " (" + seen.size() + ")",
                         () -> Details.list(a, BlitzerDe.t("Im Bild", "In view"), BlitzerDe.inViewList(), false));
             }
+        }
+        if (Drive.ENABLED && !Gps.navigatingNow()) {
+            action(a, b, "🚗 " + (Drive.on() ? BlitzerDe.t("Fahrmodus ausschalten", "Switch the drive mode off")
+                    : BlitzerDe.t("Fahrmodus: Blitzer auf meinem Weg", "Drive mode: cameras on my way")), () -> {
+                Drive.toggle(a);
+                driveChanged();
+            });
         }
         if (!Gps.navigatingNow() && BlitzerDe.MAP) action(a, b, "🔍 " + BlitzerDe.t("In diesem Gebiet suchen", "Search this area"), () -> searchHere(a));
         action(a, b, "📣 " + BlitzerDe.t("Melden (wo ich bin)", "Report (where I am)"), () -> Report.here(a));
@@ -1978,7 +2017,7 @@ final class BlitzerBanner {
         if (on) {
             put(av, busy ? "⏳ " + BlitzerDe.t("Umweg wird gesucht …", "Finding a way around …")
                     : "⛔ " + (closures == 1 ? BlitzerDe.t("Sperrung umfahren", "Avoid the closure")
-                    : BlitzerDe.t(closures + " Sperrungen umfahren", "Avoid " + closures + " closures")));
+                    : BlitzerDe.f("%s Sperrungen umfahren", "Avoid %s closures", closures)));
             av.setEnabled(!busy);
             av.setAlpha(busy ? 0.75f : 1f);
         }
@@ -2055,7 +2094,7 @@ final class BlitzerBanner {
     /** Whether a text Maps shows (not the card's) names the spot held: Maps' dropped pin is still there. */
     private static boolean pinShown(View v, double lat, double lng, int depth) {
         if (v == null || v.getVisibility() != View.VISIBLE || depth > 60) return false;
-        if (v == box.get() || v == searchButton.get() || v == edge.get()) return false;
+        if (v == box.get() || v == searchButton.get() || v == edge.get() || v == driveButton.get()) return false;
         if (v instanceof TextView) return Report.names(((TextView) v).getText(), lat, lng, reportTolerance);
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
@@ -2207,7 +2246,7 @@ final class BlitzerBanner {
                 autoRefresh(freshness());
                 Activity ha = host.get();
                 if (mode() != shownMode) updateChip();
-                else if (shownMode == M_NAV && ha != null) fillExtra(ha, b);   // the section's average, the metres
+                else if ((shownMode == M_NAV || shownMode == M_DRIVE) && ha != null) fillExtra(ha, b);   // the section's average, the metres
                 miniCheck();
             } catch (Throwable t) {
                 BlitzerDe.log("card tick: " + t);
@@ -2293,7 +2332,7 @@ final class BlitzerBanner {
     /** Whether [v] (or a view in it) is opaque, shown and covers [need] of the map's area [map]. */
     private static boolean coversMap(View v, android.graphics.Rect map, long need, int depth) {
         if (v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.9f || depth > 12) return false;
-        if (v == box.get() || v == searchButton.get() || v == edge.get()) return false;
+        if (v == box.get() || v == searchButton.get() || v == edge.get() || v == driveButton.get()) return false;
         android.graphics.Rect r = new android.graphics.Rect();
         if (!v.getGlobalVisibleRect(r) || !r.intersect(map) || (long) r.width() * r.height() < need) return false;
         if (opaque(v)) return true;
@@ -2640,9 +2679,69 @@ final class BlitzerBanner {
                 searchButton = new WeakReference<>(sb);
                 updateChip();
             }
+            // The drive mode's button: on the left, above Maps' sheet; moved where the finger leaves it.
+            if (Drive.ENABLED && BlitzerDe.ON && driveButton.get() == null) {
+                TextView db = CardView.text(a, 14, true);
+                GradientDrawable dbg = new GradientDrawable();
+                dbg.setCornerRadius(dp(a, 22));
+                db.setBackground(dbg);
+                db.setElevation(dp(a, 6));
+                db.setPadding(dp(a, 14), dp(a, 10), dp(a, 16), dp(a, 10));
+                db.setOnClickListener(v -> {
+                    Drive.toggle(a);
+                    driveChanged();
+                });
+                draggable(a, db, BlitzerDe.KEY_DRIVE_X, BlitzerDe.KEY_DRIVE_Y);
+                FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.LEFT);
+                if (!placeMoved(dlp, screenW, screenH, BlitzerDe.DRIVE_X, BlitzerDe.DRIVE_Y)) {
+                    dlp.leftMargin = dp(a, 12);
+                    dlp.topMargin = Math.round(screenH * 0.56f);
+                }
+                decor.addView(db, dlp);
+                FrameRate.neutral(db);
+                driveButton = new WeakReference<>(db);
+                driveLook(db);
+            }
         } catch (Throwable t) {
             BlitzerDe.log("map card: " + t);
         }
+    }
+
+    /** The drive mode came on or went off, or Maps navigates: the button's look, the card's mode. Main thread. */
+    static void driveChanged() {
+        try {
+            TextView db = driveButton.get();
+            Activity a = host.get();
+            if (db == null && a != null && Drive.ENABLED && BlitzerDe.ON) {
+                attachMapViews(a);
+                db = driveButton.get();
+            } else if (db != null && (!Drive.ENABLED || !BlitzerDe.ON)) {
+                remove(db);
+                driveButton = new WeakReference<>(null);
+                db = null;
+            }
+            if (db != null) driveLook(db);
+        } catch (Throwable t) {
+            BlitzerDe.log("drive button: " + t);
+        }
+        dataChanged();
+    }
+
+    /** White with a blue car while off; blue while on (the screen kept on through it); away while Maps navigates. */
+    private static void driveLook(TextView db) {
+        boolean on = Drive.on();
+        boolean show = !Gps.navigatingNow();
+        db.setVisibility(show ? View.VISIBLE : View.GONE);
+        String text = on ? "🚗 " + BlitzerDe.t("Fahrmodus an", "Drive mode on") : "🚗 " + BlitzerDe.t("Fahrmodus", "Drive mode");
+        if (!TextUtils.equals(db.getText(), text)) db.setText(text);
+        db.setTextColor(on ? 0xFFFFFFFF : 0xFF1A73E8);
+        if (db.getBackground() instanceof GradientDrawable) ((GradientDrawable) db.getBackground()).setColor(on ? 0xFF1A73E8 : 0xFFFFFFFF);
+        db.setContentDescription(on ? BlitzerDe.t("Fahrmodus an – tippen zum Ausschalten", "Drive mode on – tap to switch off")
+                : BlitzerDe.t("Fahrmodus: Blitzer auf deinem Weg ohne Route – tippen", "Drive mode: cameras on your way without a route – tap"));
+        // The screen stays on while the drive mode runs (a view's own wish, gone with it; Maps' navigation keeps its own).
+        db.setKeepScreenOn(on && Drive.AWAKE && show);
+        if (show) db.post(() -> keepOnScreen(db));
     }
 
     /** The button's 🔍: Blitzer.de loads where the map looks. */
@@ -2778,7 +2877,10 @@ final class BlitzerBanner {
                             boolean nav = card && Gps.navigatingNow();
                             BlitzerDe.prefs(a).edit().putFloat(nav ? BlitzerDe.KEY_CHIP_NAV_X : keyX, fx)
                                     .putFloat(nav ? BlitzerDe.KEY_CHIP_NAV_Y : keyY, fy).apply();
-                            if (!card) {
+                            if (!card && BlitzerDe.KEY_DRIVE_X.equals(keyX)) {
+                                BlitzerDe.DRIVE_X = fx;
+                                BlitzerDe.DRIVE_Y = fy;
+                            } else if (!card) {
                                 BlitzerDe.SEARCH_X = fx;
                                 BlitzerDe.SEARCH_Y = fy;
                             } else {
@@ -2933,6 +3035,8 @@ final class BlitzerBanner {
         box = new WeakReference<>(null);
         remove(searchButton.get());
         searchButton = new WeakReference<>(null);
+        remove(driveButton.get());
+        driveButton = new WeakReference<>(null);
         remove(edge.get());
         edge = new WeakReference<>(null);
     }

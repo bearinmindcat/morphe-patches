@@ -91,7 +91,9 @@ public final class BlitzerDe {
             KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel",
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
-            KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr";
+            KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
+            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
+            KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -99,7 +101,8 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI};
+                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
+                KEY_DRIVE, KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -126,11 +129,24 @@ public final class BlitzerDe {
 
     static String t(String de, String en) {
         // French only on the settings page (main thread while it is in front); warnings, card and voice stay German.
-        if (Fr.ON && Fr.front && Looper.myLooper() == Looper.getMainLooper()) {
+        if (Fr.ON && Fr.front && Fr.away == 0 && Looper.myLooper() == Looper.getMainLooper()) {
             String f = Fr.get(de);
             if (f != null) return f;
         }
         return GERMAN ? de : en;
+    }
+
+    /**
+     * t() for a text with numbers or names in it: [de] and [en] with %s (or %1$s ...) where they go; the French one
+     * is found by the German pattern.
+     */
+    static String f(String de, String en, Object... args) {
+        String pattern = t(de, en);
+        try {
+            return String.format(Locale.ROOT, pattern, args);
+        } catch (Throwable e) {
+            return pattern;
+        }
     }
 
     static String[] intervalLabels() {
@@ -213,7 +229,7 @@ public final class BlitzerDe {
 
     /** Index as BlitzerRoute.COLOURS: off, own colours, then the traffic colours. */
     static String[] routeColourLabels() {
-        return new String[]{t("Aus", "Off"), t("Lila", "Purple"), "Pink", t("Türkis", "Turquoise"), t("Gelb", "Yellow"),
+        return new String[]{t("Aus", "Off"), t("Lila", "Purple"), t("Pink", "Pink"), t("Türkis", "Turquoise"), t("Gelb", "Yellow"),
                 t("Orange (wie langsamer Verkehr)", "Orange (like slower traffic)"), t("Rot (wie Stau)", "Red (like a jam)")};
     }
 
@@ -227,7 +243,7 @@ public final class BlitzerDe {
     }
 
     static String[] routeWidthLabels() {
-        return new String[]{t("Schmal", "Narrow"), "Normal", t("Breit", "Wide")};
+        return new String[]{t("Schmal", "Narrow"), t("Normal", "Normal"), t("Breit", "Wide")};
     }
 
     static String[] orientationLabels() {
@@ -235,7 +251,7 @@ public final class BlitzerDe {
     }
 
     static String[] stretchColorLabels() {
-        return new String[]{"Orange", t("Rot", "Red"), t("Gelb", "Yellow"), t("Lila", "Purple")};
+        return new String[]{t("Orange", "Orange"), t("Rot", "Red"), t("Gelb", "Yellow"), t("Lila", "Purple")};
     }
 
     /** Unified: one symbol for fixed cameras, one for whatever comes and goes; or one per kind, as before. */
@@ -286,7 +302,7 @@ public final class BlitzerDe {
         return new String[]{t("Deutschland", "Germany"), t("Österreich", "Austria"), t("Schweiz", "Switzerland"),
                 t("Frankreich", "France"), t("Italien", "Italy"), t("Niederlande", "Netherlands"), t("Belgien", "Belgium"),
                 t("Luxemburg", "Luxembourg"), t("Polen", "Poland"), t("Tschechien", "Czechia"), t("Dänemark", "Denmark"),
-                t("Spanien", "Spain"), "Portugal", t("Ungarn", "Hungary"), t("Slowakei", "Slovakia"),
+                t("Spanien", "Spain"), t("Portugal", "Portugal"), t("Ungarn", "Hungary"), t("Slowakei", "Slovakia"),
                 t("Slowenien", "Slovenia"), t("Kroatien", "Croatia")};
     }
 
@@ -319,7 +335,7 @@ public final class BlitzerDe {
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
             ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 4;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
-    static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1;
+    static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1, DRIVE_X = -1, DRIVE_Y = -1;
     /** Where the card was moved to while navigating (its own place then); -1: not moved. */
     static volatile float CHIP_NAV_X = -1, CHIP_NAV_Y = -1;
     /** The card small (a symbol, a number, the dot) while nothing goes on. */
@@ -422,6 +438,7 @@ public final class BlitzerDe {
             log("guard: " + t);
         }
         BlitzerBanner.settingsChanged();
+        Drive.settingsChanged();
         pump();
         redraw();
         NavPins.kick();
@@ -551,6 +568,12 @@ public final class BlitzerDe {
         SEARCH_X = p.getFloat(KEY_SEARCH_X, -1);
         SEARCH_Y = p.getFloat(KEY_SEARCH_Y, -1);
         SEARCH_BUTTON = ON && pref(c, KEY_SEARCH_BUTTON);
+        Drive.ENABLED = ON && pref(c, KEY_DRIVE);
+        Drive.LINE = pref(c, KEY_DRIVE_LINE);
+        Drive.FOLLOW = pref(c, KEY_DRIVE_FOLLOW);
+        Drive.AWAKE = pref(c, KEY_DRIVE_AWAKE);
+        DRIVE_X = p.getFloat(KEY_DRIVE_X, -1);
+        DRIVE_Y = p.getFloat(KEY_DRIVE_Y, -1);
         EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);
         EMOJI_MOBILE = symbol(p, KEY_EMOJI + "mobile", SYMBOL_MOBILE);
         MUTED_UNTIL = p.getLong(KEY_MUTED_UNTIL, 0);
@@ -999,6 +1022,13 @@ public final class BlitzerDe {
         // 3. The route.
         boolean routeOn = now - routeAt < ROUTE_KEEP;
         if (routeOn && LIVE) routeJobs(add, nav);
+        // 3b. The drive mode's way ahead (no route): what comes and goes along it, every minute.
+        double[] driveLine = Drive.line();
+        if (LIVE && driveLine != null && driveLine.length >= 4 && !(routeOn && nav)) {
+            for (double[] box : routeBoxes(driveLine, cumulative(driveLine), 0, 12_000, 3_000)) {
+                boxJob(add, K_AHEAD, P_AHEAD, box, LIVE_MS, true, 3);
+            }
+        }
         // 4. Whole squares.
         LinkedHashSet<Long> want = new LinkedHashSet<>();
         if (FOLLOW && v != null && v.zoom >= MIN_LOAD_ZOOM) viewTiles(want, v);
@@ -2524,6 +2554,16 @@ public final class BlitzerDe {
         return new Route(line, cum, index, along, cams);
     }
 
+    /**
+     * The drive mode's way ahead (Drive) as a route: the cameras and hazards loaded along it, matched as on Maps' routes
+     * (within 50 m; a closure only where the way drives along it, its way). Any thread.
+     */
+    static Route lineRoute(double[] line) {
+        LinkedHashSet<Long> keys = new LinkedHashSet<>();
+        corridor(keys, line, 64);
+        return match(line, null, null, keys);
+    }
+
     /** Whether [line] drives along the closed stretch of [cam] its way (25 m, or 40 % of a short one); without a stretch, by its spot. */
     private static boolean closedOn(Cam cam, double[] line) {
         double[] stretch = cam.line.isEmpty() ? null : decodePolyline(cam.line);
@@ -3124,9 +3164,19 @@ public final class BlitzerDe {
     /** For the route list: the route's cameras and hazards with their distance from the start (or from you). */
     static List<Object[]> routeList() {
         Route r = route();
+        if (r == null || !routeLive()) return new ArrayList<>();
+        return listOn(r, BlitzerWarn.progressOn(r));
+    }
+
+    /** The drive mode's way ahead (Drive): what lies on it ahead of you, nearest first ({cam, metres}). */
+    static List<Object[]> driveList() {
+        Route r = Drive.route();
+        if (r == null) return new ArrayList<>();
+        return listOn(r, Drive.hereOn(r));
+    }
+
+    private static List<Object[]> listOn(Route r, double from) {
         List<Object[]> out = new ArrayList<>();
-        if (r == null || !routeLive()) return out;
-        double from = BlitzerWarn.progressOn(r);
         for (Map.Entry<Long, Double> e : r.along.entrySet()) {
             Cam cam = r.cams.get(e.getKey());
             if (cam == null) continue;
@@ -3750,8 +3800,8 @@ public final class BlitzerDe {
     static String ago(long at) {
         long min = Math.max(0, (System.currentTimeMillis() - at) / 60_000L);
         if (min < 1) return t("gerade eben", "just now");
-        if (min < 60) return t("vor " + min + " Min.", min + " min ago");
-        if (min < 24 * 60) return t("vor " + (min / 60) + " Std.", (min / 60) + " h ago");
+        if (min < 60) return f("vor %s Min.", "%s min ago", min);
+        if (min < 24 * 60) return f("vor %s Std.", "%s h ago", min / 60);
         return new SimpleDateFormat("d.M.", Locale.ROOT).format(new Date(at));
     }
 
@@ -3816,8 +3866,10 @@ public final class BlitzerDe {
             else BlitzerService.stop(a);
         } else if (Gps.resumedCount() == 0) {
             if (BlitzerService.running && BlitzerService.guard) Pocket.mapsLeft();
-            else if (SERVICE && !Gps.navigatingNow()) BlitzerService.start(a, false);
+            // The drive mode warns on in the background like a navigation (until 20 minutes without moving).
+            else if ((SERVICE || Drive.on()) && !Gps.navigatingNow()) BlitzerService.start(a, false);
         }
+        if (resumed) Drive.resumed();
     }
 
     /** Seconds to wait after the 1st, 2nd, ... failed request in a row. */
@@ -4163,7 +4215,7 @@ public final class BlitzerDe {
         StringBuilder b = new StringBuilder();
         if (cams == 0 && focus() == null) b.append(t("Wartet auf deinen Standort oder die Karte", "Waiting for your location or the map"));
         else b.append(cams).append(t(" Blitzer (", " cameras (")).append(cams - mobile).append(t(" fest, ", " fixed, ")).append(mobile)
-                .append(t(" mobil)", " mobile)")).append(hazards > 0 ? t(", " + hazards + " Gefahren", ", " + hazards + " hazards") : "")
+                .append(t(" mobil)", " mobile)")).append(hazards > 0 ? f(", %s Gefahren", ", %s hazards", hazards) : "")
                 .append(t(" geladen", " loaded"));
         if (lastSuccess > 0) b.append(" · ").append(t("aktualisiert ", "updated ")).append(clock(lastSuccess));
         int grouped = GROUPED_LEFT.get();

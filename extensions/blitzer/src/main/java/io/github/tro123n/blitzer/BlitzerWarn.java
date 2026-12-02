@@ -112,10 +112,14 @@ final class BlitzerWarn {
 
     static void gps(Location l) {
         long t0 = System.nanoTime();
+        // Warnings speak and show German, also while the settings page in French is in front (Fr).
+        Fr.away++;
         try {
             warn(l);
         } catch (Throwable t) {
             BlitzerDe.log("warning: " + t);
+        } finally {
+            Fr.away--;
         }
         Trace.slow("warning: the fix", t0);
     }
@@ -124,9 +128,15 @@ final class BlitzerWarn {
         final BlitzerDe.Cam cam;
         final double metres;
         final boolean onRoute;
+        /** On the drive mode's way (Drive), not on a route of Maps'. */
+        final boolean onWay;
 
         Hit(BlitzerDe.Cam cam, double metres, boolean onRoute) {
-            this.cam = cam; this.metres = metres; this.onRoute = onRoute;
+            this(cam, metres, onRoute, false);
+        }
+
+        Hit(BlitzerDe.Cam cam, double metres, boolean onRoute, boolean onWay) {
+            this.cam = cam; this.metres = metres; this.onRoute = onRoute; this.onWay = onWay;
         }
     }
 
@@ -174,6 +184,8 @@ final class BlitzerWarn {
         // On the route the badge looks further ahead than the warning; off it, as far as the warning.
         double ahead = BlitzerDe.BADGE ? Math.max(reach, BlitzerDe.BADGE_METRES[BlitzerDe.BADGE_RANGE]) : reach;
         Hit hit = routeHit(l, ahead);
+        // No route of Maps': the drive mode's way ahead is one (Drive); else the line you are driving along.
+        if (hit == null) hit = driveHit(l, ahead);
         if (hit == null && !Float.isNaN(heading)) hit = headingHit(l, heading, reach);
         // The camera warned about last is behind you now.
         // One fix off the route or without a heading (the GPS wanders): what is shown stays, unless it was just passed.
@@ -204,7 +216,8 @@ final class BlitzerWarn {
             sectionOrHideCard();
             return;
         }
-        StringBuilder more = new StringBuilder(hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
+        StringBuilder more = new StringBuilder(hit.onWay ? BlitzerDe.t("Auf deinem Weg", "On your way")
+                : hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
         String when = BlitzerDe.shortTime(cam);
         if (!when.isEmpty()) more.append(" · ").append(when);
         String sure = BlitzerDe.trustLabel(cam);
@@ -352,17 +365,17 @@ final class BlitzerWarn {
 
     /** "Mobiler Blitzer in 400 Metern, Tempo 50" */
     private static String announcement(BlitzerDe.Cam cam, double metres) {
-        String limit = cam.vmax > 0 && !cam.hazard() ? BlitzerDe.t(", Tempo " + cam.vmax, ", limit " + cam.vmax) : "";
+        String limit = cam.vmax > 0 && !cam.hazard() ? BlitzerDe.f(", Tempo %s", ", limit %s", cam.vmax) : "";
         return BlitzerDe.nameOf(cam) + BlitzerDe.t(" in ", " in ") + spoken(metres) + limit;
     }
 
     private static String spoken(double metres) {
         if (metres >= 1000) {
             String km = String.format(Locale.GERMANY, "%.1f", metres / 1000).replace(",0", "");
-            return BlitzerDe.t(km + " Kilometern", km.replace(',', '.') + " kilometres");
+            return BlitzerDe.f("%s Kilometern", "%s kilometres", BlitzerDe.GERMAN ? km : km.replace(',', '.'));
         }
         long m = Math.max(50, Math.round(metres / 50) * 50);
-        return BlitzerDe.t(m + " Metern", m + " metres");
+        return BlitzerDe.f("%s Metern", "%s metres", m);
     }
 
     // ---- which route you are on ---------------------------------------------------------------
@@ -475,6 +488,42 @@ final class BlitzerWarn {
         return out;
     }
 
+    /** The drive mode's way last used, and where on it you were. */
+    private static BlitzerDe.Route driveOn;
+    private static double driveAt = -1;
+
+    /** The drive mode on or off, or its way gone: where you were on it is forgotten. Main thread. */
+    static void driveChanged() {
+        driveOn = null;
+        driveAt = -1;
+        if (!Drive.active() && current != null && !BlitzerDe.ROUTES.contains(current)) current = null;
+    }
+
+    /**
+     * The drive mode (Drive): its way ahead is the route -- the next camera or hazard on it within reach, measured along
+     * it. Off it (or no way yet), null: the line you drive along decides.
+     */
+    private static Hit driveHit(Location l, double reach) {
+        BlitzerDe.Route r = Drive.route();
+        if (r == null) return null;
+        // A new way each fix or so: where you were on the last one says little about this one.
+        double here = position(r, l, r == driveOn ? driveAt : -1);
+        if (here < 0) return null;
+        driveOn = r;
+        driveAt = here;
+        current = r;
+        progressOn = r;
+        progress = here;
+        BlitzerDe.Cam best = null;
+        double bestAhead = Double.MAX_VALUE;
+        for (Map.Entry<Long, Double> e : aheadOn(r, here, reach, 0).entrySet()) {
+            if (e.getValue() >= bestAhead) continue;
+            best = r.cams.get(e.getKey());
+            bestAhead = e.getValue();
+        }
+        return best == null ? null : new Hit(best, bestAhead, true, true);
+    }
+
     /** Without a route: the nearest camera or hazard (closures aside) within reach on the line you are driving along. */
     private static Hit headingHit(Location l, float heading, double reach) {
         float[] result = new float[2];
@@ -517,8 +566,9 @@ final class BlitzerWarn {
         sectionLimit = cam.vmax;
         sectionLast = null;
         sectionLength = 0;
-        // Its end: the next section control on the route, within 25 km.
+        // Its end: the next section control on the route (or the drive mode's way), within 25 km.
         BlitzerDe.Route r = BlitzerDe.route();
+        if (r == null || !r.along.containsKey(cam.id)) r = Drive.route();
         Double from = r == null ? null : r.along.get(cam.id);
         if (r != null && from != null) {
             double best = Double.MAX_VALUE;
@@ -636,7 +686,7 @@ final class BlitzerWarn {
         int w = isToday ? p.getInt("blitzer_stats_warn_today", 0) : 0, ps = isToday ? p.getInt("blitzer_stats_pass_today", 0) : 0,
                 f = isToday ? p.getInt("blitzer_stats_fast_today", 0) : 0;
         return BlitzerDe.t("Heute: ", "Today: ") + w + BlitzerDe.t(" Warnungen, ", " warnings, ") + ps + BlitzerDe.t(" Blitzer passiert", " cameras passed")
-                + (f > 0 ? BlitzerDe.t(", " + f + "× zu schnell", ", " + f + "× too fast") : "")
+                + (f > 0 ? BlitzerDe.f(", %s× zu schnell", ", %s× too fast", f) : "")
                 + BlitzerDe.t("\nInsgesamt: ", "\nAll time: ") + p.getInt("blitzer_stats_warn_total", 0) + BlitzerDe.t(" Warnungen, ", " warnings, ")
                 + p.getInt("blitzer_stats_pass_total", 0) + BlitzerDe.t(" passiert", " passed");
     }
@@ -697,10 +747,10 @@ final class BlitzerWarn {
             String kind = BlitzerDe.groupName(cam.group);
             new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(BlitzerDe.t("Mitgelernt", "Learnt"))
-                    .setMessage(BlitzerDe.t("Du hast „" + kind + "“ jetzt " + n + "-mal weggeklickt. Vor dieser Art nicht mehr warnen? "
+                    .setMessage(BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Vor dieser Art nicht mehr warnen? "
                                     + "Auf der Karte bleiben sie; wieder an unter 📷 Blitzer bzw. ⚠️ Gefahren.",
-                            "You dismissed \"" + kind + "\" " + n + " times now. Stop warning about this kind? They stay on the map; "
-                                    + "on again under 📷 Cameras or ⚠️ Hazards."))
+                            "You dismissed \"%1$s\" %2$s times now. Stop warning about this kind? They stay on the map; "
+                                    + "on again under 📷 Cameras or ⚠️ Hazards.", kind, n))
                     .setPositiveButton(BlitzerDe.t("Nicht mehr warnen", "Stop warning"), (d, w) -> stopWarning(a, cam))
                     .setNegativeButton(BlitzerDe.t("Weiter warnen", "Keep warning"), null)
                     .show();

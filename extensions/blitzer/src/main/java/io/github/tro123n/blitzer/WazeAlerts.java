@@ -165,11 +165,12 @@ public final class WazeAlerts {
     static final String KEY_SHOWN = "blitzer_waze_kinds";
     static final int ALL_KINDS = (1 << 7) - 1;
     static final int SHOWN_DEFAULT = ALL_KINDS & ~(1 << 6);
-    static final String[] KIND_LABELS_DE = {"Polizei", "Unfälle", "Gefahren", "Staus", "Sperrungen und Baustellen", "Blitzer", "Sonstiges"};
 
     /** For Blitzer.de's page: the kinds' names in its language. */
     static String[] kindLabels() {
-        return BlitzerDe.GERMAN ? KIND_LABELS_DE : KIND_LABELS;
+        return new String[]{BlitzerDe.t("Polizei", "Police"), BlitzerDe.t("Unfälle", "Crashes"), BlitzerDe.t("Gefahren", "Hazards"),
+                BlitzerDe.t("Staus", "Traffic jams"), BlitzerDe.t("Sperrungen und Baustellen", "Road closures and construction"),
+                BlitzerDe.t("Blitzer", "Speed cameras"), BlitzerDe.t("Sonstiges", "Everything else")};
     }
 
     public static boolean startWaze(Context c) {
@@ -445,19 +446,17 @@ public final class WazeAlerts {
 
     /** For Blitzer.de's page and the recording: what came from Waze, in German (or English). */
     static String statusText() {
-        boolean de = BlitzerDe.GERMAN;
-        if (!ON) return de ? "Aus" : "Off";
+        if (!ON) return BlitzerDe.t("Aus", "Off");
         long at = receivedAt;
         if (at == 0) {
-            return de ? "Noch nichts von Waze. Waze muss offen sein (Hintergrund reicht) und „Meldungen mit Maps teilen“ an haben – tippen zum Nachfragen"
-                    : "Nothing from Waze yet. Waze has to be open (the background is enough) with Share alerts with Maps on -- tap to ask";
+            return BlitzerDe.t("Noch nichts von Waze. Waze muss offen sein (Hintergrund reicht) und „Meldungen mit Maps teilen“ an haben – tippen zum Nachfragen",
+                    "Nothing from Waze yet. Waze has to be open (the background is enough) with Share alerts with Maps on -- tap to ask");
         }
         long s = (SystemClock.elapsedRealtime() - at) / 1000;
-        String ago = s < 5 ? (de ? "gerade eben" : "just now") : s < 60 ? (de ? "vor " + s + " s" : s + " s ago")
-                : (de ? "vor " + (s / 60) + " Min." : (s / 60) + " min ago");
-        int n = receivedCount, shown = shownCount();
-        return de ? n + " Meldungen von Waze, " + ago + " · " + shown + " davon auf der Karte"
-                : n + " alerts from Waze, " + ago + " · " + shown + " of them on the map";
+        String ago = s < 5 ? BlitzerDe.t("gerade eben", "just now") : s < 60 ? BlitzerDe.f("vor %s s", "%s s ago", s)
+                : BlitzerDe.f("vor %s Min.", "%s min ago", s / 60);
+        return BlitzerDe.f("%1$s Meldungen von Waze, %2$s · %3$s davon auf der Karte", "%1$s alerts from Waze, %2$s · %3$s of them on the map",
+                receivedCount, ago, shownCount());
     }
 
     /** For the recording: a short line. */
@@ -597,11 +596,14 @@ public final class WazeAlerts {
 
     private static void located(Location l) {
         last = l;
+        Fr.away++;   // German on the card, also with the French settings page in front
         try {
             alert(l);
             prune(l);
         } catch (Throwable t) {
             android.util.Log.w("Blitzer", "waze alerts: alert", t);
+        } finally {
+            Fr.away--;
         }
     }
 
@@ -651,9 +653,16 @@ public final class WazeAlerts {
             // Within the distance Waze itself warns at (kept to 300 m .. 1.5 km), else 20 seconds away.
             double reach = a.trigger > 0 ? Math.max(300.0, Math.min(1500.0, a.trigger)) : Math.max(300.0, Math.min(1000.0, speed * 20.0));
             if (d > reach) continue;
-            double off = Math.abs(((result[1] - heading) % 360 + 540) % 360 - 180);
-            if (off > 80) continue;                                  // behind, or off to the side
-            if (d * Math.sin(Math.toRadians(off)) > 80) continue;    // not on the line we are driving
+            // The drive mode's way ahead (Drive): on it, measured along it; beside it, not ahead.
+            double onWay = Drive.aheadOnWay(a.lat, a.lng);
+            if (!Double.isNaN(onWay)) {
+                if (onWay < 0 || onWay > reach) continue;
+                d = onWay;
+            } else {
+                double off = Math.abs(((result[1] - heading) % 360 + 540) % 360 - 180);
+                if (off > 80) continue;                                  // behind, or off to the side
+                if (d * Math.sin(Math.toRadians(off)) > 80) continue;    // not on the line we are driving
+            }
             if (d < shownDistance) {
                 shown = a;
                 shownDistance = d;

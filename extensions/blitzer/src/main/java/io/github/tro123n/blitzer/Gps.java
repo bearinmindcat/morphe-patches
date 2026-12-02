@@ -87,6 +87,9 @@ final class Gps {
             BlitzerDe.foreground();
             Steer.navigation(on);
             if (!on) BlitzerDe.routeEnded();
+            BlitzerWarn.driveChanged();
+            BlitzerBanner.driveChanged();
+            BlitzerLines.updateDrive();
             if (!on) Pocket.navigationEnded();
             BlitzerBanner.dataChanged();   // the card: navigation's line and place
             NavPins.kick();
@@ -211,6 +214,11 @@ final class Gps {
         // Moving again after a long stand: GPS at its full pace at once.
         if (slow && l.hasSpeed() && l.getSpeed() >= 3f) slow(false);
         moved(l);
+        try {
+            Drive.fix(l);   // the drive mode's way ahead, on its own thread (the warnings use the last one)
+        } catch (Throwable t) {
+            BlitzerDe.log("drive mode: " + t);
+        }
         try {
             BlitzerDe.gps(l);
         } catch (Throwable t) {

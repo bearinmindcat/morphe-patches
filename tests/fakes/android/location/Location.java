@@ -1,6 +1,6 @@
 package android.location;
 public class Location {
-    double lat, lng; float speed = 14, bearing = 90; long nanos = System.nanoTime();
+    public double lat, lng; public float speed = 14, bearing = 90; public long nanos = System.nanoTime();
     public Location(String p) {}
     public Location(double lat, double lng) { this.lat = lat; this.lng = lng; }
     public double getLatitude() { return lat; }
@@ -10,6 +10,10 @@ public class Location {
     public boolean hasBearing() { return true; }
     public float getBearing() { return bearing; }
     public boolean hasBearingAccuracy() { return false; }
+    public float accuracy = 8; public String provider = "gps";
+    public boolean hasAccuracy() { return true; }
+    public float getAccuracy() { return accuracy; }
+    public String getProvider() { return provider; }
     public float getBearingAccuracyDegrees() { return 5; }
     public long getElapsedRealtimeNanos() { return nanos; }
     public float distanceTo(Location o) { float[] r = new float[1]; distanceBetween(lat, lng, o.lat, o.lng, r); return r[0]; }

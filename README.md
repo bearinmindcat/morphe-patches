@@ -1,28 +1,52 @@
-# Blitzer.de Morphe patch
+# 📷 Blitzer.de für Google Maps
 
-Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen als Pins auf der Karte, Warnungen auf der Route, Sperrungen umfahren, Pins antippen für die Infos, auf Wunsch Waze-Meldungen (blau). Ohne feste Versionsliste: lässt sich auf jede Maps-Version anwenden, allein, zusammen mit den Patches von bearinmind oder auf bearinminds schon gepatchtes Maps. Was eine Maps-Version nicht hergibt, fällt einzeln weg (Einstellungen → *Diagnose*).
+[![Built for Morphe](https://img.shields.io/badge/Built%20for-Morphe-1E5AA8?style=flat-square)](https://morphe.software)
+[![Release](https://img.shields.io/github/v/release/tro123N/morphe-patches?style=flat-square)](https://github.com/tro123N/morphe-patches/releases/latest)
+[![Braucht bearinmind patches](https://img.shields.io/badge/braucht-bearinmind%20patches-orange?style=flat-square)](https://github.com/bearinmindcat/morphe-patches)
 
-**Melden:** auf der Karte an der Stelle gedrückt halten → im Kästchen erscheint „📣 Hier melden“ (bis der gesetzte Punkt wieder weg ist) → Blitzer, Polizei oder Gefahr wählen. Die Meldung geht mit einem Link zur Stelle an die Verkehrsredaktion von Blitzer.de (WhatsApp, Telegram oder kostenlose Hotline, wie auf [blitzer.de/melden](https://www.blitzer.de/melden/)), ohne die Blitzer.de-App – abschicken tippst du im Messenger selbst. Wo du gerade bist: im Kästchen „📣 Melden“ (mit Vorschlag, z. B. Stauende nach starkem Bremsen).
+Ein [Morphe](https://morphe.software)-Patch, der **Blitzer.de** in Google Maps bringt: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen direkt auf Maps' Karte, mit Warnungen auf der Route oder im Fahrmodus.
 
-**Bildschirm aus – Vibrationswarnung:** Maps öffnen, Bildschirm ausschalten: Vor Blitzern und Polizeikontrollen (nicht bei Sperrungen, Staus, Baustellen) vibriert das Handy in einem eigenen Muster, 200 m davor ein zweites, kürzeres. Läuft als Benachrichtigung „Blitzer-Wächter“, sobald Maps offen ist. Für Zuverlässigkeit in den Einstellungen unter *Wie gewarnt wird* „Bereit“ prüfen (Akku-Optimierung für Maps aus).
+> [!IMPORTANT]
+> **Nur zusammen mit den Patches von bearinmind:** [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches).
+> Dieser Patch ergänzt bearinminds Google-Maps-Patches und funktioniert nur mit ihnen. Seine Einstellungen findest du dann in Maps unter „Waze & external data source“.
 
-**Das Kästchen** zeigt je nach Lage etwas anderes: auf der Karte, was im Bild ist (klein, wenn nichts los ist); bei der Routenwahl, was auf der Route liegt, samt Stau-Verzögerung und Vergleich der Alternativen; in der Navigation das Nächste und die zwei danach, die Abschnittskontrolle mit dem Tempo, das du noch fahren darfst, und dein Tempo neben dem Limit. Sperrungen nur mit gewählter Route. Es weicht Maps' Knöpfen aus, wird beim Verschieben der Karte blass, hat in der Navigation eine eigene Position und größere Knöpfe. Antippen: Schnellschalter, Infos, ausblenden, Listen; der farbige Punkt erklärt sich beim Antippen.
+## Installieren
 
-## Einrichten
+1. [Morphe Manager](https://morphe.software) installieren.
+2. Beide Quellen hinzufügen:
+   - **bearinmind patches:** [morphe.software/add-source?github=bearinmindcat/morphe-patches](https://morphe.software/add-source?github=bearinmindcat/morphe-patches)
+   - **Blitzer.de:** [morphe.software/add-source?github=tro123N/morphe-patches](https://morphe.software/add-source?github=tro123N/morphe-patches)
+3. In Morphe Google Maps (APKM) wählen, bearinminds Patches und **Blitzer.de Morphe patch** anhaken, patchen, installieren.
+   Ohne Root: bei bearinmind „Change package name“ angehakt lassen (Maps kommt dann neben das vorinstallierte Maps).
+4. Maps öffnen und den Standort erlauben.
 
-1. [Morphe](https://morphe.software) installieren.
-2. Diese Quelle hinzufügen: **[morphe.software/add-source?github=tro123N/morphe-patches](https://morphe.software/add-source?github=tro123N/morphe-patches)**
-3. Die Quelle von bearinmind dazu: beide zusammen funktionieren.
-4. In Morphe Google Maps (APKM, beliebige Version) wählen, **Blitzer.de Morphe patch** anhaken, patchen, installieren.
-   Ohne Root lässt sich Maps nur neben das vorinstallierte Maps installieren: dafür bei bearinmind „Change package name“ angehakt lassen.
-5. Maps öffnen und den Standort erlauben.
+## Was der Patch kann
 
-**Einstellungen:** mit bearinminds Patches im Konto-Menü von Maps unter „Waze & external data source“ → „Blitzer.de“; sonst das Blitzer-Kästchen oben rechts antippen → „⚙️ Einstellungen“, oder das Maps-Symbol gedrückt halten → „Blitzer.de“. Unter *Diagnose* steht, was in deiner Maps-Version aktiv ist – und unter „Bildrate in der Navigation“, wie flüssig die letzte Navigation lief (Karte in Bildern/s, Bildschirm in Hz) und was sie bremst: Maps zeichnet die Navigation mit 30 Bildern/s, im Energiesparmodus nur mit 10; bearinminds „120 refresh rate“ hebt die 30 an, die 10 nicht. Unter „🔄 Laden, offline und Sprache“ → „Sprache · Language · Langue“ gibt es das Einstellungsmenü auf Deutsch (Standard), Englisch oder Französisch; Warnungen, Kästchen und Ansage bleiben bei Französisch deutsch.
+| Funktion | Kurz erklärt |
+|---|---|
+| 📍 **Auf der Karte** | Mobile und feste Blitzer, Polizeikontrollen, Staus, Unfälle, Baustellen und Sperrungen als Pins auf Maps' eigener Karte – live von Blitzer.de, jede Minute abgeglichen. Pin antippen zeigt die Infos (gemeldet, bestätigt, Tempo, Beschreibung). Sperrungen als rote Linie. |
+| 🔔 **Warnungen** | Vor dem nächsten Blitzer oder der nächsten Gefahr: Kästchen mit Meter-Countdown, Ton, Ansage, Vibration, leuchtender Bildschirmrand und Vorschau. Abschnittskontrolle mit deinem Ø-Tempo und dem, was du noch fahren darfst. Auf Wunsch nur, wenn du zu schnell bist. |
+| 🚗 **Fahrmodus** | Ohne Route trotzdem wie auf einer Route gewarnt: Knopf „🚗 Fahrmodus“ antippen, der Patch erkennt aus den Straßen von OpenStreetMap, wo du wahrscheinlich hinfährst (3–10 km voraus), und zeigt diesen Weg als blaue Linie. Die Karte folgt dir, der Bildschirm bleibt an. |
+| 🛣️ **Route** | Was auf der gewählten Route liegt, mit Stau-Verzögerung; Vergleich der Alternativrouten; Route vor Blitzern einfärben; Sperrungen per Knopf umfahren. |
+| 🗂️ **Kästchen oben rechts** | Zeigt je nach Lage, was zählt: was im Bild ist, was auf der Route liegt, oder in der Navigation das Nächste. Antippen öffnet Schnellschalter und Listen; verschiebbar. |
+| 📣 **Melden** | Auf der Karte gedrückt halten → „Hier melden“: Blitzer, Polizei oder Gefahr an die Verkehrsredaktion von Blitzer.de (WhatsApp, Telegram oder Hotline, wie auf [blitzer.de/melden](https://www.blitzer.de/melden/)). |
+| 📳 **Bildschirm aus** | Vibrationswarnung vor Blitzern und Kontrollen, auch mit ausgeschaltetem Bildschirm. |
+| 🔵 **Waze** | Waze-Meldungen blau dazu – braucht Waze mit bearinminds Patch „Share alerts with Maps“. |
+| 💾 **Offline** | Feste Blitzer für die Umgebung oder ganz Deutschland aufs Handy speichern. |
+| 🌐 **Sprache** | Einstellungen auf Deutsch (Standard), Englisch oder Französisch. |
+| 🩺 **Diagnose** | Zeigt, was in deiner Maps-Version läuft, wie flüssig die Navigation war, und hat eine Aufnahme für die Fehlersuche. |
 
-**Waze-Meldungen:** brauchen Waze mit dem bearinmind-Patch „Share alerts with Maps“. Damit nichts doppelt kommt: „Waze-Meldungen nur über Blitzer.de“ einschalten (blendet bearinminds Waze-Pins und -Ton aus).
+Alles lässt sich einzeln ein- und ausschalten. **Einstellungen:** in Maps im Konto-Menü unter „Waze & external data source“ → „Blitzer.de“, oder das Kästchen oben rechts antippen → „⚙️ Einstellungen“.
 
-## Testen
+Der Patch hat keine feste Liste von Maps-Versionen. Was eine Version nicht hergibt, fällt einzeln weg; unter *Diagnose* steht, was aktiv ist.
 
-Jeder Push baut, testet und patcht Maps automatisch (allein, mit bearinmind in beiden Reihenfolgen und auf bearinminds fertigem APK), danach läuft Maps im Emulator. Routen und Navigation gibt Google dem Emulator nicht, auch nicht dem Original-Maps: die nur am Handy prüfen. Neue Maps-Version prüfen: APKM im Release `maps-apk` hochladen → *Actions* → *Test* → *Run workflow*.
+## Daten
 
+Blitzer und Gefahren kommen von [Blitzer.de](https://www.blitzer.de), Waze-Meldungen aus der Waze-App auf dem Handy. Der Fahrmodus nutzt Straßendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL) über Overpass; sie werden pro Gebiet einmal geladen und 30 Tage auf dem Handy gespeichert.
+
+## Entwicklung
+
+Jeder Push baut den Patch, führt die Tests aus und patcht Maps automatisch mit bearinminds Patches. Routen, Navigation und Fahrmodus lassen sich nur am Handy prüfen.
+
+> [!WARNING]
 > In Deutschland dürfen Fahrer Blitzer-Warner während der Fahrt nicht benutzen (§ 23 Abs. 1c StVO).

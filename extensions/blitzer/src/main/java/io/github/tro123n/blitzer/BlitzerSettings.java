@@ -51,8 +51,9 @@ public final class BlitzerSettings extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        // Back to Maps: the warnings and the card are German again.
+        // Back to Maps: the warnings and the card are German again (written anew now, in case they changed meanwhile).
         Fr.front = false;
+        if (Fr.ON) BlitzerBanner.settingsChanged();
     }
 
     private int text() { return dark ? TEXT_D : TEXT; }
@@ -141,7 +142,7 @@ public final class BlitzerSettings extends Activity {
             if (part.endsWith("+")) in++;
         }
         if (all == 0) return BlitzerDe.t("Patch-Info fehlt", "No patch info");
-        return BlitzerDe.t(in + " von " + all + " Verbindungen zu Maps aktiv", in + " of " + all + " links into Maps active");
+        return BlitzerDe.f("%1$s von %2$s Verbindungen zu Maps aktiv", "%1$s of %2$s links into Maps active", in, all);
     }
 
     /** What works in this Maps version, and what was not found when it was patched. */
@@ -377,13 +378,13 @@ public final class BlitzerSettings extends Activity {
     static final String PAGE_BLITZER_CAMS = "blitzer_cams", PAGE_BLITZER_CLOSURES = "blitzer_closures",
             PAGE_BLITZER_HAZARDS = "blitzer_hazards", PAGE_BLITZER_WARN = "blitzer_warn", PAGE_BLITZER_CARD = "blitzer_card",
             PAGE_BLITZER_ROUTE = "blitzer_route", PAGE_BLITZER_WAZE = "blitzer_waze", PAGE_BLITZER_DATA = "blitzer_data",
-            PAGE_BLITZER_DIAG = "blitzer_diag",
+            PAGE_BLITZER_DIAG = "blitzer_diag", PAGE_BLITZER_FREE = "blitzer_free",
             // Pages of earlier versions, still opened by old shortcuts and links.
             PAGE_BLITZER_MAP = "blitzer_map", PAGE_BLITZER_DRIVE = "blitzer_drive", PAGE_BLITZER_OFFLINE = "blitzer_offline",
             PAGE_BLITZER_MORE = "blitzer_more";
     /** Every page, in the order of the main page (and of a search's results). */
     private static final String[] PAGES = {PAGE_BLITZER_CAMS, PAGE_BLITZER_CLOSURES, PAGE_BLITZER_HAZARDS, PAGE_BLITZER_WARN,
-            PAGE_BLITZER_CARD, PAGE_BLITZER_ROUTE, PAGE_BLITZER_WAZE, PAGE_BLITZER_DATA, PAGE_BLITZER_DIAG};
+            PAGE_BLITZER_CARD, PAGE_BLITZER_ROUTE, PAGE_BLITZER_FREE, PAGE_BLITZER_WAZE, PAGE_BLITZER_DATA, PAGE_BLITZER_DIAG};
 
     /** The titles of Blitzer.de's pages. */
     static String blitzerTitle(String page) {
@@ -394,6 +395,7 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_WARN: return BlitzerDe.t("🔔 Wie gewarnt wird", "🔔 How warnings come");
             case PAGE_BLITZER_CARD: return BlitzerDe.t("🗂️ Kästchen oben rechts", "🗂️ Card at the top right");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("🛣️ Route", "🛣️ Route");
+            case PAGE_BLITZER_FREE: return BlitzerDe.t("🚗 Fahrmodus (ohne Route)", "🚗 Drive mode (no route)");
             case PAGE_BLITZER_WAZE: return BlitzerDe.t("🔵 Waze", "🔵 Waze");
             case PAGE_BLITZER_DATA: return BlitzerDe.t("🔄 Laden, offline und Sprache", "🔄 Loading, offline and language");
             case PAGE_BLITZER_DIAG: return BlitzerDe.t("🩺 Diagnose und Hilfe", "🩺 Diagnostics and help");
@@ -413,6 +415,8 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_CARD: return BlitzerDe.t("Zeile, Warnung, Vorschau, Position, Größe, Aussehen, letzte Meter, Farbe",
                     "Line, warning, preview, position, size, look, last metres, colour");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("Liste der Route, Alternativrouten, Route einfärben", "The route's list, alternatives, route colour");
+            case PAGE_BLITZER_FREE: return BlitzerDe.t("Knopf auf der Karte: warnt auf deinem Weg wie auf einer Route, Linie, Karte folgt, Bildschirm an",
+                    "A button on the map: warns on your way as on a route, line, map follows, screen on");
             case PAGE_BLITZER_WAZE: return BlitzerDe.t("Waze-Meldungen blau dazu, nur hier", "Waze's alerts in blue, only here");
             case PAGE_BLITZER_DATA: return BlitzerDe.t("Der Karte folgen, Suchknopf, Live, Neuladen, Datensparen, offline, Sprache",
                     "Follow the map, search button, live, reloading, data saver, offline, language");
@@ -442,6 +446,7 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_WARN: buildWarn(body); return;
             case PAGE_BLITZER_DRIVE: case PAGE_BLITZER_CARD: buildCard(body); return;
             case PAGE_BLITZER_ROUTE: buildRoute(body); return;
+            case PAGE_BLITZER_FREE: buildDrive(body); return;
             case PAGE_BLITZER_WAZE: buildWaze(body); return;
             case PAGE_BLITZER_OFFLINE: case PAGE_BLITZER_MORE: case PAGE_BLITZER_DATA: buildData(body); return;
             case PAGE_BLITZER_DIAG: buildDiagnose(body); buildHelp(body); return;
@@ -786,11 +791,12 @@ public final class BlitzerSettings extends Activity {
         blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft des Kästchens", "Card opacity"), BlitzerDe.alphaLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_LOOK, BlitzerDe.t("Aussehen des Kästchens", "Look of the card"), BlitzerDe.cardLookLabels(), 1);
         blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
-                BlitzerDe.t("Kästchen und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
+                BlitzerDe.t("Kästchen und Knöpfe wieder an ihre Standardstelle", "Card and buttons back where they start"), () -> {
                     BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
                             .remove(BlitzerDe.KEY_CHIP_NAV_X).remove(BlitzerDe.KEY_CHIP_NAV_Y)
                             .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
-                            .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y).commit();
+                            .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y)
+                            .remove(BlitzerDe.KEY_DRIVE_X).remove(BlitzerDe.KEY_DRIVE_Y).commit();
                     BlitzerDe.settingsChanged(this);
                     android.widget.Toast.makeText(this, BlitzerDe.t("Zurückgesetzt", "Reset"), android.widget.Toast.LENGTH_SHORT).show();
                 });
@@ -807,6 +813,79 @@ public final class BlitzerSettings extends Activity {
 
     }
 
+    /**
+     * The drive mode (Drive): offered or not (its button), on now, its parts (the line, the map following, the screen
+     * on), how it finds the way, and the roads kept on the phone.
+     */
+    private void buildDrive(LinearLayout body) {
+        heading(body, BlitzerDe.t("Fahrmodus", "Drive mode"));
+        Switch offered = blitzerSwitch(body, BlitzerDe.KEY_DRIVE, BlitzerDe.t("Fahrmodus-Knopf auf der Karte", "Drive mode button on the map"),
+                BlitzerDe.t("„🚗 Fahrmodus“ antippen: Ohne Route warnt Blitzer.de auf dem Weg, den du wahrscheinlich fährst – wie auf einer Route. Nur per Knopf an und aus; geht nach 20 Minuten ohne Bewegung von selbst aus und ruht, solange Maps navigiert",
+                        "Tap \"🚗 Drive mode\": without a route Blitzer.de warns on the way you most likely drive – as on a route. On and off by the button only; goes off by itself after 20 minutes without moving, and rests while Maps navigates"));
+        offered.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
+            BlitzerDe.setNow(this, BlitzerDe.KEY_DRIVE, checked);
+            recreate();
+        });
+        if (!BlitzerDe.pref(this, BlitzerDe.KEY_DRIVE)) return;
+        LinearLayout now = rowBase(BlitzerDe.t("Jetzt", "Now"), Drive.stateText());
+        TextView nowSub = (TextView) ((LinearLayout) now.getChildAt(0)).getChildAt(1);
+        body.addView(now);
+        live(() -> nowSub.setText(Drive.stateText()));
+        blitzerAction(body, Drive.on() ? BlitzerDe.t("Fahrmodus ausschalten", "Switch the drive mode off")
+                        : BlitzerDe.t("Fahrmodus jetzt einschalten", "Switch the drive mode on now"),
+                Drive.on() ? null : BlitzerDe.t("Oder auf der Karte „🚗 Fahrmodus“ antippen", "Or tap \"🚗 Drive mode\" on the map"), () -> {
+                    if (Drive.on()) {
+                        Drive.stop(null, "settings");
+                        recreate();
+                    } else {
+                        Drive.start(this);
+                        if (Drive.on()) finish();   // back to the map
+                    }
+                });
+
+        heading(body, BlitzerDe.t("Unterwegs", "On the way"));
+        blitzerSwitch(body, BlitzerDe.KEY_DRIVE_LINE, BlitzerDe.t("Weg als blaue Linie", "The way as a blue line"),
+                BlitzerDe.t("Zeigt auf der Karte, welchen Weg der Fahrmodus erwartet", "Shows on the map which way the drive mode expects"));
+        blitzerSwitch(body, BlitzerDe.KEY_DRIVE_FOLLOW, BlitzerDe.t("Karte folgt dir", "The map follows you"),
+                BlitzerDe.t("Tippt beim Einschalten Maps' Standort-Knopf; wurde die Karte weggeschoben, beim Fahren nach 20 s wieder",
+                        "Taps Maps' location button when switched on; when the map was moved away, again after 20 s while driving"));
+        blitzerSwitch(body, BlitzerDe.KEY_DRIVE_AWAKE, BlitzerDe.t("Bildschirm bleibt an", "The screen stays on"),
+                BlitzerDe.t("Solange der Fahrmodus läuft und Maps zu sehen ist", "While the drive mode runs and Maps is on the screen"));
+
+        heading(body, BlitzerDe.t("So findet er den Weg", "How it finds the way"));
+        body.addView(rowBase(BlitzerDe.t("Der Weg voraus", "The way ahead"), BlitzerDe.t(
+                "Aus den Straßen von OpenStreetMap: die Straße, auf der du fährst, und wie es weitergeht – an Kreuzungen dieselbe Straßennummer (A 7, B 27) oder derselbe Straßenname, sonst die geradeste und größte Straße; eine Ausfahrt erst, wenn du sie nimmst; im Kreisverkehr die Ausfahrt, die am ehesten geradeaus führt. 3 bis 10 km weit, je nach Tempo. Biegst du ab, wird er sofort neu berechnet. Blitzer auf der Gegenfahrbahn zählen nicht.",
+                "From OpenStreetMap's roads: the road you drive on and where it goes on – at junctions the same road number (A 7, B 27) or street name, else the straightest and biggest road; an exit only once you take it; in a roundabout the exit that goes on most nearly straight. 3 to 10 km ahead, by your speed. When you turn off, it is worked out anew at once. Cameras on the other carriageway do not count.")));
+        body.addView(rowBase(BlitzerDe.t("Ohne Straßendaten", "Without road data"), BlitzerDe.t(
+                "Bis die Straßen geladen sind (oder abseits davon) warnt Blitzer.de wie ohne Fahrmodus: geradeaus in Fahrtrichtung.",
+                "Until the roads are loaded (or off them) Blitzer.de warns as without the drive mode: straight ahead.")));
+        LinearLayout roads = rowBase(BlitzerDe.t("Straßendaten", "Road data"), roadsLine());
+        TextView roadsSub = (TextView) ((LinearLayout) roads.getChildAt(0)).getChildAt(1);
+        body.addView(roads);
+        live(() -> roadsSub.setText(roadsLine()));
+        blitzerAction(body, BlitzerDe.t("Gespeicherte Straßen löschen", "Delete the kept roads"),
+                BlitzerDe.t("Werden beim nächsten Fahren neu geladen", "Loaded again on the next drive"), () -> {
+                    int n = Roads.deleteKept(this);
+                    android.widget.Toast.makeText(this, BlitzerDe.f("%s Gebiete gelöscht", "%s areas deleted", n), android.widget.Toast.LENGTH_SHORT).show();
+                    recreate();
+                });
+        TextView credit = new TextView(this);
+        credit.setText(BlitzerDe.t("Straßendaten © OpenStreetMap-Mitwirkende (ODbL), über Overpass. Pro Gebiet einmal geladen und 30 Tage auf dem Handy gespeichert.",
+                "Road data © OpenStreetMap contributors (ODbL), via Overpass. Loaded once per area and kept on the phone for 30 days."));
+        credit.setTextColor(summary());
+        credit.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        credit.setPadding(dp(20), dp(12), dp(20), dp(8));
+        body.addView(credit);
+    }
+
+    /** "12 Gebiete im Speicher · 4,2 MB auf dem Handy" and what went wrong last. */
+    private String roadsLine() {
+        long bytes = Roads.keptBytes(this);
+        String mb = String.format(java.util.Locale.GERMANY, "%.1f", bytes / 1048576.0);
+        String p = Roads.problem();
+        return Roads.stats() + " · " + BlitzerDe.f("%s MB auf dem Handy", "%s MB on the phone", mb) + (p.isEmpty() ? "" : "\n" + p);
+    }
+
     /** The route: its list, the alternatives, its colour before cameras. */
     private void buildRoute(LinearLayout body) {
         blitzerAction(body, BlitzerDe.t("Blitzer auf der aktuellen Route", "Cameras on the current route"),
@@ -821,14 +900,14 @@ public final class BlitzerSettings extends Activity {
             if (own) blitzerChoice(body, BlitzerDe.KEY_ROUTE_WIDTH, BlitzerDe.t("Breite der Farbe", "Width of the colour"), BlitzerDe.routeWidthLabels(), 1);
             TextView routeNote = new TextView(this);
             String why = BlitzerRoute.paintProblem();
-            routeNote.setText(BlitzerDe.t("Maps färbt seine Route auf den letzten Metern vor jedem Blitzer ein. "
-                            + (own ? "Orange und Rot sind Maps' Verkehrsfarben und lassen echten Verkehr stehen. Lila, Pink, Türkis und Gelb gehen über Maps' Verkehr. Fehlt die Route vor einem Blitzer, bitte Orange wählen und Protokoll schicken. "
-                            : "Eigene Farben gehen in dieser Version nicht" + (why != null ? " (" + why + ")" : "") + ", dafür Orange. ")
-                            + "Später geladene Blitzer erscheinen, sobald Maps die Route neu zeichnet (neue Route oder neue Verkehrsdaten).",
-                    "Maps colours its route over the last metres before each camera. "
-                            + (own ? "Purple, pink, turquoise and yellow go over Maps' traffic; orange and red are Maps' traffic colours and leave real traffic as it is. "
-                            : "Own colours do not work in this version" + (why != null ? " (" + why + ")" : "") + ", orange instead. ")
-                            + "Cameras loaded later show once Maps draws the route again (a new route or new traffic)."));
+            routeNote.setText(BlitzerDe.t("Maps färbt seine Route auf den letzten Metern vor jedem Blitzer ein. ",
+                    "Maps colours its route over the last metres before each camera. ")
+                    + (own ? BlitzerDe.t("Orange und Rot sind Maps' Verkehrsfarben und lassen echten Verkehr stehen. Lila, Pink, Türkis und Gelb gehen über Maps' Verkehr. Fehlt die Route vor einem Blitzer, bitte Orange wählen und Protokoll schicken. ",
+                    "Purple, pink, turquoise and yellow go over Maps' traffic; orange and red are Maps' traffic colours and leave real traffic as it is. ")
+                    : BlitzerDe.f("Eigene Farben gehen in dieser Version nicht%s, dafür Orange. ", "Own colours do not work in this version%s, orange instead. ",
+                    why != null ? " (" + why + ")" : ""))
+                    + BlitzerDe.t("Später geladene Blitzer erscheinen, sobald Maps die Route neu zeichnet (neue Route oder neue Verkehrsdaten).",
+                    "Cameras loaded later show once Maps draws the route again (a new route or new traffic)."));
             routeNote.setTextColor(summary());
             routeNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             routeNote.setPadding(dp(20), 0, dp(20), dp(8));
@@ -903,10 +982,9 @@ public final class BlitzerSettings extends Activity {
             });
         }
         blitzerAction(body, BlitzerDe.t("Waze ganz ausschalten", "Turn Waze off completely"),
-                BlitzerDe.t(WazeHost.theirsPresent() ? "Blitzer.de und bearinmind: keine Waze-Meldungen, kein Ton, Waze wird nicht gestartet"
-                                : "Keine Waze-Meldungen, kein Ton, Waze wird nicht gestartet",
-                        WazeHost.theirsPresent() ? "Blitzer.de and bearinmind: no Waze alerts, no chime, Waze is not started"
-                                : "No Waze alerts, no chime, Waze is not started"),
+                WazeHost.theirsPresent() ? BlitzerDe.t("Blitzer.de und bearinmind: keine Waze-Meldungen, kein Ton, Waze wird nicht gestartet",
+                        "Blitzer.de and bearinmind: no Waze alerts, no chime, Waze is not started")
+                        : BlitzerDe.t("Keine Waze-Meldungen, kein Ton, Waze wird nicht gestartet", "No Waze alerts, no chime, Waze is not started"),
                 () -> confirm(BlitzerDe.t("Waze ganz aus", "Waze off"), BlitzerDe.t("Alle Waze-Funktionen ausschalten?", "Turn off everything Waze?"), () -> {
                     WazeHost.allOff(this);
                     recreate();
@@ -931,7 +1009,7 @@ public final class BlitzerSettings extends Activity {
                 BlitzerDe.t("Im Stand wird um dich nichts neu geladen; Karte, Suche und Route laden weiter",
                         "Standing still, nothing around you is reloaded; the map, searches and routes still load"));
 
-        heading(body, "Offline");
+        heading(body, BlitzerDe.t("Offline", "Offline"));
         LinearLayout offline = rowBase(BlitzerDe.t("Feste Blitzer offline", "Fixed cameras offline"), BlitzerDe.offlineStatus(this));
         TextView offlineSub = (TextView) ((LinearLayout) offline.getChildAt(0)).getChildAt(1);
         body.addView(offline);
@@ -964,7 +1042,7 @@ public final class BlitzerSettings extends Activity {
         body.addView(languageRow);
         if (language == 2) {
             TextView note = new TextView(this);
-            note.setText("Les avertissements, la carte et l’annonce vocale restent en allemand.");
+            note.setText("Les avertissements, l’encadré, les boutons sur la carte et l’annonce vocale restent en allemand.");
             note.setTextColor(summary());
             note.setTextSize(13);
             note.setPadding(dp(20), 0, dp(20), dp(8));
