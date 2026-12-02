@@ -73,6 +73,32 @@ public class CardTest {
         DownloadTest.check("way there: 20 km " + t20 / 1000 + " s, 50 km " + t50 / 1000 + " s",
                 Math.abs(t20 / 1000 - 1198) <= 1 && Math.abs(t50 / 1000 - 2398) <= 1 && BlitzerDe.etaMs(-5) == 0);
 
+        // The minute of the day in Berlin, without a Calendar each time: the same as a Calendar's, summer time and its
+        // switches included (every 7 minutes for two years, and each minute around the switches of 2026).
+        java.util.Calendar cal = java.util.Calendar.getInstance(BlitzerText.BERLIN, java.util.Locale.ROOT);
+        int wrong = 0, tried = 0;
+        long start = BlitzerText.date("2025-01-01", false), stop = BlitzerText.date("2027-01-01", false);
+        java.util.List<Long> instants = new java.util.ArrayList<>();
+        for (long t = start; t < stop; t += 7 * 60_000L + 13_000L) instants.add(t);
+        for (String day : new String[]{"2026-03-29", "2026-10-25"}) {
+            long d = BlitzerText.date(day, false);
+            for (long t = d - 3600_000L; t < d + 5 * 3600_000L; t += 60_000L) instants.add(t);
+        }
+        instants.add(-90_061_000L);   // before 1970: down, not towards 0
+        for (long t : instants) {
+            cal.setTimeInMillis(t);
+            int want = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+            tried++;
+            if (BlitzerText.minuteOfDay(t) != want) wrong++;
+        }
+        DownloadTest.check("minute of the day: as the Calendar says, " + tried + " times, " + wrong + " off", wrong == 0 && tried > 100_000);
+        // Applies at night only (20:00 to 05:00), Berlin time: at 23:30 yes, at 12:00 no, at 19:45 yes (half an hour ahead).
+        long day0 = BlitzerText.date("2026-07-15", false);
+        long night = BlitzerText.date("2026-07-15", false) + (23 * 60 + 30) * 60_000L, noon = day0 + 12 * 3600_000L, early = day0 + (19 * 60 + 45) * 60_000L;
+        DownloadTest.check("at night only: 23:30 yes, 12:00 no, 19:45 yes (ahead)",
+                BlitzerText.applies(0, 0, 20 * 60, 5 * 60, night) && !BlitzerText.applies(0, 0, 20 * 60, 5 * 60, noon)
+                        && BlitzerText.applies(0, 0, 20 * 60, 5 * 60, early));
+
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);
     }

@@ -134,14 +134,22 @@ final class BlitzerText {
         if (from > 0 && now < from - LEAD_MS) return false;
         if (until > 0 && now > until) return false;
         if (dayFrom >= 0 && dayUntil >= 0) {
-            Calendar cal = Calendar.getInstance(BERLIN, Locale.ROOT);
-            cal.setTimeInMillis(now + LEAD_MS);
-            int lead = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
-            cal.setTimeInMillis(now);
-            int t = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+            int lead = minuteOfDay(now + LEAD_MS), t = minuteOfDay(now);
             return within(t, dayFrom, dayUntil) || within(lead, dayFrom, dayUntil);
         }
         return true;
+    }
+
+    /**
+     * The minute of the day (0 to 1439) in Berlin at [ms] -- what a Calendar in Berlin's zone says (summer time
+     * included), without making one: this is asked for every closure and roadworks along a route, at every update.
+     */
+    static int minuteOfDay(long ms) {
+        long local = ms + BERLIN.getOffset(ms);
+        long minutes = local / 60_000L;
+        if (local % 60_000L < 0) minutes--;   // before 1970: down, not towards 0
+        long m = minutes % 1440L;
+        return (int) (m < 0 ? m + 1440L : m);
     }
 
     private static boolean within(int t, long from, long until) {
@@ -183,6 +191,9 @@ final class BlitzerText {
             + "|(?<![\\p{L}])(stadt|orts|land)(ein|aus)w(?:ä|ae)rts(?![\\p{L}])"
             + "|(?<![\\p{L}])(?:in\\s+)?beide(?:n)?\\s+richtungen(?![\\p{L}])",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    /** The small words of a place's name ("Frankfurt am Main"), and runs of blanks: compiled once. */
+    private static final Pattern SMALL_WORD = Pattern.compile("am|an|der|im|ob|a\\.|d\\.|i\\.");
+    private static final Pattern BLANKS = Pattern.compile("\\s+");
 
     /**
      * Which way a camera measures, as Blitzer.de's description says it: "Richtung Zentrum", "stadteinwärts", "beide
@@ -193,7 +204,7 @@ final class BlitzerText {
         Matcher m = DIRECTION.matcher(text);
         if (!m.find()) return "";
         if (m.group(1) != null) {
-            String where = m.group(1).trim().replaceAll("\\s+", " ");
+            String where = BLANKS.matcher(m.group(1).trim()).replaceAll(" ");
             // The place's name only, up to 4 words: "Richtung Zentrum hinter der Brücke" -> "Richtung Zentrum",
             // "Richtung Frankfurt am Main" whole.
             String[] words = where.split(" ");
@@ -202,11 +213,11 @@ final class BlitzerText {
                 String w = words[i];
                 if (w.isEmpty()) continue;
                 // Small words of a place's name ("Frankfurt am Main", "Halle an der Saale", "Freiburg im Breisgau").
-                boolean small = w.matches("am|an|der|im|ob|a\\.|d\\.|i\\.");
+                boolean small = SMALL_WORD.matcher(w).matches();
                 if (i > 0 && Character.isLowerCase(w.charAt(0)) && !small) break;
                 kept.add(w);
             }
-            while (!kept.isEmpty() && kept.get(kept.size() - 1).matches("am|an|der|im|ob|a\\.|d\\.|i\\.")) kept.remove(kept.size() - 1);
+            while (!kept.isEmpty() && SMALL_WORD.matcher(kept.get(kept.size() - 1)).matches()) kept.remove(kept.size() - 1);
             return kept.isEmpty() ? "" : "Richtung " + String.join(" ", kept);
         }
         if (m.group(2) != null) {

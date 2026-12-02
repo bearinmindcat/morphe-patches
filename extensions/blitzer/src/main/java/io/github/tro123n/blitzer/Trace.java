@@ -97,6 +97,16 @@ public final class Trace {
         if (on) add(what);
     }
 
+    /**
+     * [what], begun at [startNs] (System.nanoTime), took long on Maps' main thread -- 4 ms or more, a frame or more
+     * on a fast screen, felt as a stutter: written down while recording (nothing otherwise).
+     */
+    static void slow(String what, long startNs) {
+        if (!on) return;
+        long ms = (System.nanoTime() - startNs) / 1_000_000L;
+        if (ms >= 4) add("LANGSAM: " + what + " " + ms + " ms");
+    }
+
     private static void add(String what) {
         long ms = SystemClock.uptimeMillis() - startedAt;
         String line = String.format(Locale.ROOT, "+%7.3f %s %s", ms / 1000.0,

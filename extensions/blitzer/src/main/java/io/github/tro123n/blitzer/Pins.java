@@ -72,18 +72,21 @@ public final class Pins {
             }
             if (Trace.on()) Trace.event("maps asks for its places: " + maps.size() + " of Maps', route only: " + route);
             List<Object> pins = new ArrayList<>();
-            try {
-                BlitzerDe.pins(pins);
-            } catch (Throwable t) {
-                BlitzerDe.log("pins: " + t);
+            // While NavPins draws them over the navigation map, Maps gets none of them: no pin shows twice (and none is
+            // made for Maps only to be thrown away, each time Maps asks while it zooms along the drive).
+            boolean overNav = NavPins.drawing();
+            if (!overNav) {
+                try {
+                    BlitzerDe.pins(pins);
+                } catch (Throwable t) {
+                    BlitzerDe.log("pins: " + t);
+                }
+                try {
+                    pins.addAll(WazeAlerts.mapItems());
+                } catch (Throwable t) {
+                    BlitzerDe.log("waze pins: " + t);
+                }
             }
-            try {
-                pins.addAll(WazeAlerts.mapItems());
-            } catch (Throwable t) {
-                BlitzerDe.log("waze pins: " + t);
-            }
-            // While NavPins draws them over the navigation map, Maps gets none of them: no pin shows twice.
-            if (NavPins.drawing()) pins.clear();
             synchronized (ours) {
                 ours.addAll(pins);
             }

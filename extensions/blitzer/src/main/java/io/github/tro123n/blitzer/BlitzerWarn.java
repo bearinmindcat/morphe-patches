@@ -111,11 +111,13 @@ final class BlitzerWarn {
     }
 
     static void gps(Location l) {
+        long t0 = System.nanoTime();
         try {
             warn(l);
         } catch (Throwable t) {
             BlitzerDe.log("warning: " + t);
         }
+        Trace.slow("warning: the fix", t0);
     }
 
     private static final class Hit {
@@ -208,7 +210,7 @@ final class BlitzerWarn {
         String sure = BlitzerDe.trustLabel(cam);
         if (!sure.isEmpty()) more.append(" · ").append(sure);
         // Which way it measures, where Blitzer.de's description says so (it gives no direction otherwise).
-        String way = cam.hazard() ? "" : BlitzerText.direction(cam.desc + " " + cam.note);
+        String way = way(cam);
         if (!way.isEmpty()) more.append(" · ").append(BlitzerDe.t("misst ", "measures ")).append(way);
         // Hazards close behind it: "+2 weitere auf 2 km".
         int behind = hit.onRoute ? clusterAfter(cam, hit.metres) : 0;
@@ -249,6 +251,21 @@ final class BlitzerWarn {
             boolean guard = Pocket.warn(cam, true);
             if (second && !guard && BlitzerDe.VIBRATE) BlitzerVoice.vibrate(true);
         }
+    }
+
+    /** Which way each camera measures, read from its description once (not at every fix while it is ahead). */
+    private static final Map<Long, String[]> WAYS = new HashMap<>();
+
+    private static String way(BlitzerDe.Cam cam) {
+        if (cam.hazard()) return "";
+        String text = cam.desc + " " + cam.note;
+        String[] kept = WAYS.get(cam.id);
+        // Kept with the text it came from: a description changed in a new download is read again.
+        if (kept != null && kept[0].equals(text)) return kept[1];
+        if (WAYS.size() > 300) WAYS.clear();
+        String way = BlitzerText.direction(text);
+        WAYS.put(cam.id, new String[]{text, way});
+        return way;
     }
 
     /**

@@ -3420,6 +3420,10 @@ public final class BlitzerDe {
             boolean forced = pinsForced;
             pinsForced = false;
             BlitzerLines.update();
+            // While NavPins draws the pins over the navigation map, Maps holds none of them: having Maps lay out all its
+            // places again would change nothing but cost it a stutter, every few seconds of the drive. (NavPins has Maps
+            // draw them again itself as it starts and stops.)
+            if (!forced && NavPins.drawing()) return;
             try {
                 if (!forced && MAP && lastPins != 0 && signature(pick()) == lastPins) return;
             } catch (Throwable t) {

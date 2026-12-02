@@ -34,9 +34,15 @@ final class Hooks {
         return "";
     }
 
+    /** applied(), taken apart once (it never changes while Maps runs; asked for at every update of the card). */
+    private static volatile String[] parts;
+
     /** Whether the hook named [name] is in. */
     static boolean has(String name) {
-        for (String part : applied().split(" ")) if (part.equals(name + "+")) return true;
+        String[] p = parts;
+        if (p == null) parts = p = applied().split(" ");
+        int n = name.length();
+        for (String part : p) if (part.length() == n + 1 && part.charAt(n) == '+' && part.startsWith(name)) return true;
         return false;
     }
 
