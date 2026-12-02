@@ -972,7 +972,7 @@ final class BlitzerBanner {
                 () -> BlitzerWarn.muteAll(a, muted ? 0 : 60));
         if (!Gps.navigatingNow() && BlitzerDe.MAP) action(a, b, "🔍 " + BlitzerDe.t("In diesem Gebiet suchen", "Search this area"), () -> searchHere(a));
         pinsRow(a, b);
-        action(a, b, "📣 " + BlitzerDe.t("Melden oder bestätigen", "Report or confirm"), () -> report(a));
+        action(a, b, "📣 " + BlitzerDe.t("Melden (wo ich bin)", "Report (where I am)"), () -> Report.here(a));
         action(a, b, "⚙️ " + BlitzerDe.t("Einstellungen", "Settings"), () -> BlitzerSettings.open(a, null));
     }
 
@@ -1821,6 +1821,7 @@ final class BlitzerBanner {
         BlitzerDe.MAIN.removeCallbacks(PANEL_CLOSE);
         BlitzerDe.MAIN.removeCallbacks(WAZE_END);
         BlitzerDe.MAIN.removeCallbacks(TICK);
+        Report.dismissChip();
         wazeUntil = 0;
         coverSoon = false;
         panelOpen = false;

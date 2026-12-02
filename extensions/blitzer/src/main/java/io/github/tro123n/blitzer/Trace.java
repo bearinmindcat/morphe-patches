@@ -55,7 +55,7 @@ public final class Trace {
         }
         add("Kästchen: Zeile " + onOff(BlitzerDe.CHIP) + ", Warnung " + onOff(BlitzerDe.CARD) + ", Vorschau " + onOff(BlitzerDe.BADGE)
                 + ", kurz breit " + onOff(BlitzerDe.CARD_BURST) + ", Umfahren-Knopf " + onOff(BlitzerDe.AVOID_BUTTON)
-                + ", Pin-Infos " + onOff(BlitzerDe.PIN_DETAILS)
+                + ", Pin-Infos " + onOff(BlitzerDe.PIN_DETAILS) + ", halten zum Melden " + onOff(BlitzerDe.REPORT_HOLD)
                 + ", Aussehen " + new String[]{"automatisch", "dunkel", "hell"}[Math.max(0, Math.min(2, BlitzerDe.CARD_LOOK))]
                 + ", Größe " + BlitzerDe.CARD_SIZE + ", Deckkraft " + BlitzerDe.CARD_ALPHA
                 + (BlitzerDe.CHIP_X >= 0 ? String.format(Locale.ROOT, ", verschoben (%.2f, %.2f)", BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y) : ""));

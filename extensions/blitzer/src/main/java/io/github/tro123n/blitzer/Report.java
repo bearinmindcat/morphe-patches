@@ -1,0 +1,730 @@
+package io.github.tro123n.blitzer;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.location.Location;
+import android.net.Uri;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.lang.ref.WeakReference;
+import java.util.Locale;
+
+/**
+ * Reporting a camera, a police check or a hazard to Blitzer.de -- without its app, the ways blitzer.de/melden names for
+ * that: its traffic desk on WhatsApp or Telegram, or its free hotline. Held on the map, "Hier melden" comes up there
+ * (PinTaps); on the card, where you are. What it is, the limit and a note are picked in a sheet, and the message --
+ * with a Maps link to the very spot -- opens in the messenger, ready to send with your own tap.
+ *
+ * Blitzer.de's server takes reports only from its own app: nothing here talks to it.
+ */
+final class Report {
+    private Report() {}
+
+    /** Blitzer.de's traffic desk (blitzer.de/melden): WhatsApp (messages only), Telegram, the free hotline. */
+    static final String WHATSAPP = "491706000110", TELEGRAM = "blitzer_de", HOTLINE = "+498000505152";
+
+    /** What can be reported: {symbol, German name, English name, sort} -- c camera, f fixed camera, p check, h hazard. */
+    static final String[][] KINDS = {
+            {"🚓", "Mobiler Blitzer", "Mobile speed trap", "c"},
+            {"🚐", "Blitzer-Anhänger", "Speed camera trailer", "c"},
+            {"📷", "Fester Blitzer", "Fixed speed camera", "f"},
+            {"👮", "Polizeikontrolle", "Police check", "p"},
+            {"💥", "Unfall", "Accident", "h"},
+            {"🚗", "Stauende", "Tailback end", "h"},
+            {"🔧", "Pannenfahrzeug", "Broken-down vehicle", "h"},
+            {"⚠️", "Hindernis auf der Fahrbahn", "Obstacle on the road", "h"},
+            {"🧊", "Glätte", "Slippery road", "h"},
+            {"🌫️", "Sichtbehinderung", "Poor visibility", "h"},
+            {"🚧", "Baustelle", "Roadworks", "h"},
+            {"⛔", "Sperrung", "Closure", "h"},
+    };
+    /** The limits to pick (0: not known). */
+    static final int[] LIMITS = {0, 30, 50, 60, 70, 80, 100, 120};
+
+    private static final int ACCENT = 0xFFFF8A3D;
+
+    // ---- the message ---------------------------------------------------------------------------------------
+
+    /**
+     * The message for Blitzer.de's traffic desk, in German whatever the app's language, with what blitzer.de/melden
+     * asks for: what it is (camera or hazard), the exact place (a Maps link), the limit if known, the direction.
+     */
+    static String message(int kind, double lat, double lng, int limit, String direction, String note, String address) {
+        String[] k = KINDS[Math.max(0, Math.min(KINDS.length - 1, kind))];
+        StringBuilder b = new StringBuilder();
+        b.append("h".equals(k[3]) ? "Gefahrenstelle: " + k[1] : k[1]).append('\n');
+        b.append("Ort: ").append(mapsLink(lat, lng)).append('\n');
+        if (address != null && !address.trim().isEmpty()) b.append("Bei: ").append(address.trim()).append('\n');
+        if (limit > 0 && takesLimit(kind)) b.append("Tempolimit: ").append(limit).append(" km/h\n");
+        if (direction != null && !direction.trim().isEmpty()) b.append("Fahrtrichtung: ").append(direction.trim()).append('\n');
+        if (note != null && !note.trim().isEmpty()) b.append("Hinweis: ").append(note.trim().replace('\n', ' ')).append('\n');
+        return b.toString().trim();
+    }
+
+    /** A link that opens the spot in Google Maps (what the traffic desk asks for). */
+    static String mapsLink(double lat, double lng) {
+        return String.format(Locale.ROOT, "https://maps.google.com/?q=%.5f,%.5f", lat, lng);
+    }
+
+    /** Cameras have a limit to tell; checks and hazards do not. */
+    static boolean takesLimit(int kind) {
+        String s = KINDS[kind][3];
+        return "c".equals(s) || "f".equals(s);
+    }
+
+    /** "nach Nordosten": the way [bearing] (degrees from north) points, for the direction of travel. */
+    static String compass(float bearing) {
+        String[] names = {"Norden", "Nordosten", "Osten", "Südosten", "Süden", "Südwesten", "Westen", "Nordwesten"};
+        double b = ((bearing % 360) + 360) % 360;
+        return "nach " + names[(int) Math.floor((b + 22.5) / 45) % 8];
+    }
+
+    /** [s] for a link's query: every character but letters, digits and -_.~ as %XX of its UTF-8 bytes (a space %20). */
+    static String encode(String s) {
+        StringBuilder b = new StringBuilder();
+        byte[] bytes = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        for (byte x : bytes) {
+            int c = x & 0xff;
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~') {
+                b.append((char) c);
+            } else {
+                b.append('%').append(Character.toUpperCase(Character.forDigit(c >> 4, 16))).append(Character.toUpperCase(Character.forDigit(c & 15, 16)));
+            }
+        }
+        return b.toString();
+    }
+
+    static String whatsAppLink(String text) {
+        return "whatsapp://send?phone=" + WHATSAPP + "&text=" + encode(text);
+    }
+
+    static String telegramLink(String text) {
+        return "tg://resolve?domain=" + TELEGRAM + "&text=" + encode(text);
+    }
+
+    // ---- where on the map the finger is ------------------------------------------------------------------------
+
+    /** For [invert]: where a point of the map is on the screen, in pixels; false when it is not (behind the camera). */
+    interface Projector {
+        boolean at(double lat, double lng, double[] out);
+    }
+
+    /**
+     * The map's point drawn at screen point [tx], [ty] by [p], from a first guess [lat0], [lng0] (a point on the screen):
+     * Newton's way, the slopes measured [h] degrees apart, each step halved while it would end off the map or no nearer.
+     * {lat, lng} within a fifth of a pixel (two pixels after many steps), or null.
+     */
+    static double[] invert(Projector p, double tx, double ty, double lat0, double lng0, double h) {
+        double lat = lat0, lng = lng0;
+        double[] o = new double[2], ox = new double[2], oy = new double[2], n = new double[2];
+        if (!p.at(lat, lng, o)) return null;
+        for (int i = 0; i < 40; i++) {
+            double ex = tx - o[0], ey = ty - o[1], e2 = ex * ex + ey * ey;
+            if (e2 < 0.04) return new double[]{lat, lng};
+            double hl = h, hg = h;
+            if (!p.at(lat + hl, lng, ox)) {
+                hl = -h;
+                if (!p.at(lat + hl, lng, ox)) return null;
+            }
+            if (!p.at(lat, lng + hg, oy)) {
+                hg = -h;
+                if (!p.at(lat, lng + hg, oy)) return null;
+            }
+            double a = (ox[0] - o[0]) / hl, c = (ox[1] - o[1]) / hl;   // pixels per degree of latitude
+            double b = (oy[0] - o[0]) / hg, d = (oy[1] - o[1]) / hg;   // ... and of longitude
+            double det = a * d - b * c;
+            if (!(Math.abs(det) > 1e-18)) return null;
+            double dLat = (d * ex - b * ey) / det, dLng = (a * ey - c * ex) / det;
+            boolean moved = false;
+            double step = 1;
+            for (int k = 0; k < 20 && !moved; k++, step /= 2) {
+                double nl = Math.max(-85, Math.min(85, lat + dLat * step)), ng = lng + dLng * step;
+                if (ng > 180) ng -= 360;
+                else if (ng < -180) ng += 360;
+                if (!p.at(nl, ng, n)) continue;
+                double nx = tx - n[0], ny = ty - n[1];
+                if (nx * nx + ny * ny < e2) {
+                    lat = nl;
+                    lng = ng;
+                    o[0] = n[0];
+                    o[1] = n[1];
+                    moved = true;
+                }
+            }
+            if (!moved) break;
+        }
+        double ex = tx - o[0], ey = ty - o[1];
+        return ex * ex + ey * ey < 4 ? new double[]{lat, lng} : null;
+    }
+
+    /**
+     * The overlay's thread (Maps' camera may be asked there, never on the main thread): the map's point under window
+     * point [x], [y] -- the map's surface at [left], [top], [sw] x [sh] in the window -- by Maps' own projection,
+     * inverted; null when not known.
+     */
+    static double[] world(int left, int top, int sw, int sh, float x, float y) {
+        Object cam = NavPins.cameraNow();
+        final Object proj = cam == null ? null : Pins.projection(cam);
+        if (proj == null || sw <= 0 || sh <= 0) return null;
+        int[] sizes = new int[2];
+        Pins.sizes(proj, sizes);
+        float a = sizes[0], b = sizes[1];
+        if (a <= 0 || b <= 0) return null;
+        // Which of the projection's two sizes is the width: the pair with the surface's shape (as PinTaps and NavPins).
+        double shape = (double) sw / sh;
+        float pw, ph;
+        if (Math.abs(a / b - shape) <= Math.abs(b / a - shape)) {
+            pw = a;
+            ph = b;
+        } else {
+            pw = b;
+            ph = a;
+        }
+        final double sx = sw / pw, sy = sh / ph;
+        final float[] pt = new float[2];
+        Projector on = (lat, lng, out) -> {
+            if (!Pins.screen(proj, lat, lng, pt) || Float.isNaN(pt[0]) || Float.isNaN(pt[1])) return false;
+            out[0] = left + pt[0] * sx;
+            out[1] = top + pt[1] * sy;
+            return true;
+        };
+        // First guesses: the middle of the map's view, then where you are.
+        BlitzerDe.View v = BlitzerDe.lastView();
+        if (v != null) {
+            double h = Math.max(1e-7, Math.min(1e-3, v.latSpan / 2000));
+            double[] r = invert(on, x, y, v.lat, v.lng, h);
+            if (r != null) return r;
+        }
+        Location l = Gps.lastLocation();
+        return l == null ? null : invert(on, x, y, l.getLatitude(), l.getLongitude(), 1e-5);
+    }
+
+    // ---- "Hier melden" where the map was held -----------------------------------------------------------------
+
+    private static WeakReference<PopupWindow> chip = new WeakReference<>(null);
+    private static final Runnable CHIP_END = Report::dismissChip;
+
+    /** Main thread: "📣 Hier melden" just above screen point [rawX], [rawY] for a few seconds; a tap opens the sheet there. */
+    static void chip(Activity a, float rawX, float rawY, double lat, double lng) {
+        dismissChip();
+        if (a == null || a.isFinishing()) return;
+        try {
+            TextView t = text(a, 15, true, 0xFFFFFFFF);
+            t.setText("📣 " + BlitzerDe.t("Hier melden", "Report here"));
+            t.setPadding(dp(a, 18), dp(a, 11), dp(a, 18), dp(a, 11));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xEB202124);   // dark and a little see-through, like the card
+            bg.setCornerRadius(dp(a, 24));
+            bg.setStroke(dp(a, 2), ACCENT);
+            t.setBackground(bg);
+            t.setElevation(dp(a, 6));
+            PopupWindow p = new PopupWindow(t, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, false);
+            p.setOutsideTouchable(true);   // a touch elsewhere closes it (and still reaches the map)
+            p.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            p.setAnimationStyle(android.R.style.Animation_Toast);
+            t.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+            int w = t.getMeasuredWidth(), h = t.getMeasuredHeight();
+            int screenW = a.getResources().getDisplayMetrics().widthPixels;
+            int x = Math.max(dp(a, 8), Math.min(screenW - w - dp(a, 8), Math.round(rawX) - w / 2));
+            // Above the finger, so it is not under it; at the top of the screen, below it.
+            int y = Math.round(rawY) - h - dp(a, 64);
+            if (y < dp(a, 32)) y = Math.round(rawY) + dp(a, 48);
+            t.setOnClickListener(v -> {
+                dismissChip();
+                at(a, lat, lng, false);
+            });
+            p.showAtLocation(a.getWindow().getDecorView(), Gravity.NO_GRAVITY, x, y);
+            chip = new WeakReference<>(p);
+            BlitzerDe.MAIN.postDelayed(CHIP_END, 6000);
+            Trace.event(String.format(Locale.ROOT, "report: held on the map at %.5f,%.5f", lat, lng));
+        } catch (Throwable t) {
+            BlitzerDe.log("report chip: " + t);
+        }
+    }
+
+    static void dismissChip() {
+        BlitzerDe.MAIN.removeCallbacks(CHIP_END);
+        PopupWindow p = chip.get();
+        chip = new WeakReference<>(null);
+        if (p == null) return;
+        try {
+            p.dismiss();
+        } catch (Throwable ignored) {
+            // Its window went with Maps' screen already.
+        }
+    }
+
+    // ---- the sheet ---------------------------------------------------------------------------------------------
+
+    /** From the card: a report where you are (GPS), else at the middle of the map. */
+    static void here(Activity a) {
+        Location l = Gps.lastLocation();
+        if (l != null && System.currentTimeMillis() - l.getTime() < 3 * 60_000L) {
+            at(a, l.getLatitude(), l.getLongitude(), true);
+            return;
+        }
+        BlitzerDe.View v = BlitzerDe.lastView();
+        if (v != null) {
+            toast(a, BlitzerDe.t("Kein aktueller Standort – gemeldet wird die Kartenmitte", "No current location: the middle of the map is reported"));
+            at(a, v.lat, v.lng, false);
+            return;
+        }
+        toast(a, BlitzerDe.t("Kein Standort – halte auf der Karte an der Stelle gedrückt", "No location: hold the map at the spot"));
+    }
+
+    /** The sheet for a report at [lat], [lng] ([mine]: where you are, with your direction of travel). */
+    static void at(Activity a, double lat, double lng, boolean mine) {
+        if (a == null || a.isFinishing()) return;
+        try {
+            new Sheet(a, lat, lng, mine).show();
+        } catch (Throwable t) {
+            BlitzerDe.log("report: " + t);
+        }
+    }
+
+    private static final class Sheet {
+        final Activity a;
+        final Dialog d;
+        final double lat, lng;
+        final boolean mine;
+        /** Your direction of travel, when reported where you are and moving; "" else. */
+        final String direction;
+        /** What changes from step to step: the kinds, then the details. */
+        final LinearLayout body;
+        TextView place, preview;
+        int kind = -1, limit;
+        String note = "", address = "";
+
+        Sheet(Activity a, double lat, double lng, boolean mine) {
+            this.a = a;
+            this.lat = lat;
+            this.lng = lng;
+            this.mine = mine;
+            Location l = mine ? Gps.lastLocation() : null;
+            this.direction = l != null && l.hasBearing() && l.hasSpeed() && l.getSpeed() >= 3f ? compass(l.getBearing()) : "";
+            this.d = new Dialog(a);
+            this.body = new LinearLayout(a);
+        }
+
+        void show() {
+            d.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout sheet = new LinearLayout(a);
+            sheet.setOrientation(LinearLayout.VERTICAL);
+            sheet.setPadding(dp(a, 20), dp(a, 18), dp(a, 20), dp(a, 18));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF202124);
+            float r = dp(a, 24);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            bg.setStroke(dp(a, 2), ACCENT);
+            sheet.setBackground(bg);
+
+            TextView head = text(a, 13, true, ACCENT);
+            head.setText("📣  " + BlitzerDe.t("BEI BLITZER.DE MELDEN", "REPORT TO BLITZER.DE"));
+            sheet.addView(head);
+            place = text(a, 18, true, 0xFFFFFFFF);
+            place.setPadding(0, dp(a, 4), 0, dp(a, 12));
+            sheet.addView(place);
+            showPlace();
+            lookUpAddress();
+
+            body.setOrientation(LinearLayout.VERTICAL);
+            sheet.addView(body);
+            kinds();
+
+            TextView foot = text(a, 12, false, 0xFF9AA0A6);
+            foot.setText(BlitzerDe.t("Geht an die Verkehrsredaktion von Blitzer.de, wie auf blitzer.de/melden beschrieben – ohne die Blitzer.de-App. "
+                            + "Abschicken tippst du im Messenger selbst.",
+                    "Goes to Blitzer.de's traffic desk, as blitzer.de/melden describes -- no Blitzer.de app needed. "
+                            + "You send it yourself in the messenger."));
+            foot.setPadding(0, dp(a, 14), 0, 0);
+            sheet.addView(foot);
+
+            ScrollView scroll = new ScrollView(a);
+            scroll.addView(sheet);
+            d.setContentView(scroll);
+            Window w = d.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                w.setGravity(Gravity.BOTTOM);
+                w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                w.setDimAmount(0.3f);
+                w.setWindowAnimations(android.R.style.Animation_InputMethod);
+                w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);
+            }
+            d.show();
+            Trace.event(String.format(Locale.ROOT, "report: sheet at %.5f,%.5f%s", lat, lng, mine ? " (where you are)" : ""));
+        }
+
+        /** Where: the address once known, else the point; how far from you. */
+        void showPlace() {
+            String where = !address.isEmpty() ? address
+                    : mine ? BlitzerDe.t("Wo du gerade bist", "Where you are")
+                    : String.format(Locale.ROOT, "%.5f, %.5f", lat, lng);
+            String far = "";
+            Location l = mine ? null : Gps.lastLocation();
+            if (l != null) {
+                float[] m = new float[1];
+                Location.distanceBetween(l.getLatitude(), l.getLongitude(), lat, lng, m);
+                far = "\n" + BlitzerDe.distance(m[0]) + BlitzerDe.t(" von dir", " from you");
+            }
+            place.setText(where + far);
+        }
+
+        /** The address of the spot (Android's geocoder, off the main thread), for the sheet and the message. */
+        void lookUpAddress() {
+            final Context c = a.getApplicationContext();
+            Thread t = new Thread(() -> {
+                final String found = address(c, lat, lng);
+                if (found.isEmpty()) return;
+                BlitzerDe.MAIN.post(() -> {
+                    address = found;
+                    showPlace();
+                    updatePreview();
+                });
+            }, "blitzer-report-address");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        /** First: what is there. */
+        void kinds() {
+            body.removeAllViews();
+            TextView h = text(a, 15, true, 0xFFFFFFFF);
+            h.setText(BlitzerDe.t("Was ist da?", "What is there?"));
+            h.setPadding(0, 0, 0, dp(a, 8));
+            body.addView(h);
+            LinearLayout row = null;
+            for (int i = 0; i < KINDS.length; i++) {
+                if (i % 3 == 0) {
+                    row = new LinearLayout(a);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    body.addView(row);
+                }
+                final int k = i;
+                LinearLayout tile = new LinearLayout(a);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setGravity(Gravity.CENTER);
+                tile.setPadding(dp(a, 4), dp(a, 8), dp(a, 4), dp(a, 8));
+                GradientDrawable tb = new GradientDrawable();
+                tb.setColor(0xFF303134);
+                tb.setCornerRadius(dp(a, 16));
+                tile.setBackground(tb);
+                tile.setClickable(true);
+                TextView icon = text(a, 26, false, 0xFFFFFFFF);
+                icon.setText(KINDS[i][0]);
+                icon.setGravity(Gravity.CENTER);
+                TextView name = text(a, 12, true, 0xFFE8EAED);
+                name.setText(BlitzerDe.t(KINDS[i][1], KINDS[i][2]));
+                name.setGravity(Gravity.CENTER);
+                name.setMaxLines(2);
+                tile.addView(icon);
+                tile.addView(name);
+                tile.setOnClickListener(v -> {
+                    kind = k;
+                    limit = 0;
+                    details();
+                });
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, dp(a, 84), 1f);
+                tl.setMargins(dp(a, 3), dp(a, 3), dp(a, 3), dp(a, 3));
+                row.addView(tile, tl);
+            }
+        }
+
+        /** Then: the limit, a note, what goes out, and how. */
+        void details() {
+            body.removeAllViews();
+            String[] k = KINDS[kind];
+
+            // What was picked, with a way back.
+            LinearLayout chosen = new LinearLayout(a);
+            chosen.setOrientation(LinearLayout.HORIZONTAL);
+            chosen.setGravity(Gravity.CENTER_VERTICAL);
+            TextView what = text(a, 17, true, 0xFFFFFFFF);
+            what.setText(k[0] + "  " + BlitzerDe.t(k[1], k[2]));
+            chosen.addView(what, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView change = text(a, 14, true, ACCENT);
+            change.setText(BlitzerDe.t("ändern", "change"));
+            change.setPadding(dp(a, 12), dp(a, 8), 0, dp(a, 8));
+            change.setOnClickListener(v -> kinds());
+            chosen.addView(change);
+            body.addView(chosen);
+
+            if (takesLimit(kind)) {
+                TextView lh = text(a, 13, false, 0xFF9AA0A6);
+                lh.setText(BlitzerDe.t("Tempolimit (wenn bekannt)", "Speed limit (if known)"));
+                lh.setPadding(0, dp(a, 10), 0, dp(a, 6));
+                body.addView(lh);
+                LinearLayout chips = new LinearLayout(a);
+                chips.setOrientation(LinearLayout.HORIZONTAL);
+                final TextView[] all = new TextView[LIMITS.length];
+                for (int i = 0; i < LIMITS.length; i++) {
+                    final int value = LIMITS[i];
+                    TextView c = text(a, 15, true, 0xFFFFFFFF);
+                    c.setText(value == 0 ? "?" : String.valueOf(value));
+                    c.setGravity(Gravity.CENTER);
+                    c.setMinWidth(dp(a, 44));
+                    c.setPadding(dp(a, 10), dp(a, 8), dp(a, 10), dp(a, 8));
+                    c.setClickable(true);
+                    c.setOnClickListener(v -> {
+                        limit = value;
+                        paintChips(all);
+                        updatePreview();
+                    });
+                    all[i] = c;
+                    LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    cl.rightMargin = dp(a, 6);
+                    chips.addView(c, cl);
+                }
+                paintChips(all);
+                HorizontalScrollView hs = new HorizontalScrollView(a);
+                hs.setHorizontalScrollBarEnabled(false);
+                hs.addView(chips);
+                body.addView(hs);
+            }
+
+            // A note (the direction for a fixed camera, as the desk asks).
+            EditText field = new EditText(a);
+            field.setSingleLine(true);
+            field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            field.setImeOptions(EditorInfo.IME_ACTION_DONE);
+            field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            field.setTextColor(0xFFFFFFFF);
+            field.setHintTextColor(0xFF9AA0A6);
+            field.setHint("f".equals(k[3])
+                    ? BlitzerDe.t("Fahrtrichtung, z. B. Richtung Zentrum (wenn bekannt)", "Direction, e.g. towards the centre (if known)")
+                    : BlitzerDe.t("Hinweis (freiwillig), z. B. hinter der Brücke", "Note (optional), e.g. past the bridge"));
+            GradientDrawable fb = new GradientDrawable();
+            fb.setColor(0xFF303134);
+            fb.setCornerRadius(dp(a, 14));
+            field.setBackground(fb);
+            field.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
+            field.setText(note);
+            field.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                @Override public void afterTextChanged(Editable s) {
+                    note = s.length() > 160 ? s.subSequence(0, 160).toString() : s.toString();
+                    updatePreview();
+                }
+            });
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            fl.topMargin = dp(a, 12);
+            body.addView(field, fl);
+
+            // Exactly what goes out.
+            TextView ph = text(a, 13, false, 0xFF9AA0A6);
+            ph.setText(BlitzerDe.t("Diese Nachricht geht raus:", "This message goes out:"));
+            ph.setPadding(0, dp(a, 12), 0, dp(a, 6));
+            body.addView(ph);
+            preview = text(a, 13, false, 0xFFE8EAED);
+            GradientDrawable pb = new GradientDrawable();
+            pb.setColor(0xFF303134);
+            pb.setCornerRadius(dp(a, 14));
+            preview.setBackground(pb);
+            preview.setPadding(dp(a, 12), dp(a, 10), dp(a, 12), dp(a, 10));
+            body.addView(preview);
+            updatePreview();
+
+            // How: the messengers first (the ones on this phone in colour), then the hotline and the text itself.
+            boolean wa = installed(a, "com.whatsapp") || installed(a, "com.whatsapp.w4b");
+            boolean tg = installed(a, "org.telegram.messenger");
+            LinearLayout row1 = new LinearLayout(a);
+            row1.setOrientation(LinearLayout.HORIZONTAL);
+            TextView bw = button(a, "WhatsApp", wa || !tg ? 0xFF25D366 : 0xFF3C4043, wa || !tg);
+            bw.setOnClickListener(v -> send(0));
+            TextView bt = button(a, "Telegram", tg || !wa ? 0xFF2AABEE : 0xFF3C4043, tg || !wa);
+            bt.setOnClickListener(v -> send(1));
+            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(a, 48), 1f);
+            l1.rightMargin = dp(a, 10);
+            row1.addView(bw, l1);
+            row1.addView(bt, new LinearLayout.LayoutParams(0, dp(a, 48), 1f));
+            LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            r1.topMargin = dp(a, 14);
+            body.addView(row1, r1);
+            LinearLayout row2 = new LinearLayout(a);
+            row2.setOrientation(LinearLayout.HORIZONTAL);
+            TextView bc = button(a, "📞 " + BlitzerDe.t("Hotline (gratis)", "Hotline (free)"), 0xFF3C4043, false);
+            bc.setOnClickListener(v -> send(2));
+            TextView bk = button(a, BlitzerDe.t("Text kopieren", "Copy text"), 0xFF3C4043, false);
+            bk.setOnClickListener(v -> send(3));
+            LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(a, 44), 1f);
+            l2.rightMargin = dp(a, 10);
+            row2.addView(bc, l2);
+            row2.addView(bk, new LinearLayout.LayoutParams(0, dp(a, 44), 1f));
+            LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            r2.topMargin = dp(a, 10);
+            body.addView(row2, r2);
+        }
+
+        void paintChips(TextView[] all) {
+            for (int i = 0; i < all.length; i++) {
+                boolean on = LIMITS[i] == limit;
+                GradientDrawable g = new GradientDrawable();
+                g.setColor(on ? ACCENT : 0xFF303134);
+                g.setCornerRadius(dp(a, 18));
+                all[i].setBackground(g);
+                all[i].setTextColor(on ? 0xFF202124 : 0xFFFFFFFF);
+            }
+        }
+
+        String composed() {
+            return message(kind, lat, lng, limit, takesLimit(kind) || "p".equals(KINDS[kind][3]) ? direction : "", note, address);
+        }
+
+        void updatePreview() {
+            if (preview != null && kind >= 0) preview.setText(composed());
+        }
+
+        /** 0 WhatsApp, 1 Telegram, 2 the hotline, 3 the text to the clipboard. */
+        void send(int how) {
+            String msg = composed();
+            String[] names = {"WhatsApp", "Telegram", "hotline", "clipboard"};
+            Trace.event("report: " + names[how] + ", " + KINDS[kind][1]);
+            BlitzerDe.log("report: " + KINDS[kind][1] + " via " + names[how]);
+            switch (how) {
+                case 0:
+                case 1: {
+                    if (open(a, how == 0 ? whatsAppLink(msg) : telegramLink(msg))) {
+                        d.dismiss();
+                    } else {
+                        copy(a, msg);
+                        toast(a, (how == 0 ? "WhatsApp" : "Telegram")
+                                + BlitzerDe.t(" ist nicht installiert – der Text ist kopiert", " is not installed: the text is copied"));
+                    }
+                    return;
+                }
+                case 2: {
+                    // What to say, kept in view a moment over the dialler.
+                    String say = BlitzerDe.t(KINDS[kind][1], KINDS[kind][2]) + (address.isEmpty() ? "" : ", " + address)
+                            + (limit > 0 && takesLimit(kind) ? ", " + limit + " km/h" : "");
+                    try {
+                        a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + HOTLINE)));
+                        d.dismiss();
+                        toast(a, "📞 " + say);
+                    } catch (Throwable t) {
+                        toast(a, BlitzerDe.t("Hotline: 0800 0 50 51 52", "Hotline: +49 800 0 50 51 52"));
+                    }
+                    return;
+                }
+                default:
+                    copy(a, msg);
+                    toast(a, BlitzerDe.t("Text kopiert", "Text copied"));
+            }
+        }
+    }
+
+    /** Opens [uri] in the app for it; false when there is none. */
+    private static boolean open(Activity a, String uri) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(uri)));
+            return true;
+        } catch (ActivityNotFoundException e) {
+            return false;
+        } catch (Throwable t) {
+            BlitzerDe.log("report: " + t);
+            return false;
+        }
+    }
+
+    /** Whether [pkg] is on the phone (Maps may see WhatsApp and Telegram: its manifest asks for them). */
+    private static boolean installed(Context c, String pkg) {
+        try {
+            c.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static void copy(Context c, String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Blitzer.de", text));
+        } catch (Throwable t) {
+            BlitzerDe.log("report copy: " + t);
+        }
+    }
+
+    /** The address nearest [lat], [lng] by Android's geocoder ("Marienplatz 1, 80331 München"); "" when none. */
+    @SuppressWarnings("deprecation")
+    private static String address(Context c, double lat, double lng) {
+        try {
+            if (!android.location.Geocoder.isPresent()) return "";
+            java.util.List<android.location.Address> list = new android.location.Geocoder(c, Locale.GERMANY).getFromLocation(lat, lng, 1);
+            if (list == null || list.isEmpty()) return "";
+            android.location.Address ad = list.get(0);
+            String line = ad.getMaxAddressLineIndex() >= 0 ? ad.getAddressLine(0) : null;
+            if (line == null || line.trim().isEmpty()) {
+                StringBuilder b = new StringBuilder();
+                if (ad.getThoroughfare() != null) b.append(ad.getThoroughfare());
+                if (ad.getSubThoroughfare() != null) b.append(' ').append(ad.getSubThoroughfare());
+                if (ad.getLocality() != null) {
+                    if (b.length() > 0) b.append(", ");
+                    if (ad.getPostalCode() != null) b.append(ad.getPostalCode()).append(' ');
+                    b.append(ad.getLocality());
+                }
+                line = b.toString();
+            }
+            return line.replaceAll(",\\s*(Deutschland|Germany)\\s*$", "").trim();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static void toast(Context c, String text) {
+        try {
+            Toast.makeText(c.getApplicationContext(), text, Toast.LENGTH_LONG).show();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static TextView button(Activity a, String label, int color, boolean strong) {
+        TextView b = text(a, 15, true, strong ? 0xFF202124 : 0xFFFFFFFF);
+        b.setText(label);
+        b.setGravity(Gravity.CENTER);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(a, 24));
+        b.setBackground(g);
+        b.setClickable(true);
+        return b;
+    }
+
+    private static TextView text(Activity a, float sp, boolean bold, int color) {
+        TextView t = new TextView(a);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private static int dp(Context a, int v) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, a.getResources().getDisplayMetrics()));
+    }
+}

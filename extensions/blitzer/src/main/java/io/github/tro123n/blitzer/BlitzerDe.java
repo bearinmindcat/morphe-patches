@@ -88,7 +88,7 @@ public final class BlitzerDe {
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
             KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look",
-            KEY_PIN_DETAILS = "blitzer_pin_details";
+            KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -96,7 +96,7 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS};
+                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -287,6 +287,8 @@ public final class BlitzerDe {
     static volatile boolean CARD_BURST = true;
     /** A tap on one of the pins shows its details (PinTaps), instead of Maps' sheet for a place there. */
     static volatile boolean PIN_DETAILS = true;
+    /** Held on the map: "Hier melden" comes up there (PinTaps, Report). */
+    static volatile boolean REPORT_HOLD = true;
     /** The card's look: 0 automatic (dark in Maps' dark mode and while navigating), 1 dark and see-through as it always was (the default), 2 light. */
     static volatile int CARD_LOOK;
     /** Until when closures are steered around though the setting is off: the card's button was tapped. */
@@ -493,6 +495,7 @@ public final class BlitzerDe {
         AVOID_BUTTON = ON && pref(c, KEY_AVOID_BUTTON);
         CARD_BURST = pref(c, KEY_CARD_BURST);
         PIN_DETAILS = pref(c, KEY_PIN_DETAILS);
+        REPORT_HOLD = pref(c, KEY_REPORT_HOLD);
         CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 1);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
@@ -2620,6 +2623,11 @@ public final class BlitzerDe {
     static View currentView() {
         View v = view;
         return FOLLOW && v != null && SystemClock.uptimeMillis() - v.at < VIEW_KEEP ? v : null;
+    }
+
+    /** Where the map looked last, however long ago (Report: a first guess for the point under a finger). */
+    static View lastView() {
+        return view;
     }
 
     /** For the map button: {in view (-1 when the view is unknown), around you, on the route}. */

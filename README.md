@@ -1,6 +1,8 @@
 # Blitzer.de Morphe patch
 
-Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen als Pins auf der Karte, Warnungen auf der Route, Sperrungen umfahren, auf Wunsch Waze-Meldungen (blau). Ohne feste Versionsliste: lässt sich auf jede Maps-Version anwenden, allein, zusammen mit den Patches von bearinmind oder auf bearinminds schon gepatchtes Maps. Was eine Maps-Version nicht hergibt, fällt einzeln weg (Einstellungen → *Diagnose*).
+Blitzer.de in Google Maps: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen als Pins auf der Karte, Warnungen auf der Route, Sperrungen umfahren, Pins antippen für die Infos, auf Wunsch Waze-Meldungen (blau). Ohne feste Versionsliste: lässt sich auf jede Maps-Version anwenden, allein, zusammen mit den Patches von bearinmind oder auf bearinminds schon gepatchtes Maps. Was eine Maps-Version nicht hergibt, fällt einzeln weg (Einstellungen → *Diagnose*).
+
+**Melden:** auf der Karte an der Stelle gedrückt halten → „📣 Hier melden“ → Blitzer, Polizei oder Gefahr wählen. Die Meldung geht mit einem Link zur Stelle an die Verkehrsredaktion von Blitzer.de (WhatsApp, Telegram oder kostenlose Hotline, wie auf [blitzer.de/melden](https://www.blitzer.de/melden/)), ohne die Blitzer.de-App – abschicken tippst du im Messenger selbst. Wo du gerade bist: im Kästchen „📣 Melden“.
 
 ## Einrichten
 

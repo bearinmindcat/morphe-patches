@@ -35,6 +35,9 @@ import java.util.List;
  * same; moved past the touch slop, or a second finger down, and Maps gets the whole gesture from its start, so the map
  * pans and zooms as ever. Only on the map itself: never on Maps' buttons, cards and sheets over it, nor while one of
  * Maps' pages lies over the map, nor on the card.
+ *
+ * A long press anywhere else on the map is only watched (Maps gets it and drops its own pin): "Hier melden" comes up
+ * there, for a report to Blitzer.de at that very point (Report).
  */
 final class PinTaps implements Window.Callback {
     private final Window.Callback inner;
@@ -95,15 +98,108 @@ final class PinTaps implements Window.Callback {
         try {
             Boolean mine = null;
             try {
+                // Once per gesture: whether it starts on the map itself.
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) onMapNow = mapAt(e);
+                watch(e);
                 if (held != null || shown || checking || e.getActionMasked() == MotionEvent.ACTION_DOWN) mine = touch(e);
             } catch (Throwable t) {
                 BlitzerDe.log("pin taps: " + t);
                 reset();
+                stopWatch();
             }
             return mine != null ? mine : inner.dispatchTouchEvent(e);
         } finally {
             depth--;
         }
+    }
+
+    /** The gesture began on the map itself (no button, card or sheet of Maps' there); its surface: {left, top, width, height}. */
+    private boolean onMapNow;
+    private final int[] surfaceAt = new int[4];
+
+    /** Main thread, a first finger down: on the map itself, where a pin's tap or a long press for a report may be ours? */
+    private boolean mapAt(MotionEvent e) {
+        if (!BlitzerDe.ON) return false;
+        boolean pins = BlitzerDe.PIN_DETAILS && (BlitzerDe.MAP || WazeAlerts.MAP);
+        if (!pins && !BlitzerDe.REPORT_HOLD) return false;
+        Activity a = activity.get();
+        if (a == null || BlitzerBanner.mapsNow() != a || BlitzerBanner.coveredNow()) return false;
+        View surface = NavPins.mapSurface(a);
+        if (surface == null || !surface.isShown()) return false;
+        final float x = e.getX(), y = e.getY();
+        surface.getLocationInWindow(AT);
+        if (x < AT[0] || y < AT[1] || x >= AT[0] + surface.getWidth() || y >= AT[1] + surface.getHeight()) return false;
+        if (!onMap(surface, x, y)) return false;
+        surfaceAt[0] = AT[0];
+        surfaceAt[1] = AT[1];
+        surfaceAt[2] = surface.getWidth();
+        surfaceAt[3] = surface.getHeight();
+        density = surface.getResources().getDisplayMetrics().density;
+        return true;
+    }
+
+    // ---- held on the map: "Hier melden" (Report) -------------------------------------------
+
+    /**
+     * A press on the map is watched (never held back: Maps gets it, and drops its own pin as ever): kept still for a
+     * long press, "Hier melden" comes up there -- unless it was on a pin (its details came up instead).
+     */
+    private boolean watching;
+    private float watchX, watchY, watchRawX, watchRawY;
+    private final Runnable watchHeld = this::heldForReport;
+
+    private void watch(MotionEvent e) {
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                stopWatch();
+                if (!onMapNow || !BlitzerDe.REPORT_HOLD) return;
+                watching = true;
+                watchX = e.getX();
+                watchY = e.getY();
+                watchRawX = e.getRawX();
+                watchRawY = e.getRawY();
+                // A moment after a pin's own long press would have come (that one wins).
+                BlitzerDe.MAIN.postDelayed(watchHeld, longPress + 80);
+                return;
+            case MotionEvent.ACTION_MOVE:
+                if (watching && Math.hypot(e.getRawX() - watchRawX, e.getRawY() - watchRawY) > slop) stopWatch();
+                return;
+            default:
+                // Lifted, cancelled, or a second finger: no long press.
+                stopWatch();
+        }
+    }
+
+    private void stopWatch() {
+        watching = false;
+        BlitzerDe.MAIN.removeCallbacks(watchHeld);
+    }
+
+    /** Held still long enough: the map's point under the finger (Maps' camera, on the overlay's thread), then the chip. */
+    private void heldForReport() {
+        if (!watching) return;
+        watching = false;
+        if (shown || held != null || !BlitzerDe.ON || !BlitzerDe.REPORT_HOLD) return;   // a pin's details took it
+        final Activity a = activity.get();
+        if (a == null || a.isFinishing() || BlitzerBanner.mapsNow() != a) return;
+        final int left = surfaceAt[0], top = surfaceAt[1], sw = surfaceAt[2], sh = surfaceAt[3];
+        final float x = watchX, y = watchY, rawX = watchRawX, rawY = watchRawY;
+        NavPins.onWorker(() -> {
+            double[] at = null;
+            try {
+                at = Report.world(left, top, sw, sh, x, y);
+            } catch (Throwable t) {
+                BlitzerDe.log("report: where " + t);
+            }
+            final double[] point = at;
+            BlitzerDe.MAIN.post(() -> {
+                if (point == null) {
+                    BlitzerDe.log("report: the point under the finger is not known (Maps' camera not seen yet)");
+                    return;
+                }
+                if (BlitzerBanner.mapsNow() == a && !a.isFinishing()) Report.chip(a, rawX, rawY, point[0], point[1]);
+            });
+        });
     }
 
     /** True: the event is ours (kept, held back, or a pin's tap); null: Maps gets it as ever. */
@@ -152,14 +248,8 @@ final class PinTaps implements Window.Callback {
      */
     private boolean start(MotionEvent e) {
         if (!BlitzerDe.ON || !BlitzerDe.PIN_DETAILS || (!BlitzerDe.MAP && !WazeAlerts.MAP)) return false;
-        Activity a = activity.get();
-        if (a == null || BlitzerBanner.mapsNow() != a || BlitzerBanner.coveredNow()) return false;
-        View surface = NavPins.mapSurface(a);
-        if (surface == null || !surface.isShown()) return false;
+        if (!onMapNow) return false;   // not on the map itself (mapAt, for this gesture)
         final float x = e.getX(), y = e.getY();
-        surface.getLocationInWindow(AT);
-        if (x < AT[0] || y < AT[1] || x >= AT[0] + surface.getWidth() || y >= AT[1] + surface.getHeight()) return false;
-        if (!onMap(surface, x, y)) return false;
         downX = e.getRawX();
         downY = e.getRawY();
         if (NavPins.drawing()) {
@@ -171,8 +261,7 @@ final class PinTaps implements Window.Callback {
             return true;
         }
         if (BlitzerDe.pinnedCount() == 0 && !WazeAlerts.MAP) return false;
-        density = surface.getResources().getDisplayMetrics().density;
-        final int id = ++checkId, left = AT[0], top = AT[1], sw = surface.getWidth(), sh = surface.getHeight();
+        final int id = ++checkId, left = surfaceAt[0], top = surfaceAt[1], sw = surfaceAt[2], sh = surfaceAt[3];
         final float r = 22 * density;
         checking = true;
         kept.add(MotionEvent.obtain(e));
