@@ -1,3 +1,9 @@
+## [2.12.0](https://github.com/tro123N/morphe-patches/compare/v2.11.2...v2.12.0) (2026-12-02)
+
+### ✨ New Features
+
+* Aktualisieren klappt zuverlässig, Pins verschwinden nicht mehr; Einstellungen auch auf Französisch ([93e2b26](https://github.com/tro123N/morphe-patches/commit/93e2b26f555aa8ab9db8819ac089695a2d3de7f2))
+
 ## [2.11.2](https://github.com/tro123N/morphe-patches/compare/v2.11.1...v2.11.2) (2026-12-02)
 
 ### 🐛 Bug Fixes
