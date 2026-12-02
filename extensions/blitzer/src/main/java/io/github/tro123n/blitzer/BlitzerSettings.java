@@ -42,6 +42,19 @@ public final class BlitzerSettings extends Activity {
     }
 
     private int bg() { return dark ? BG_D : BG; }
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Fr.front = true;
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // Back to Maps: the warnings and the card are German again.
+        Fr.front = false;
+    }
+
     private int text() { return dark ? TEXT_D : TEXT; }
     private int summary() { return dark ? SUMMARY_D : SUMMARY; }
 
@@ -49,6 +62,8 @@ public final class BlitzerSettings extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         App.start(this);
+        Fr.ON = BlitzerDe.pref(this, BlitzerDe.KEY_MENU_FR);
+        Fr.front = true;
         // Maps' own theme setting (settings_preference/dark_mode: ON, OFF or FOLLOW_SYSTEM), else the system's.
         String darkMode = getSharedPreferences("settings_preference", MODE_PRIVATE).getString("dark_mode", "FOLLOW_SYSTEM");
         boolean systemNight = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
@@ -934,13 +949,27 @@ public final class BlitzerSettings extends Activity {
 
 
         heading(body, BlitzerDe.t("Sprache", "Language"));
-        Switch german = new Switch(this);
-        german.setChecked(BlitzerDe.pref(this, BlitzerDe.KEY_GERMAN));
-        body.addView(toggleRow("Deutsche Texte", "German texts for Blitzer.de (off: English)", german));
-        german.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
-            BlitzerDe.setNow(this, BlitzerDe.KEY_GERMAN, checked);
+        // Deutsch (default), English, Français: French only for this settings menu; warnings, card and voice stay German.
+        String[] languages = {"Deutsch (Standard)", "English", "Français (Menü / menu)"};
+        int language = !BlitzerDe.pref(this, BlitzerDe.KEY_GERMAN) ? 1 : BlitzerDe.pref(this, BlitzerDe.KEY_MENU_FR) ? 2 : 0;
+        String languageTitle = "Sprache · Language · Langue";
+        LinearLayout languageRow = rowBase(languageTitle, languages[language]);
+        languageRow.setOnClickListener(v -> choose(languageTitle, languages, language, which -> {
+            if (which == language) return;
+            BlitzerDe.prefs(this).edit().putBoolean(BlitzerDe.KEY_MENU_FR, which == 2).apply();
+            Fr.ON = which == 2;
+            BlitzerDe.setNow(this, BlitzerDe.KEY_GERMAN, which != 1);
             recreate();
-        });
+        }));
+        body.addView(languageRow);
+        if (language == 2) {
+            TextView note = new TextView(this);
+            note.setText("Les avertissements, la carte et l’annonce vocale restent en allemand.");
+            note.setTextColor(summary());
+            note.setTextSize(13);
+            note.setPadding(dp(20), 0, dp(20), dp(8));
+            body.addView(note);
+        }
 
 
     }

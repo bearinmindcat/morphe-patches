@@ -21,6 +21,8 @@ public class DownloadTest {
     }
     /** The server cannot be reached: every request fails, what is kept stays as it is. */
     static volatile boolean OFFLINE;
+    /** The next this many requests fail (a dead spot on the way). */
+    static final java.util.concurrent.atomic.AtomicInteger FAIL_NEXT = new java.util.concurrent.atomic.AtomicInteger();
 
     static final List<String> URLS = Collections.synchronizedList(new ArrayList<>());
     static final List<Map<String, Object>> POINTS = Collections.synchronizedList(new ArrayList<>());
@@ -90,6 +92,7 @@ public class DownloadTest {
         public boolean usingProxy() { return false; }
         public int getResponseCode() throws IOException {
             if (OFFLINE) throw new IOException("offline (test)");
+            if (FAIL_NEXT.getAndUpdate(x -> x > 0 ? x - 1 : 0) > 0) throw new java.net.SocketTimeoutException("dropped (test)");
             if (TOO_MANY) { URLS.add(url.toString()); return 429; }
             return 200;
         }
@@ -268,6 +271,33 @@ public class DownloadTest {
         main(BlitzerDe::refreshNow); settle();
         main(() -> f[0] = BlitzerDe.freshness());
         check("groups left: not \"aktuell\" (" + f[0][0] + ")", f[0][0] != BlitzerDe.FRESH_NOW);
+
+        // A dead spot on the way: two requests fail -- tried again in place, loaded anyway, never "offline".
+        LIMIT = 40;
+        FAIL_NEXT.set(2);
+        Map<String, Object> late = pt("9901", lat + hs * 0.7, lng + hw * 0.7, "1");
+        POINTS.add(late);
+        long tap2 = System.currentTimeMillis();
+        main(BlitzerDe::refreshNow); settle();
+        main(() -> refreshed[0] = BlitzerDe.refreshedSince(tap2));
+        check("two dropped requests: loaded anyway, refreshed, no failure left (failures " + get("failures") + ")",
+                stored(lat - hs, lng - hw, lat + hs, lng + hw).contains("1:9901") && refreshed[0] && (Integer) get("failures") == 0 && FAIL_NEXT.get() == 0);
+
+        // An empty answer where points were: kept once (a server hiccup must not wipe the pins), believed the second time.
+        double bl = 52.52, bg = 13.40;
+        set("view", new BlitzerDe.View(bl, bg, zoom, 0, 0, latSpan, lngSpan, android.os.SystemClock.uptimeMillis()));
+        List<Map<String, Object>> four = new ArrayList<>();
+        for (int i = 0; i < 4; i++) four.add(pt(String.valueOf(9800 + i), bl + (i - 1.5) * latSpan * 0.1, bg + (i - 1.5) * lngSpan * 0.1, "1"));
+        POINTS.addAll(four);
+        main(BlitzerDe::refreshNow); settle();
+        double bs = latSpan * 0.5, bw = lngSpan * 0.5;
+        check("four mobile cameras loaded", stored(bl - bs, bg - bw, bl + bs, bg + bw).containsAll(Arrays.asList("1:9800", "1:9801", "1:9802", "1:9803")));
+        POINTS.removeAll(four);
+        main(BlitzerDe::refreshNow); settle();
+        check("answered empty once: they stay", stored(bl - bs, bg - bw, bl + bs, bg + bw).contains("1:9800"));
+        main(BlitzerDe::refreshNow); settle();
+        check("answered empty again: they go", !stored(bl - bs, bg - bw, bl + bs, bg + bw).contains("1:9800"));
+        if (fails > 0) { String lt = BlitzerDe.logText(); System.out.println("LOG:\n" + lt.substring(Math.max(0, lt.length() - 6000))); System.out.println("in view: " + stored(lat - hs, lng - hw, lat + hs, lng + hw).contains("1:9901") + " refreshed " + refreshed[0]); for (String u : URLS.subList(Math.max(0, URLS.size() - 12), URLS.size())) System.out.println(u.replaceAll(".*type=[^&]*", "")); }
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }

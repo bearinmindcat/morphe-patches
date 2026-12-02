@@ -1057,7 +1057,8 @@ final class BlitzerBanner {
             case BlitzerDe.FRESH_NOW:
                 return dot(0xFF34A853, BlitzerDe.t("aktuell", "up to date"));
             case BlitzerDe.FRESH_OLDER:
-                return dot(0xFFF9AB00, BlitzerDe.t("Stand ", "as of ") + BlitzerDe.clock(f[1]));
+                // A few minutes is the refresh's own rhythm (and Blitzer.de's): green; orange once it is really old.
+                return dot(now - f[1] < 10 * 60_000L ? 0xFF34A853 : 0xFFF9AB00, BlitzerDe.t("Stand ", "as of ") + BlitzerDe.clock(f[1]));
             case BlitzerDe.FRESH_LOADING:
                 return dot(0xFF4285F4, BlitzerDe.t("lädt …", "loading …"));
             case BlitzerDe.FRESH_PARTLY:
@@ -1100,6 +1101,14 @@ final class BlitzerBanner {
 
     /** Until when the refresh's result stays on the line under it. */
     private static long statusHold;
+
+    /** The freshness line now, over a held one (the refresh's own words while it waits). */
+    private static void setStatusNow(CardView b, CharSequence text) {
+        long hold = statusHold;
+        statusHold = 0;
+        setStatus(b, text);
+        statusHold = hold;
+    }
 
     private static void setStatus(CardView b, CharSequence text) {
         if (SystemClock.uptimeMillis() < statusHold) return;
@@ -1883,36 +1892,48 @@ final class BlitzerBanner {
         statusHold = SystemClock.uptimeMillis() + 25_000;
         long started = SystemClock.uptimeMillis();
         Runnable check = new Runnable() {
+            /** When the last answer came, and when it was seen to come: progress keeps the refresh waiting. */
+            long answerAt = BlitzerDe.lastAnswerAt(), progressAt = started;
+
             @Override public void run() {
                 if (box.get() != b) return;
-                // Done once what the screen shows was downloaded after the tap (the live sync keeps the queue busy);
-                // offline or at the limit it is not, and the line says why.
+                // Done once every part of what the screen shows (the part the tap asked for) was answered after the tap.
+                // A dead spot or Blitzer.de's limit on the way is waited out: the downloads try again by themselves
+                // (in 5 s, or at once when the network is back) -- up to 90 s while answers keep coming, 30 s without.
+                long up = SystemClock.uptimeMillis(), took = up - started;
+                if (BlitzerDe.lastAnswerAt() != answerAt) {
+                    answerAt = BlitzerDe.lastAnswerAt();
+                    progressAt = up;
+                }
+                boolean done = BlitzerDe.refreshedSince(BlitzerDe.refreshAt);
                 long[] f = BlitzerDe.freshness();
-                boolean failed = f[0] == BlitzerDe.FRESH_OFFLINE || f[0] == BlitzerDe.FRESH_LIMIT;
-                boolean busy = !failed && (!BlitzerDe.refreshedSince(BlitzerDe.refreshAt) || f[0] == BlitzerDe.FRESH_LOADING);
-                long took = SystemClock.uptimeMillis() - started;
-                if (!failed && (busy || took < 800) && took < 20_000) {
+                boolean stuck = f[0] == BlitzerDe.FRESH_OFFLINE || f[0] == BlitzerDe.FRESH_LIMIT;
+                long next = stuck ? f[1] - System.currentTimeMillis() : 0;
+                boolean keepWaiting = !done && took < 90_000 && (up - progressAt < 30_000 || (stuck && next < 20_000 && took < 60_000));
+                if (took < 800 || keepWaiting) {
+                    if (stuck) {
+                        long sec = Math.max(1, (next + 999) / 1000);
+                        setStatusNow(b, dot(0xFF4285F4, f[0] == BlitzerDe.FRESH_LIMIT
+                                ? BlitzerDe.t("Blitzer.de bremst – weiter in ", "Blitzer.de slows down – again in ") + sec + " s"
+                                : BlitzerDe.t("Verbindung hakt – neuer Versuch in ", "connection drops – trying again in ") + sec + " s"));
+                    }
                     BlitzerDe.MAIN.postDelayed(this, 400);
                     return;
                 }
                 if (spin != null) spin.cancel();
                 r.setRotation(0f);
-                // Green only when the freshness line itself says "aktuell" (all of it downloaded whole just now).
-                boolean whole = !failed && !busy && f[0] == BlitzerDe.FRESH_NOW;
-                r.setText(whole ? "✓" : "!");
+                r.setText(done ? "✓" : "!");
                 statusHold = 0;
-                if (whole) {
+                if (done) {
                     setStatus(b, dot(0xFF34A853, BlitzerDe.t("gerade aktualisiert ", "just refreshed ") + BlitzerDe.clock(System.currentTimeMillis())));
                     statusHold = SystemClock.uptimeMillis() + 6000;
-                } else if (busy) {
-                    setStatus(b, dot(0xFFF9AB00, BlitzerDe.t("noch nicht alles geladen", "not all loaded yet")));
-                    statusHold = SystemClock.uptimeMillis() + 6000;
-                } else if (f[0] == BlitzerDe.FRESH_PARTLY) {
-                    setStatus(b, dot(0xFFF9AB00, BlitzerDe.t("geladen, aber nicht alles – näher heran", "loaded, not all – zoom in")));
+                } else if (!stuck) {
+                    setStatus(b, dot(0xFFF9AB00, BlitzerDe.t("noch nicht alles geladen – lädt weiter", "not all loaded yet – still loading")));
                     statusHold = SystemClock.uptimeMillis() + 6000;
                 } else {
-                    setStatus(b, statusLine());   // offline, at the limit, still loading, or as of a time
+                    setStatus(b, statusLine());   // offline or at the limit, with when it tries again
                 }
+                Trace.event("card: refresh " + (done ? "done" : "not done") + " after " + took / 1000 + " s");
                 BlitzerDe.MAIN.postDelayed(() -> { if (box.get() == b) r.setText("⟳"); }, 3000);
                 lastChipUpdate = 0;
                 dataChanged();

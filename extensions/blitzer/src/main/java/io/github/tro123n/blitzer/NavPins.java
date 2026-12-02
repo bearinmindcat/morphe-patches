@@ -47,8 +47,11 @@ final class NavPins {
     private static final int MAX_PROJECTED = 700, MAX_DRAWN = 160;
     /** At most this many closures are drawn, and this many of their points projected a frame. */
     private static final int MAX_LINES = 150, MAX_LINE_POINTS = 6000;
-    /** Without a projected frame for this long, Maps draws the pins (and lines) again. */
-    private static final long STALE_MS = 2500;
+    /**
+     * Without a projected frame for this long, Maps draws the pins (and lines) again. Not sooner: handing them back and
+     * forth makes Maps lay out all its places anew each time, and the pins blink out meanwhile.
+     */
+    private static final long STALE_MS = 6000;
 
     // ---- from the patch -------------------------------------------------------------------
 
@@ -216,6 +219,7 @@ final class NavPins {
     }
 
     private static long hostAskedAt, candidatesAt, failedAt, movedAt;
+    private static int failedInRow;
 
     /** Worker thread, once a frame while the map moves (ten times a second while it stands, once off the screen). */
     private static void tick() {
@@ -246,10 +250,17 @@ final class NavPins {
             } else {
                 state = !BlitzerDe.ON ? "aus" : !Gps.navigatingNow() ? "aus (keine Navigation, keine Linien)" : "aus (Einstellung)";
             }
+            failedInRow = 0;
         } catch (Throwable t) {
-            failedAt = now;
+            // One frame Maps' camera could not be asked (it changes zoom or tilt, its map is set up anew): the pins
+            // drawn last stay, and the next frame asks again. Only failing again and again for a while (40 frames in
+            // a row) is it given a rest of 10 s -- the pins then go back to Maps.
+            if (++failedInRow >= 40) {
+                failedAt = now;
+                failedInRow = 0;
+            }
             state = "Fehler: " + t;
-            BlitzerDe.log("navpins: " + t);
+            if (failedInRow <= 1) BlitzerDe.log("navpins: " + t);
         }
         if (!want && frame.n + frame.segs > 0) {
             frame = Frame.EMPTY;

@@ -91,7 +91,7 @@ public final class BlitzerDe {
             KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel",
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
-            KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn";
+            KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -125,6 +125,11 @@ public final class BlitzerDe {
     static volatile boolean GERMAN = true;
 
     static String t(String de, String en) {
+        // French only on the settings page (main thread while it is in front); warnings, card and voice stay German.
+        if (Fr.ON && Fr.front && Looper.myLooper() == Looper.getMainLooper()) {
+            String f = Fr.get(de);
+            if (f != null) return f;
+        }
         return GERMAN ? de : en;
     }
 
@@ -449,6 +454,7 @@ public final class BlitzerDe {
     private static void read(Context c) {
         SharedPreferences p = prefs(c);
         GERMAN = pref(c, KEY_GERMAN);
+        Fr.ON = pref(c, KEY_MENU_FR);
         ON = enabled(c);
         MAP = ON && pref(c, KEY_MAP);
         NAV_PINS = pref(c, KEY_NAV_PINS);
@@ -1519,15 +1525,26 @@ public final class BlitzerDe {
                     MAIN.postDelayed(BlitzerDe::pump, w.waitMs + 1000);
                     break;
                 } catch (Throwable t) {
-                    failures = Math.min(failures + 1, 7);
-                    long backoff = Math.min(30 * 60_000L, 30_000L << (failures - 1));
+                    // Each request was tried three times already (answer): the network is gone for a moment (a tunnel,
+                    // a dead spot). Soon again -- 5 s, 10, 20, 40, 1 min, 2, 3, at most 5 -- and at once when Android
+                    // says the network is back (watchNetwork). The box asked comes first again; only after three
+                    // failures in a row is the queue worked out anew.
+                    failures = Math.min(failures + 1, BACKOFF_S.length);
+                    long backoff = BACKOFF_S[failures - 1] * 1000L;
                     String why = t.getClass().getSimpleName() + ": " + t.getMessage();
                     lastError = why.length() > 200 ? why.substring(0, 200) + "..." : why;
-                    log("failed: " + why);
+                    log("failed: " + why + ", again in " + backoff / 1000 + " s");
                     retryAt = System.currentTimeMillis() + backoff;
-                    dropAll();
-                    MAIN.postDelayed(BlitzerDe::pump, backoff + 1000);
-                    redraw();
+                    if (failures >= 3) {
+                        dropAll();
+                        redraw();
+                    } else {
+                        synchronized (QUEUE) {
+                            QUEUE.add(wk);
+                        }
+                        BlitzerBanner.dataChanged();
+                    }
+                    MAIN.postDelayed(BlitzerDe::pump, backoff + 500);
                     break;
                 } finally {
                     asking = null;
@@ -1656,17 +1673,54 @@ public final class BlitzerDe {
             for (double[] q : quarters) push(j, q, wk.depth + 1);
             return;
         }
-        long gap = (j.family == F_FIXED ? 2 * GAP_MS : GAP_MS) - (SystemClock.uptimeMillis() - lastSent);
-        if (gap > 0) Thread.sleep(gap);
-        lastSent = SystemClock.uptimeMillis();
-        SENT.addLast(System.currentTimeMillis());
         String url = API + "?type=" + types(j.family) + "&z=18&box=" + String.format(Locale.ROOT, "%.6f,%.6f,%.6f,%.6f", s, w, n, e);
-        String body = get(url).trim();
-        if (!body.startsWith("{")) throw new IOException("not JSON: " + snippet(body));
-        JSONObject root = new JSONObject(body);
-        // An empty box answers "pois": null.
-        if (root.optJSONArray("pois") == null && !body.contains("\"pois\"")) throw new IOException("no pois in answer: " + snippet(body));
+        // Up to three tries, 1 s and 3 s apart: a dropped connection, a timeout, a server hiccup or a broken answer
+        // on the way is common in a car; only what fails three times counts as failed.
+        String body = null;
+        JSONObject root = null;
+        for (int attempt = 1; ; attempt++) {
+            long gap = (attempt > 1 ? (attempt == 2 ? 1000 : 3000) : j.family == F_FIXED ? 2 * GAP_MS : GAP_MS) - (SystemClock.uptimeMillis() - lastSent);
+            if (gap > 0) Thread.sleep(gap);
+            lastSent = SystemClock.uptimeMillis();
+            SENT.addLast(System.currentTimeMillis());
+            try {
+                body = get(url).trim();
+                if (!body.startsWith("{")) throw new IOException("not JSON: " + snippet(body));
+                root = new JSONObject(body);
+                // An empty box answers "pois": null.
+                if (root.optJSONArray("pois") == null && !body.contains("\"pois\"")) throw new IOException("no pois in answer: " + snippet(body));
+                break;
+            } catch (Wait wait) {
+                throw wait;
+            } catch (Exception x) {
+                String m = String.valueOf(x.getMessage());
+                boolean refused = m.startsWith("HTTP 4") && !m.startsWith("HTTP 408");
+                if (refused || attempt >= 3 || !ON) throw x;
+                log("try " + attempt + " failed (" + x.getClass().getSimpleName() + ": " + snippet(m) + "), again");
+            }
+        }
         JSONArray pois = root.optJSONArray("pois");
+        // An empty answer for a box that held points of these kinds is believed only when a second one says so too
+        // (a few minutes later): until then they stay -- a server hiccup does not wipe the pins.
+        boolean keepOld = false;
+        String emptyKey = j.family + ":" + cellKey((long) Math.floor((mLat + 90) / CELL), (long) Math.floor((mLng + 180) / CELL));
+        if (pois == null || pois.length() == 0) {
+            int had = storedIn(new double[]{s, w, n, e}, types(j.family));
+            if (had >= 3) {
+                Long seen = EMPTY_SEEN.get(emptyKey);
+                long now = System.currentTimeMillis();
+                if (seen == null || now - seen > 30 * 60_000L) {
+                    if (EMPTY_SEEN.size() > 5_000) EMPTY_SEEN.clear();
+                    EMPTY_SEEN.put(emptyKey, now);
+                    keepOld = true;
+                    log("empty answer where " + had + " points were: kept until a second answer says so");
+                } else {
+                    EMPTY_SEEN.remove(emptyKey);
+                }
+            }
+        } else {
+            EMPTY_SEEN.remove(emptyKey);
+        }
         List<Cam> got = new ArrayList<>();
         boolean[] grouped = new boolean[4];
         int groupedCount = 0;
@@ -1710,7 +1764,7 @@ public final class BlitzerDe {
             }
             if (deepest) GROUPED_LEFT.addAndGet(groupedCount);
         }
-        store(j, whole, part, got, touched);
+        store(j, whole, part, got, touched, keepOld);
         if (groupedCount > 0 && !deepest) for (int q = 0; q < 4; q++) if (grouped[q]) push(j, quarters[q], wk.depth + 1);
     }
 
@@ -1726,14 +1780,36 @@ public final class BlitzerDe {
         return b.toString();
     }
 
-    /** An answer stored: [whole] boxes replace what was there, [part] boxes only add. */
-    private static void store(Job j, List<double[]> whole, List<double[]> part, List<Cam> got, Set<Long> touched) {
+    /** Boxes answered empty once where points were (EMPTY_SEEN), by family and middle cell, with when. */
+    private static final Map<String, Long> EMPTY_SEEN = new ConcurrentHashMap<>();
+
+    /** How many stored points of [types] (comma separated codes) lie in [r]. */
+    private static int storedIn(double[] r, String types) {
+        Set<String> codes = new HashSet<>(java.util.Arrays.asList(types.split(",")));
+        long a = tile(r[0], r[1]), b = tile(r[2] - 1e-9, r[3] - 1e-9);
+        if (((b >>> 32) - (a >>> 32) + 1) * ((b & 0xffffffffL) - (a & 0xffffffffL) + 1) > 64) return 0;
+        int n = 0;
+        for (long y = a >>> 32; y <= b >>> 32; y++) {
+            for (long x = a & 0xffffffffL; x <= (b & 0xffffffffL); x++) {
+                long key = y << 32 | x;
+                List<Cam> cams = TILES.containsKey(key) ? TILES.get(key) : FTILES.get(key);
+                for (List<Cam> list : java.util.Arrays.asList(cams, HTILES.get(key))) {
+                    if (list == null) continue;
+                    for (Cam cam : list) if (codes.contains(cam.code) && inside(r, cam.lat, cam.lng)) n++;
+                }
+            }
+        }
+        return n;
+    }
+
+    /** An answer stored: [whole] boxes replace what was there ([keepOld]: only add, an empty answer not believed yet), [part] boxes only add. */
+    private static void store(Job j, List<double[]> whole, List<double[]> part, List<Cam> got, Set<Long> touched, boolean keepOld) {
         if (j.collect != null) {
             for (Cam cam : got) if (insideAny(whole, cam) || insideAny(part, cam)) j.collect.add(cam);
             return;
         }
         Set<String> codes = new HashSet<>(java.util.Arrays.asList(types(j.family).split(",")));
-        for (double[] r : whole) replace(r, codes, got, true, touched);
+        for (double[] r : whole) replace(r, codes, got, !keepOld, touched);
         for (double[] r : part) replace(r, codes, got, false, touched);
         long now = System.currentTimeMillis();
         if (j.kind != K_TILES && j.kind != K_STEER) {
@@ -1831,8 +1907,9 @@ public final class BlitzerDe {
     private static String get(String url) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
         try {
-            http.setConnectTimeout(15000);
-            http.setReadTimeout(30000);
+            // Short: a request that hangs in a dead spot is tried again (answer), not waited for half a minute.
+            http.setConnectTimeout(8000);
+            http.setReadTimeout(15000);
             http.setRequestMethod("GET");
             http.setRequestProperty("User-Agent", AGENT);
             http.setRequestProperty("Accept", "application/json, text/plain, */*");
@@ -3732,6 +3809,7 @@ public final class BlitzerDe {
     /** From SpeedCameras' lifecycle (main thread): the screen the cards go on; background warnings when the last one goes. */
     static void activity(Activity a, boolean resumed) {
         BlitzerBanner.activity(a, resumed);
+        if (resumed) watchNetwork(a);
         if (resumed) {
             // The screen-off guard starts while Maps is in front (Android allows it from here, location included).
             if (Pocket.on()) Pocket.mapsInFront(a);
@@ -3740,6 +3818,33 @@ public final class BlitzerDe {
             if (BlitzerService.running && BlitzerService.guard) Pocket.mapsLeft();
             else if (SERVICE && !Gps.navigatingNow()) BlitzerService.start(a, false);
         }
+    }
+
+    /** Seconds to wait after the 1st, 2nd, ... failed request in a row. */
+    private static final long[] BACKOFF_S = {5, 10, 20, 40, 60, 120, 180, 300};
+    private static boolean netWatched;
+
+    /** Android's network back (out of a tunnel, wifi to mobile): what failed is asked again at once, not after its wait. */
+    static void watchNetwork(Context c) {
+        if (netWatched || android.os.Build.VERSION.SDK_INT < 24) return;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) c.getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(android.net.Network n) {
+                    MAIN.postDelayed(BlitzerDe::networkBack, 1500);
+                }
+            });
+            netWatched = true;
+        } catch (Throwable t) {
+            log("network watch: " + t);
+        }
+    }
+
+    private static void networkBack() {
+        if (!ON || retryAt <= System.currentTimeMillis() || budgetPause || (lastError != null && lastError.startsWith("HTTP 429"))) return;
+        log("network back: asking again now");
+        retryNow();
     }
 
     /** Tapped on the page: ask again now. */
@@ -3773,8 +3878,27 @@ public final class BlitzerDe {
             boxes.add(new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng});
         }
         for (double[] b : boxes) expire(b);
+        // Farther out than a city the view is not asked for by itself (only its whole squares, slowly): the tap asks
+        // for what comes and goes in it now, two levels of quarters deep (Blitzer.de's groups left beyond that are added
+        // as they come) -- quick enough to be done in half a minute, and what the check below waits for.
+        if (v != null && v.zoom < LIVE_ZOOM && !boxes.isEmpty()) {
+            long now = System.currentTimeMillis();
+            double[] cells = staleCells(boxes.get(0), false, 1, now);
+            if (cells != null) {
+                int family = LIVE ? F_LIVE : F_ALL;
+                markPending(cells, family, now + 180_000L);
+                List<Job> add = new ArrayList<>();
+                add.add(new Job(family, P_VIEW, K_VIEW, cells, 2, -1));
+                enqueue(add);
+            }
+        }
         log("refresh now");
         retryNow();
+    }
+
+    /** When the last request was answered (System.currentTimeMillis(), 0: none yet): the card's refresh sees progress. */
+    static long lastAnswerAt() {
+        return lastSuccess;
     }
 
     /** What comes and goes in the cells of [box] is wanted again: asked for at the next pump. */
@@ -3817,6 +3941,7 @@ public final class BlitzerDe {
         double[] near = nearBox();
         View v = currentView();
         if (v != null) {
+            // The part of the view the tap asked for (refreshNow: at most about 90 km across).
             double hs = Math.min(0.4, v.latSpan * 0.5), hw = Math.min(0.6, v.lngSpan * 0.5);
             near = new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw};
         }
@@ -3921,13 +4046,16 @@ public final class BlitzerDe {
         freshNever = nNever;
         freshPartly = nPartly;
         freshPending = nPending;
-        // Every cell downloaded whole within two minutes: "aktuell", true even while the next refresh runs.
-        boolean complete = !never && !partly && !onItsWay && oldest != Long.MAX_VALUE;
+        // Every cell downloaded whole within two minutes: "aktuell", true even while the next refresh runs. A few cells
+        // (a tenth at most) where Blitzer.de still grouped points at the deepest level asked do not make it "partly":
+        // everything else of the view is there, and those groups are not wrong, only not opened up.
+        boolean fewGroups = partly && nPartly * 10 <= nCells;
+        boolean complete = !never && (!partly || fewGroups) && !onItsWay && oldest != Long.MAX_VALUE;
         if (complete && now - oldest < FRESH_MS) return new long[]{FRESH_NOW, oldest};
         if (loading || onItsWay) return new long[]{FRESH_LOADING, 0};
         // A part never asked for yet, the map just moved there: it is about to be.
         if (never && !partly && v != null && SystemClock.uptimeMillis() - v.at < 2000) return new long[]{FRESH_LOADING, 0};
-        if (never || partly) return new long[]{FRESH_PARTLY, oldest == Long.MAX_VALUE ? 0 : oldest};
+        if (never || (partly && !fewGroups)) return new long[]{FRESH_PARTLY, oldest == Long.MAX_VALUE ? 0 : oldest};
         return new long[]{FRESH_OLDER, oldest};
     }
 

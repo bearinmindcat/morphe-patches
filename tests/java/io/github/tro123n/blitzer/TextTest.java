@@ -32,6 +32,18 @@ public class TextTest {
 
         DownloadTest.check("closure date, end of day", BlitzerText.date("2099-12-31", true) > BlitzerText.date("2099-12-31", false));
         DownloadTest.check("delay: 762 s is +12 Min. (whole minutes), under a minute nothing", BlitzerText.delay(762, true).equals("+12 Min.") && BlitzerText.delay(40, true).isEmpty());
+        // French settings menu: every text translated, only while the settings page is in front, German otherwise.
+        DownloadTest.check("French: all settings texts", Fr.size() >= 480 && "Langue".equals(Fr.get("Sprache")));
+        boolean german = BlitzerDe.GERMAN;
+        BlitzerDe.GERMAN = true;
+        Fr.ON = true;
+        Fr.front = false;
+        DownloadTest.check("French off the settings page: German", BlitzerDe.t("Sprache", "Language").equals("Sprache"));
+        Fr.ON = false;
+        Fr.front = true;
+        DownloadTest.check("French not chosen: German", BlitzerDe.t("Sprache", "Language").equals("Sprache"));
+        Fr.front = false;
+        BlitzerDe.GERMAN = german;
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);
     }

@@ -79,6 +79,8 @@ private val blitzerManifestPatch = resourcePatch(description = "Declares Blitzer
             for (p in listOf(
                 "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_LOCATION", "android.permission.VIBRATE",
                 "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.INTERNET",
+                // Asked again at once when the network is back (out of a tunnel).
+                "android.permission.ACCESS_NETWORK_STATE",
                 // The screen-off guard keeps the phone awake for its warnings while driving.
                 "android.permission.WAKE_LOCK",
             )) {
