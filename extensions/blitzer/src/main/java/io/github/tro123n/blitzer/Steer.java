@@ -720,28 +720,12 @@ public final class Steer {
                 Activity a = BlitzerBanner.mapsNow();
                 Context c = a != null ? a : App.context();
                 if (c == null) throw new IllegalStateException("no context");
-                // Maps' navigation link; where this Maps has none, its directions link that starts navigating.
-                String[] links = {
-                        String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f&mode=d", t.end[0], t.end[1]),
-                        String.format(Locale.ROOT, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f&travelmode=driving&dir_action=navigate", t.end[0], t.end[1]),
-                };
-                Throwable failed = null;
-                boolean started = false;
-                for (String link : links) {
-                    try {
-                        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(link));
-                        i.setPackage(c.getPackageName());
-                        i.putExtra("noconfirm", true);
-                        if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        c.startActivity(i);
-                        BlitzerDe.log("steer: navigation again through " + link.substring(0, link.indexOf(':')));
-                        started = true;
-                        break;
-                    } catch (Throwable e) {
-                        failed = e;
-                    }
-                }
-                if (!started) throw failed != null ? new IllegalStateException(failed) : new IllegalStateException("no link");
+                // Maps' own navigation link (MapsActivity takes it), to this Maps itself.
+                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f&mode=d", t.end[0], t.end[1])));
+                i.setPackage(c.getPackageName());
+                i.putExtra("noconfirm", true);
+                if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                c.startActivity(i);
                 Trace.event("steer: navigation started again around the closure");
                 tell(BlitzerDe.t("Neue Route um die Sperrung wird berechnet …", "Working out a route around the closure …"));
             } catch (Throwable e) {
