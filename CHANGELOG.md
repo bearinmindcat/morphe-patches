@@ -1,3 +1,9 @@
+## [2.10.1](https://github.com/tro123N/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* „Hier melden“ erscheint im Kästchen oben rechts statt am Finger ([5f5620c](https://github.com/tro123N/morphe-patches/commit/5f5620c0135ae2ba89503c4fd27798b64153f9fc))
+
 ## [2.10.0](https://github.com/tro123N/morphe-patches/compare/v2.9.0...v2.10.0) (2026-12-02)
 
 ### ✨ New Features
