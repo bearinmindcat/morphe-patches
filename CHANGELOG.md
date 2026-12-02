@@ -1,3 +1,9 @@
+## [2.10.0](https://github.com/tro123N/morphe-patches/compare/v2.9.0...v2.10.0) (2026-12-02)
+
+### ✨ New Features
+
+* Einstellung „Melden über“ – WhatsApp oder Telegram als Standard ([df479ac](https://github.com/tro123N/morphe-patches/commit/df479ac53adfa9294f6a43576ceb58387055910f))
+
 ## [2.9.0](https://github.com/tro123N/morphe-patches/compare/v2.8.5...v2.9.0) (2026-12-02)
 
 ### ✨ New Features
