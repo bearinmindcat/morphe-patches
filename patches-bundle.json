@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T15:58:45",
-  "description": "## [2.11.1](https://github.com/tro123N/morphe-patches/compare/v2.11.0...v2.11.1) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* kein Ruckeln mehr in der Navigation ([2ab30c1](https://github.com/tro123N/morphe-patches/commit/2ab30c1400e7be50541572e5354aae7752ef508d))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.11.1/patches-2.11.1.mpp",
+  "created_at": "2026-12-02T19:22:02",
+  "description": "## [2.11.2](https://github.com/tro123N/morphe-patches/compare/v2.11.1...v2.11.2) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* Bildrate in der Navigation – Kästchen bleibt ruhig, Messung und Ursache in der Diagnose ([5122066](https://github.com/tro123N/morphe-patches/commit/5122066d7d2822527d2833c3ab097c0c4ecf5763))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.11.2/patches-2.11.2.mpp",
   "signature_download_url": "",
-  "version": "2.11.1"
+  "version": "2.11.2"
 }

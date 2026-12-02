@@ -1,3 +1,9 @@
+## [2.11.2](https://github.com/tro123N/morphe-patches/compare/v2.11.1...v2.11.2) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* Bildrate in der Navigation – Kästchen bleibt ruhig, Messung und Ursache in der Diagnose ([5122066](https://github.com/tro123N/morphe-patches/commit/5122066d7d2822527d2833c3ab097c0c4ecf5763))
+
 ## [2.11.1](https://github.com/tro123N/morphe-patches/compare/v2.11.0...v2.11.1) (2026-12-02)
 
 ### 🐛 Bug Fixes
