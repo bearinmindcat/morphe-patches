@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T10:48:14",
-  "description": "## [2.10.1](https://github.com/tro123N/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-02)\n\n### 🐛 Bug Fixes\n\n* „Hier melden“ erscheint im Kästchen oben rechts statt am Finger ([5f5620c](https://github.com/tro123N/morphe-patches/commit/5f5620c0135ae2ba89503c4fd27798b64153f9fc))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.10.1/patches-2.10.1.mpp",
+  "created_at": "2026-12-02T13:27:31",
+  "description": "## [2.11.0](https://github.com/tro123N/morphe-patches/compare/v2.10.1...v2.11.0) (2026-12-02)\n\n### ✨ New Features\n\n* Vibrationswarnung bei Bildschirm aus, schlaueres Kästchen, keine Sperrung ohne Route ([3999db8](https://github.com/tro123N/morphe-patches/commit/3999db8ce3197a3b5ebab00a1282860987b86cab))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.11.0/patches-2.11.0.mpp",
   "signature_download_url": "",
-  "version": "2.10.1"
+  "version": "2.11.0"
 }

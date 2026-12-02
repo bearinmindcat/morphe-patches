@@ -1,3 +1,9 @@
+## [2.11.0](https://github.com/tro123N/morphe-patches/compare/v2.10.1...v2.11.0) (2026-12-02)
+
+### ✨ New Features
+
+* Vibrationswarnung bei Bildschirm aus, schlaueres Kästchen, keine Sperrung ohne Route ([3999db8](https://github.com/tro123N/morphe-patches/commit/3999db8ce3197a3b5ebab00a1282860987b86cab))
+
 ## [2.10.1](https://github.com/tro123N/morphe-patches/compare/v2.10.0...v2.10.1) (2026-12-02)
 
 ### 🐛 Bug Fixes
