@@ -551,22 +551,33 @@ final class Report {
             body.addView(preview);
             updatePreview();
 
-            // How: the messengers first (the ones on this phone in colour), then the hotline and the text itself.
+            // How it goes out. The chosen messenger (settings) is the one big button; "ask each time" shows both.
             boolean wa = installed(a, "com.whatsapp") || installed(a, "com.whatsapp.w4b");
             boolean tg = installed(a, "org.telegram.messenger");
-            LinearLayout row1 = new LinearLayout(a);
-            row1.setOrientation(LinearLayout.HORIZONTAL);
-            TextView bw = button(a, "WhatsApp", wa || !tg ? 0xFF25D366 : 0xFF3C4043, wa || !tg);
-            bw.setOnClickListener(v -> send(0));
-            TextView bt = button(a, "Telegram", tg || !wa ? 0xFF2AABEE : 0xFF3C4043, tg || !wa);
-            bt.setOnClickListener(v -> send(1));
-            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(a, 48), 1f);
-            l1.rightMargin = dp(a, 10);
-            row1.addView(bw, l1);
-            row1.addView(bt, new LinearLayout.LayoutParams(0, dp(a, 48), 1f));
+            int channel = BlitzerDe.REPORT_CHANNEL;
             LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             r1.topMargin = dp(a, 14);
-            body.addView(row1, r1);
+            if (channel == 1 || channel == 2) {
+                // One messenger chosen: it alone, full width.
+                boolean whats = channel == 1;
+                TextView one = button(a, whats ? "WhatsApp" : "Telegram", whats ? 0xFF25D366 : 0xFF2AABEE, true);
+                one.setOnClickListener(v -> send(whats ? 0 : 1));
+                LinearLayout.LayoutParams ol = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48));
+                ol.topMargin = dp(a, 14);
+                body.addView(one, ol);
+            } else {
+                LinearLayout row1 = new LinearLayout(a);
+                row1.setOrientation(LinearLayout.HORIZONTAL);
+                TextView bw = button(a, "WhatsApp", wa || !tg ? 0xFF25D366 : 0xFF3C4043, wa || !tg);
+                bw.setOnClickListener(v -> send(0));
+                TextView bt = button(a, "Telegram", tg || !wa ? 0xFF2AABEE : 0xFF3C4043, tg || !wa);
+                bt.setOnClickListener(v -> send(1));
+                LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(a, 48), 1f);
+                l1.rightMargin = dp(a, 10);
+                row1.addView(bw, l1);
+                row1.addView(bt, new LinearLayout.LayoutParams(0, dp(a, 48), 1f));
+                body.addView(row1, r1);
+            }
             LinearLayout row2 = new LinearLayout(a);
             row2.setOrientation(LinearLayout.HORIZONTAL);
             TextView bc = button(a, "📞 " + BlitzerDe.t("Hotline (gratis)", "Hotline (free)"), 0xFF3C4043, false);

@@ -514,6 +514,7 @@ public final class BlitzerSettings extends Activity {
                         "Hold the map anywhere and \"📣 Report here\" comes up: pick a camera, police or a hazard, and the report goes with a "
                                 + "link to the spot to Blitzer.de's traffic desk -- by WhatsApp, Telegram or the free hotline, as blitzer.de/melden "
                                 + "describes. No Blitzer.de app needed; you send it yourself. Where you are: \"📣 Report\" on the card"));
+        blitzerChoice(body, BlitzerDe.KEY_REPORT_CHANNEL, BlitzerDe.t("Melden über", "Report via"), BlitzerDe.reportChannelLabels(), 0);
         blitzerMask(body, BlitzerDe.KEY_SHOW, BlitzerDe.t("Blitzer-Arten", "Camera kinds"), BlitzerDe.kindLabels(), BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL);
         blitzerChoice(body, BlitzerDe.KEY_MAX_AGE, BlitzerDe.t("Alte Meldungen", "Old reports"), BlitzerDe.maxAgeLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_CONFIRMED, BlitzerDe.t("Nur bestätigte Meldungen", "Only confirmed reports"),

@@ -88,7 +88,7 @@ public final class BlitzerDe {
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
             KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look",
-            KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold";
+            KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -170,6 +170,11 @@ public final class BlitzerDe {
 
     static String[] cardLookLabels() {
         return new String[]{t("Automatisch (wie Maps)", "Automatic (like Maps)"), t("Dunkel (wie immer)", "Dark (as always)"), t("Hell", "Light")};
+    }
+
+    /** Which messenger a report goes to Blitzer.de's traffic desk through (0: ask each time, with both buttons). */
+    static String[] reportChannelLabels() {
+        return new String[]{t("Jedes Mal fragen", "Ask each time"), t("WhatsApp", "WhatsApp"), t("Telegram", "Telegram")};
     }
 
     static String[] sizeLabels() {
@@ -289,6 +294,8 @@ public final class BlitzerDe {
     static volatile boolean PIN_DETAILS = true;
     /** Held on the map: "Hier melden" comes up there (PinTaps, Report). */
     static volatile boolean REPORT_HOLD = true;
+    /** Which messenger a report goes through: 0 ask (both buttons), 1 WhatsApp first, 2 Telegram first. */
+    static volatile int REPORT_CHANNEL;
     /** The card's look: 0 automatic (dark in Maps' dark mode and while navigating), 1 dark and see-through as it always was (the default), 2 light. */
     static volatile int CARD_LOOK;
     /** Until when closures are steered around though the setting is off: the card's button was tapped. */
@@ -496,6 +503,7 @@ public final class BlitzerDe {
         CARD_BURST = pref(c, KEY_CARD_BURST);
         PIN_DETAILS = pref(c, KEY_PIN_DETAILS);
         REPORT_HOLD = pref(c, KEY_REPORT_HOLD);
+        REPORT_CHANNEL = choice(c, KEY_REPORT_CHANNEL, 3, 0);
         CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 1);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
