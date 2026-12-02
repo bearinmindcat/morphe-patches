@@ -1,3 +1,10 @@
+## [2.8.4](https://github.com/tro123N/morphe-patches/compare/v2.8.3...v2.8.4) (2026-12-02)
+
+### 🐛 Bug Fixes
+
+* „Sperrung umfahren“ in der Navigation, Pins antippen zeigt Infos, Kästchen wieder dunkel ([bf08698](https://github.com/tro123N/morphe-patches/commit/bf08698c0db394f106439664602fd2774d3b688f))
+* Navigation neu starten nur über Maps' eigenen Navigationslink ([6b8b50b](https://github.com/tro123N/morphe-patches/commit/6b8b50b82bf7c0ed1c0bd46f4822b3694be90996))
+
 ## [2.8.3](https://github.com/tro123N/morphe-patches/compare/v2.8.2...v2.8.3) (2026-12-01)
 
 ### 🐛 Bug Fixes
