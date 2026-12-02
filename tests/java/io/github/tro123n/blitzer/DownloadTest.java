@@ -226,6 +226,48 @@ public class DownloadTest {
         final String[] line = new String[1];
         main(() -> line[0] = BlitzerDe.loadLine());
         check("button line: " + line[0], line[0] != null && line[0].startsWith("✓"));
+        final long[][] f = new long[1][];
+        main(() -> f[0] = BlitzerDe.freshness());
+        check("green \"aktuell\" right after a whole download", f[0][0] == BlitzerDe.FRESH_NOW);
+
+        // Three minutes later, nothing new: no longer "aktuell", but the time of the oldest part.
+        @SuppressWarnings("unchecked") Map<Long, Long> wholeAll = (Map<Long, Long>) get("WHOLE_ALL"), wholeLive = (Map<Long, Long>) get("WHOLE_LIVE");
+        Map<Long, Long> keepAll = new HashMap<>(wholeAll), keepLive = new HashMap<>(wholeLive);
+        for (Map.Entry<Long, Long> e : wholeAll.entrySet()) e.setValue(e.getValue() - 180_000L);
+        for (Map.Entry<Long, Long> e : wholeLive.entrySet()) e.setValue(e.getValue() - 180_000L);
+        main(() -> f[0] = BlitzerDe.freshness());
+        check("three minutes old: \"Stand\", not \"aktuell\" (" + f[0][0] + ")", f[0][0] == BlitzerDe.FRESH_OLDER && System.currentTimeMillis() - f[0][1] >= 170_000L);
+        // What comes and goes fresh, but everything else overdue: not "aktuell" either.
+        for (Map.Entry<Long, Long> e : wholeLive.entrySet()) e.setValue(System.currentTimeMillis());
+        for (Map.Entry<Long, Long> e : wholeAll.entrySet()) e.setValue(System.currentTimeMillis() - 30 * 60_000L);
+        main(() -> f[0] = BlitzerDe.freshness());
+        check("everything else overdue: not \"aktuell\" (" + f[0][0] + ")", f[0][0] != BlitzerDe.FRESH_NOW);
+        wholeAll.clear(); wholeAll.putAll(keepAll); wholeLive.clear(); wholeLive.putAll(keepLive);
+
+        // Offline: a refresh fails -- never "aktuell", and no "refreshed".
+        OFFLINE = true;
+        long tapped = System.currentTimeMillis();
+        main(BlitzerDe::refreshNow);
+        long t1 = System.currentTimeMillis();
+        while (System.currentTimeMillis() - t1 < 15_000) {
+            main(() -> f[0] = BlitzerDe.freshness());
+            if (f[0][0] == BlitzerDe.FRESH_OFFLINE) break;
+            Thread.sleep(100);
+        }
+        check("offline: says so (" + f[0][0] + ")", f[0][0] == BlitzerDe.FRESH_OFFLINE);
+        final boolean[] refreshed = new boolean[1];
+        main(() -> refreshed[0] = BlitzerDe.refreshedSince(tapped));
+        check("offline: not refreshed", !refreshed[0]);
+        OFFLINE = false;
+        set("retryAt", 0L);
+
+        // Too dense for Blitzer.de to list (groups left at the deepest box): "nicht alles geladen", never "aktuell".
+        LIMIT = 1;
+        for (int i = 0; i < 400; i++) POINTS.add(pt(String.valueOf(50_000 + i), lat + rnd.nextGaussian() * 0.002, lng + rnd.nextGaussian() * 0.002, "107"));
+        wholeAll.clear(); wholeLive.clear();
+        main(BlitzerDe::refreshNow); settle();
+        main(() -> f[0] = BlitzerDe.freshness());
+        check("groups left: not \"aktuell\" (" + f[0][0] + ")", f[0][0] != BlitzerDe.FRESH_NOW);
         System.out.println(fails == 0 ? "ALL PASSED" : fails + " FAILED");
         System.exit(fails == 0 ? 0 : 1);
     }

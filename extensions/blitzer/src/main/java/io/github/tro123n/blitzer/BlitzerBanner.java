@@ -711,22 +711,38 @@ final class BlitzerBanner {
         return TextUtils.join(sep, parts);
     }
 
-    /** The line under it: muted until when, else how fresh the data is -- a dot in green, yellow, blue or red. */
+    /**
+     * The line under it: muted until when, else how fresh what the card shows is (BlitzerDe.freshness) -- green
+     * "aktuell" only when all of it was downloaded whole within two minutes; yellow with the time of its oldest part,
+     * or where Blitzer.de still groups points; blue while loading; red offline.
+     */
     private static CharSequence statusLine() {
         if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) {
             return dot(0xFFF9AB00, "🔇 " + BlitzerDe.t("stumm bis ", "muted until ") + BlitzerDe.clock(BlitzerDe.MUTED_UNTIL));
         }
-        String load = BlitzerDe.loadLine();
-        if (load == null || load.isEmpty()) return "";
-        if (load.startsWith("✓ ")) {
-            String rest = load.substring(2);
-            boolean fresh = rest.equals(BlitzerDe.t("aktuell", "up to date"));
-            return dot(fresh ? 0xFF34A853 : 0xFFF9AB00, fresh ? rest : BlitzerDe.t("Stand ", "as of ") + rest);
+        long[] f = BlitzerDe.freshness();
+        long now = System.currentTimeMillis();
+        switch ((int) f[0]) {
+            case BlitzerDe.FRESH_NOW:
+                return dot(0xFF34A853, BlitzerDe.t("aktuell", "up to date"));
+            case BlitzerDe.FRESH_OLDER:
+                return dot(0xFFF9AB00, BlitzerDe.t("Stand ", "as of ") + BlitzerDe.clock(f[1]));
+            case BlitzerDe.FRESH_LOADING:
+                return dot(0xFF4285F4, BlitzerDe.t("lädt …", "loading …"));
+            case BlitzerDe.FRESH_PARTLY:
+                return dot(0xFFF9AB00, BlitzerDe.t("nicht alles geladen – näher heran", "not all loaded – zoom in"));
+            case BlitzerDe.FRESH_FAR:
+                return dot(0xFF9AA0A6, BlitzerDe.t("zum Laden näher heranzoomen", "zoom in to load"));
+            case BlitzerDe.FRESH_LIMIT:
+            case BlitzerDe.FRESH_OFFLINE: {
+                long sec = Math.max(1, (f[1] - now + 999) / 1000);
+                String in = sec < 60 ? sec + " s" : (sec + 59) / 60 + " min";
+                return f[0] == BlitzerDe.FRESH_LIMIT ? dot(0xFFF9AB00, BlitzerDe.t("Limit, weiter in ", "limit, again in ") + in)
+                        : dot(0xFFEA4335, BlitzerDe.t("offline, neu in ", "offline, again in ") + in);
+            }
+            default:
+                return "";
         }
-        if (load.startsWith("⟳ ")) return dot(0xFF4285F4, load.substring(2));
-        if (load.startsWith("⏸ ")) return dot(0xFFF9AB00, load.substring(2));
-        if (load.startsWith("⚠️ ")) return dot(0xFFEA4335, load.substring(3));
-        return load;
     }
 
     private static CharSequence dot(int color, String text) {
@@ -1043,20 +1059,34 @@ final class BlitzerBanner {
         Runnable check = new Runnable() {
             @Override public void run() {
                 if (box.get() != b) return;
-                // Done once what the screen shows was downloaded after the tap (the live sync keeps the queue busy).
-                boolean busy = !BlitzerDe.refreshedSince(BlitzerDe.refreshAt);
+                // Done once what the screen shows was downloaded after the tap (the live sync keeps the queue busy);
+                // offline or at the limit it is not, and the line says why.
+                long[] f = BlitzerDe.freshness();
+                boolean failed = f[0] == BlitzerDe.FRESH_OFFLINE || f[0] == BlitzerDe.FRESH_LIMIT;
+                boolean busy = !failed && (!BlitzerDe.refreshedSince(BlitzerDe.refreshAt) || f[0] == BlitzerDe.FRESH_LOADING);
                 long took = SystemClock.uptimeMillis() - started;
-                if ((busy || took < 800) && took < 20_000) {
+                if (!failed && (busy || took < 800) && took < 20_000) {
                     BlitzerDe.MAIN.postDelayed(this, 400);
                     return;
                 }
                 if (spin != null) spin.cancel();
                 r.setRotation(0f);
-                r.setText(busy ? "!" : "✓");
+                // Green only when the freshness line itself says "aktuell" (all of it downloaded whole just now).
+                boolean whole = !failed && !busy && f[0] == BlitzerDe.FRESH_NOW;
+                r.setText(whole ? "✓" : "!");
                 statusHold = 0;
-                setStatus(b, busy ? dot(0xFFF9AB00, BlitzerDe.t("noch nicht alles geladen", "not all loaded yet"))
-                        : dot(0xFF34A853, BlitzerDe.t("aktualisiert ", "refreshed ") + new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date())));
-                statusHold = SystemClock.uptimeMillis() + 6000;
+                if (whole) {
+                    setStatus(b, dot(0xFF34A853, BlitzerDe.t("gerade aktualisiert ", "just refreshed ") + BlitzerDe.clock(System.currentTimeMillis())));
+                    statusHold = SystemClock.uptimeMillis() + 6000;
+                } else if (busy) {
+                    setStatus(b, dot(0xFFF9AB00, BlitzerDe.t("noch nicht alles geladen", "not all loaded yet")));
+                    statusHold = SystemClock.uptimeMillis() + 6000;
+                } else if (f[0] == BlitzerDe.FRESH_PARTLY) {
+                    setStatus(b, dot(0xFFF9AB00, BlitzerDe.t("geladen, aber nicht alles – näher heran", "loaded, not all – zoom in")));
+                    statusHold = SystemClock.uptimeMillis() + 6000;
+                } else {
+                    setStatus(b, statusLine());   // offline, at the limit, still loading, or as of a time
+                }
                 BlitzerDe.MAIN.postDelayed(() -> { if (box.get() == b) r.setText("⟳"); }, 3000);
                 lastChipUpdate = 0;
                 dataChanged();
@@ -1092,8 +1122,11 @@ final class BlitzerBanner {
         CardView b = box.get();
         if (b == null) return;
         TextView av = b.avoid;
-        boolean busy = Steer.avoidBusy();
-        int closures = BlitzerDe.ON && BlitzerDe.AVOID_BUTTON && Steer.canAvoid() ? BlitzerDe.closuresOnRoute() : 0;
+        // Only with a route: the directions screen open, or navigating -- never on the plain map.
+        boolean route = BlitzerDe.ON && BlitzerDe.AVOID_BUTTON && Steer.canAvoid();
+        if (!route) Steer.dropIfGone();   // the route closed: what the button started ends with it
+        boolean busy = route && Steer.avoidBusy();
+        int closures = route ? BlitzerDe.closuresOnRoute() : 0;
         boolean on = !covered && (closures > 0 || busy);
         if (on) {
             put(av, busy ? "⏳ " + BlitzerDe.t("Umweg wird gesucht …", "Finding a way around …")
@@ -1176,6 +1209,21 @@ final class BlitzerBanner {
                 BlitzerDe.log("card cover: " + t);
             }
             BlitzerDe.MAIN.postDelayed(this, 500);
+        }
+    };
+    /** Every 5 s while the card is there: the freshness line again ("aktuell" turns into "Stand …" with no news too). */
+    private static final Runnable TICK = new Runnable() {
+        @Override public void run() {
+            BlitzerDe.MAIN.removeCallbacks(this);
+            CardView b = box.get();
+            if (b == null) return;
+            try {
+                setStatus(b, statusLine());
+                updateAvoid();
+            } catch (Throwable t) {
+                BlitzerDe.log("card tick: " + t);
+            }
+            BlitzerDe.MAIN.postDelayed(this, 5000);
         }
     };
     private static boolean coverSoon;
@@ -1525,6 +1573,7 @@ final class BlitzerBanner {
                 decor.getViewTreeObserver().addOnGlobalLayoutListener(LAID_OUT);
                 decor.addOnLayoutChangeListener(RESIZED);
                 BlitzerDe.MAIN.postDelayed(COVER, 300);
+                BlitzerDe.MAIN.postDelayed(TICK, 5000);
                 updateChip();
                 render();
             }
@@ -1771,6 +1820,7 @@ final class BlitzerBanner {
         BlitzerDe.MAIN.removeCallbacks(COVER_SOON);
         BlitzerDe.MAIN.removeCallbacks(PANEL_CLOSE);
         BlitzerDe.MAIN.removeCallbacks(WAZE_END);
+        BlitzerDe.MAIN.removeCallbacks(TICK);
         wazeUntil = 0;
         coverSoon = false;
         panelOpen = false;

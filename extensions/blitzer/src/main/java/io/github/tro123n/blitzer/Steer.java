@@ -118,6 +118,8 @@ public final class Steer {
         boolean forced;
         /** Where the trip ends: navigation starts again to here. */
         double[] end;
+        /** Worked out to the end (steered, or given up): the button stops showing it is busy. */
+        volatile boolean finished;
 
         Trip(String key, double[] clean, int before) {
             this.key = key; this.clean = clean; this.before = before;
@@ -180,9 +182,48 @@ public final class Steer {
         return (false && false) || blitzer();
     }
 
-    /** Blitzer.de steers: its cameras or its closures avoided (its patch brings these hooks along), or the card's button. */
+    /** Blitzer.de steers by itself: its cameras or its closures avoided (the card's button steers only its own trip: forcedFor). */
     private static boolean blitzer() {
-        return true && BlitzerDe.ON && (BlitzerDe.AVOID || BlitzerDe.AVOID_CLOSURES || System.currentTimeMillis() < BlitzerDe.closuresForcedUntil);
+        return true && BlitzerDe.ON && (BlitzerDe.AVOID || BlitzerDe.AVOID_CLOSURES);
+    }
+
+    /** The trip the card's button was tapped for: its end ("lat,lng" of its key), until when it is steered. */
+    private static volatile String forcedEnd;
+    private static volatile long forcedUntil;
+
+    private static String endOf(String key) {
+        int i = key.indexOf('>');
+        return i < 0 ? key : key.substring(i + 1);
+    }
+
+    /** Whether the trip [key] is the one the button was tapped for (by its end: navigating, its start moves). */
+    private static boolean forcedFor(String key) {
+        String end = forcedEnd;
+        return end != null && System.currentTimeMillis() < forcedUntil && end.equals(endOf(key));
+    }
+
+    /** The card's button was tapped and its trip is still worked on: its notes are Blitzer.de's (German, ⛔). */
+    private static boolean buttonNow() {
+        return forcedEnd != null && System.currentTimeMillis() < forcedUntil;
+    }
+
+    /**
+     * The route is gone (no directions screen, not navigating, not starting again): what the button started is
+     * dropped -- no route comes back by itself. From the card, as it looks.
+     */
+    static void dropIfGone() {
+        if (forcedEnd == null || canAvoid() || System.currentTimeMillis() < restartUntil) return;
+        BlitzerDe.log("steer: the route is gone, the way around is dropped");
+        forcedEnd = null;
+        forcedUntil = 0;
+        Trip t = current;
+        if (t != null && t.forced) {
+            armed = null;
+            current = null;
+        }
+        if (steered != null && steered.forced) steered = null;
+        if (navTrip != null && navTrip.forced) navTrip = null;
+        restartTrip = null;
     }
 
     // ---- the card's button: around the route's closures, now ---------------------------------
@@ -210,8 +251,10 @@ public final class Steer {
         long now = System.currentTimeMillis();
         if (now - tappedAt > 120_000) return false;
         if (planning) return true;
-        if (now < restartUntil) return !restartDone;
-        return armed != null && current != null;
+        if (now < restartUntil && !restartDone) return true;
+        // Until the button's trip is worked out to the end (a second ask included), not between its steps.
+        Trip t = current;
+        return t != null && t.forced && !t.finished && now - t.askedAt < 90_000;
     }
 
     /**
@@ -234,6 +277,8 @@ public final class Steer {
         BlitzerDe.closuresForcedUntil = now + FORCED_MS;
         tappedAt = now;
         String key = tripKey(plain);
+        forcedEnd = endOf(key);
+        forcedUntil = now + FORCED_MS;
         declined.remove(key);
         done.remove(key);
         told = null;
@@ -257,7 +302,7 @@ public final class Steer {
 
     /** A note in German when Blitzer.de steers (its texts are German), else Flock's English one. */
     private static String say(String en, String de) {
-        return blitzer() && BlitzerDe.GERMAN ? de : en;
+        return (blitzer() || buttonNow()) && BlitzerDe.GERMAN ? de : en;
     }
 
     /** What to steer around on [google]: Flock cameras when they are avoided, Blitzer.de's when they are (BlitzerDe). */
@@ -333,7 +378,7 @@ public final class Steer {
                     reroute = points != null;
                 }
                 if (points == null) return list;
-            } else if (!on()) {
+            } else if (!on() && !(current != null && current.forced) && System.currentTimeMillis() > restartUntil) {
                 return list;
             } else if (System.currentTimeMillis() > armedUntil) {
                 armed = null;
@@ -414,10 +459,11 @@ public final class Steer {
         session = new java.lang.ref.WeakReference<>(s);
         final double[] route = waiting;
         waiting = null;
-        if (route != null && on()) {
+        final boolean forced = route != null && route.length >= 4 && forcedFor(tripKey(route));
+        if (route != null && (on() || forced)) {
             WORK.execute(() -> {
                 try {
-                    plan(route);
+                    plan(route, forced);
                 } catch (Throwable t) {
                     android.util.Log.w("Blitzer", "steer", t);
                 }
@@ -456,13 +502,24 @@ public final class Steer {
                     + (n == null ? "?" : n[0] + " waypoints, " + n[1] + " pass-through points"));
             // With stops on the way or not: the route navigation started on comes from the directions screen.
             if (n != null && n[0] >= 2) lastWaypoints = n[0];
-            if (!on() || n == null || n[0] != 2) {           // off, no trip, or one with stops
+            if (n == null || n[0] != 2) {           // no trip, or one with stops
                 if (n != null && n[1] == 0 && !Gps.navigatingNow()) steered = null;
                 return;
             }
             double[] route = null;
             for (int i = 0; i < trips && route == null; i++) {
                 if (tripMode(response, i) == 0) route = polyline(response, i);   // ckaj.DRIVE
+            }
+            boolean withPoints = n[1] > 0;
+            // Google's own route of the trip: what the card's button plans around -- kept with steering off too.
+            if (!withPoints && route != null && route.length >= 4) lastPlain = route;
+            // Steered by itself (the settings), or the trip the button was tapped for, or the answer to its ask.
+            Trip asking = current;
+            boolean forced = route != null && route.length >= 4 && forcedFor(tripKey(route));
+            boolean buttons = withPoints && asking != null && asking.forced;
+            if (!on() && !forced && !buttons) {
+                if (!withPoints && !Gps.navigatingNow()) steered = null;
+                return;
             }
             if (route == null || route.length < 4) {
                 // Google found no driving route through the points (the screen shows its error page):
@@ -482,8 +539,8 @@ public final class Steer {
                 android.util.Log.i("Blitzer", "steer: driving route passes its points at " + d);
             }
             final double[] google = route;
-            final boolean steered = n[1] > 0;
-            if (!steered) lastPlain = google;
+            final boolean steered = withPoints;
+            final boolean planForced = forced;
             if (!steered && !sessionOpen()) {
                 waiting = google;
                 return;
@@ -497,7 +554,7 @@ public final class Steer {
             WORK.execute(() -> {
                 try {
                     if (steered) checkSteered(google);
-                    else plan(google);
+                    else plan(google, planForced);
                 } catch (Throwable t) {
                     android.util.Log.w("Blitzer", "steer", t);
                 }
@@ -570,7 +627,7 @@ public final class Steer {
                     whatDe(true) + " auf dieser Route; kein Umweg innerhalb von 10 Minuten oder der Hälfte mehr Zeit"));
             return;
         }
-        List<double[]> points = detours(path, google);
+        List<double[]> points = detours(path, google, closed(hits));
         if (points.isEmpty()) {
             if (forced) {
                 BlitzerDe.log("steer: button, the way around never leaves Google's route");
@@ -615,6 +672,7 @@ public final class Steer {
         }
         String extra = t.plainLength > 0 ? " (" + extra(steeredLength - t.plainLength) + ")" : "";
         if (hits.isEmpty() || lastRound) {
+            t.finished = true;
             done.put(t.key, t);
             steered = t;
             tellOnce(t.key + "#steered", say(hits.isEmpty()
@@ -625,12 +683,13 @@ public final class Steer {
         }
         // Where Google still strayed from the camera-free path, pin it to that path as well.
         List<double[]> all = new ArrayList<>(t.asked);
-        for (double[] p : detours(t.clean, google)) {
+        for (double[] p : detours(t.clean, google, true)) {
             boolean near = false;
             for (double[] q : all) near |= metres(p[0], p[1], q[0], q[1]) < 300;
             if (!near && all.size() < MAX_VIAS) all.add(p);
         }
         if (all.size() == t.asked.size()) {
+            t.finished = true;
             done.put(t.key, t);
             steered = t;
             tellOnce(t.key + "#steered", say("Route steered: " + count(hits.size()) + " left of " + t.before,
@@ -643,6 +702,7 @@ public final class Steer {
 
     /** No better than Google's own (or no route at all): drop the points and let the plain route come back. */
     private static void giveUp(Trip t, String why) {
+        t.finished = true;
         if (current != t) return;
         armed = null;
         declined.add(t.key);
@@ -670,6 +730,12 @@ public final class Steer {
 
     /** Offers [points] to the next request and runs the last directions fetch again. */
     private static void ask(Trip t, List<double[]> points) {
+        if (!Gps.navigatingNow() && !sessionOpen()) {
+            // The directions screen closed meanwhile: asking again would bring a route back nobody asked for.
+            BlitzerDe.log("steer: no route open any more, not asking");
+            if (current == t) current = null;
+            return;
+        }
         t.asked = points;
         t.askedAt = System.currentTimeMillis();
         t.plainSince = 0;
@@ -818,6 +884,14 @@ public final class Steer {
      * at a quarter and three quarters of the way. In order along [path], at most twelve.
      */
     private static List<double[]> detours(double[] path, double[] google) {
+        return detours(path, google, false);
+    }
+
+    /**
+     * [dense] (around a closure): a stretch over 300 m gets the points at a quarter and three quarters of the way too, so
+     * Google keeps to the way around rather than reaching its middle through the closed street.
+     */
+    private static List<double[]> detours(double[] path, double[] google, boolean dense) {
         List<double[]> out = new ArrayList<>();
         int n = path.length / 2;
         int start = -1;
@@ -837,9 +911,10 @@ public final class Steer {
                     }
                 }
                 if (length >= 100) {
-                    if (length > 3000) out.add(pointAt(path, start, end, 0.25));
+                    boolean more = length > (dense ? 300 : 3000);
+                    if (more) out.add(pointAt(path, start, end, 0.25));
                     out.add(new double[]{path[2 * apex], path[2 * apex + 1]});
-                    if (length > 3000) out.add(pointAt(path, start, end, 0.75));
+                    if (more) out.add(pointAt(path, start, end, 0.75));
                 }
                 start = -1;
             }
@@ -1010,7 +1085,7 @@ public final class Steer {
         told = key;
         android.util.Log.i("Blitzer", "steer: " + text);
         // Blitzer.de's closures alone: their sign; its cameras too: a camera.
-        String icon = blitzer() ? (BlitzerDe.AVOID ? "📷 " : "⛔ ") : "📹 ";
+        String icon = buttonNow() ? "⛔ " : blitzer() ? (BlitzerDe.AVOID ? "📷 " : "⛔ ") : "📹 ";
         MAIN.post(() -> {
             Context c = App.context();
             if (c != null) Toast.makeText(c, icon + text, Toast.LENGTH_LONG).show();

@@ -573,11 +573,11 @@ public final class BlitzerSettings extends Activity {
                 BlitzerDe.hazardWarnLabels(true), 0);
         heading(body, BlitzerDe.t("Umfahren", "Avoiding"));
         blitzerSwitch(body, BlitzerDe.KEY_AVOID_BUTTON, BlitzerDe.t("Knopf „Sperrung umfahren“ im Kästchen", "\"Avoid the closure\" button on the card"),
-                BlitzerDe.t("Liegt auf der gewählten Route eine Sperrung, zeigt das Kästchen oben rechts einen Knopf: ein Tipp, und Google plant die Route drumherum (in der Navigation bei der nächsten Neuberechnung)",
-                        "When a closure lies on the chosen route, the card at the top right shows a button: one tap and Google plans the route around it (while navigating, at the next reroute)"));
-        blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen von selbst umfahren", "Steer around closures by itself"),
-                BlitzerDe.t("Vor jeder Route werden die Sperrungen entlang der Strecke geladen. Fährt Googles Route durch eine (in gesperrter Richtung), plant Google sie drumherum, wenn es höchstens die Hälfte länger dauert. Kommt eine Sperrung später dazu, auch während der Navigation, wird neu geplant. Für den Umweg gehen Start, Ziel und die Sperrung an brouter.de",
-                        "Before each route, the closures along it are loaded. When Google's route runs through one (the closed way), Google plans around it if it takes at most half again as long. A closure that turns up later, while navigating too, makes it plan again. For the detour, start, end and the closure go to brouter.de"));
+                BlitzerDe.t("Liegt auf der gewählten Route eine Sperrung, zeigt das Kästchen einen Knopf: ein Tipp, und Google plant die Route drumherum (in der Navigation startet sie dafür kurz neu). Nur mit gewählter Route, nur auf Tipp",
+                        "When a closure lies on the chosen route, the card shows a button: one tap and Google plans the route around it (while navigating, it starts again for that). Only with a route chosen, only when tapped"));
+        blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen von selbst umfahren (ohne Knopf)", "Steer around closures by itself (no button)"),
+                BlitzerDe.t("Aus: nur der Knopf im Kästchen umfährt. An: fährt Googles Route durch eine Sperrung (in gesperrter Richtung), plant Google sie von selbst drumherum, wenn es höchstens die Hälfte länger dauert. Für den Umweg gehen Start, Ziel und die Sperrung an brouter.de",
+                        "Off: only the card's button steers around. On: when Google's route runs through a closure (the closed way), Google plans around it by itself if it takes at most half again as long. For the detour, start, end and the closure go to brouter.de"));
     }
 
     /** Jams, accidents and the rest: on the map, warning, how far ahead. */

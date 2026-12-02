@@ -95,7 +95,7 @@ public final class BlitzerDe {
     static {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
-                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_AVOID_CLOSURES, KEY_CLOSURE_LINES,
+                KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
                 KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
@@ -293,7 +293,7 @@ public final class BlitzerDe {
     static volatile long closuresForcedUntil;
     static volatile boolean ON, MAP, ALERT, FOLLOW, CONFIRMED_ONLY, FLASH, HAZARD_WARN, VOICE, CHIME, VIBRATE, SPEED_CARD,
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
-            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES = true, CLOSURE_LINES = true;
+            BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES, CLOSURE_LINES = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
@@ -452,6 +452,8 @@ public final class BlitzerDe {
             // Other hazards asked for: what was downloaded lacks them.
             FETCHED.clear();
             CELLS.clear();
+            WHOLE_ALL.clear();
+            WHOLE_LIVE.clear();
         }
         HAZARDS = hazards;
         TTL = INTERVAL_MINUTES[choice(c, KEY_INTERVAL, INTERVAL_MINUTES.length, 2)] * 60_000L;
@@ -482,6 +484,11 @@ public final class BlitzerDe {
         ROUTE_COLOUR = choice(c, KEY_ROUTE_COLOUR, BlitzerRoute.COLOURS.length, 1);
         ROUTE_WIDTH = choice(c, KEY_ROUTE_WIDTH, BlitzerRoute.WIDTHS.length, 1);
         PIN_ZOOM = choice(c, KEY_PIN_ZOOM, PIN_ZOOMS.length, 4);
+        if (!p.getBoolean("blitzer_avoid_on_demand", false)) {
+            // Up to 2.8.4 closures were steered around by themselves: from now on only with the card's button
+            // ("nach Wunsch"), unless switched on again.
+            p.edit().putBoolean(KEY_AVOID_CLOSURES, false).putBoolean("blitzer_avoid_on_demand", true).apply();
+        }
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
         AVOID_BUTTON = ON && pref(c, KEY_AVOID_BUTTON);
         CARD_BURST = pref(c, KEY_CARD_BURST);
@@ -1105,6 +1112,45 @@ public final class BlitzerDe {
      * its way until, what comes and goes wanted again from (a tap on the button)}.
      */
     private static final Map<Long, long[]> CELLS = new ConcurrentHashMap<>();
+    /**
+     * Per cell: when everything there, and what comes and goes, was last downloaded whole -- by a download that covered
+     * the cell entirely and got every point of it (Blitzer.de grouped none it could not open up). The card's freshness
+     * line goes by these alone.
+     */
+    private static final Map<Long, Long> WHOLE_ALL = new ConcurrentHashMap<>(), WHOLE_LIVE = new ConcurrentHashMap<>();
+
+    /** A download done ([j] answered in full): its cells marked whole, but those an answer left groups in. */
+    private static void markWhole(Job j) {
+        if ((j.family != F_ALL && j.family != F_LIVE) || j.collect != null || j.firstAnswerAt == 0) return;
+        double[] r = j.box;
+        long y0 = (long) Math.floor((r[0] + 90) / CELL + 1e-9), y1 = (long) Math.floor((r[2] + 90) / CELL - 1e-9);
+        long x0 = (long) Math.floor((r[1] + 180) / CELL + 1e-9), x1 = (long) Math.floor((r[3] + 180) / CELL - 1e-9);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
+        if (WHOLE_ALL.size() + WHOLE_LIVE.size() > 200_000) {
+            WHOLE_ALL.clear();
+            WHOLE_LIVE.clear();
+        }
+        long at = j.firstAnswerAt;
+        for (long y = y0; y <= y1; y++) {
+            for (long x = x0; x <= x1; x++) {
+                // Only cells the download covered entirely.
+                double s = y * CELL - 90, w = x * CELL - 180;
+                if (s < r[0] - 1e-9 || w < r[1] - 1e-9 || s + CELL > r[2] + 1e-9 || w + CELL > r[3] + 1e-9) continue;
+                long key = cellKey(y, x);
+                if (j.partCells.contains(key)) continue;
+                WHOLE_LIVE.merge(key, at, Math::max);
+                if (j.family == F_ALL) WHOLE_ALL.merge(key, at, Math::max);
+            }
+        }
+    }
+
+    /** The cells [r] (an answer's box with groups left in it) touches: not whole in this download. */
+    private static void markPart(Job j, double[] r) {
+        long y0 = (long) Math.floor((r[0] + 90) / CELL), y1 = (long) Math.floor((r[2] + 90) / CELL - 1e-9);
+        long x0 = (long) Math.floor((r[1] + 180) / CELL), x1 = (long) Math.floor((r[3] + 180) / CELL - 1e-9);
+        if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
+        for (long y = y0; y <= y1; y++) for (long x = x0; x <= x1; x++) j.partCells.add(cellKey(y, x));
+    }
 
     private static long cellKey(long cy, long cx) {
         return cy << 32 | (cx & 0xffffffffL);
@@ -1211,6 +1257,9 @@ public final class BlitzerDe {
         List<Cam> collect;
         long offlineBox;
         java.util.concurrent.CountDownLatch latch;
+        /** The cells an answer of it left with groups in (not whole), and when it was first answered. */
+        final Set<Long> partCells = Collections.synchronizedSet(new HashSet<>());
+        volatile long firstAnswerAt;
 
         Job(int family, int prio, int kind, double[] box, int maxDepth, long block) {
             this.family = family; this.prio = prio; this.kind = kind; this.box = box; this.maxDepth = maxDepth; this.block = block;
@@ -1300,6 +1349,18 @@ public final class BlitzerDe {
     static boolean loadingNear() {
         synchronized (QUEUE) {
             for (Job j : JOBS) if (j.kind <= K_AHEAD) return true;
+        }
+        return false;
+    }
+
+    /** Whether a download of what is near (the view, around you, ahead) touching [r] is on its way. */
+    private static boolean loadingIn(double[] r) {
+        synchronized (QUEUE) {
+            for (Job j : JOBS) {
+                if (j.kind > K_AHEAD || j.dropped || j.box == null) continue;
+                double[] b = j.box;
+                if (b[0] < r[2] && b[2] > r[0] && b[1] < r[3] && b[3] > r[1]) return true;
+            }
         }
         return false;
     }
@@ -1455,6 +1516,7 @@ public final class BlitzerDe {
 
     private static void finish(Job j, boolean answered) {
         try {
+            if (answered) markWhole(j);
             if (j.block >= 0) {
                 if (answered) {
                     long now = System.currentTimeMillis();
@@ -1613,11 +1675,14 @@ public final class BlitzerDe {
         Set<String> codes = new HashSet<>(java.util.Arrays.asList(types(j.family).split(",")));
         for (double[] r : whole) replace(r, codes, got, true, touched);
         for (double[] r : part) replace(r, codes, got, false, touched);
+        long now = System.currentTimeMillis();
         if (j.kind != K_TILES && j.kind != K_STEER) {
-            long now = System.currentTimeMillis();
             for (double[] r : whole) markCells(r, j.family, now);
             for (double[] r : part) markCells(r, j.family, now);
         }
+        // For the card's freshness line: when the download first answered, and where groups were left.
+        if (j.firstAnswerAt == 0) j.firstAnswerAt = now;
+        for (double[] r : part) markPart(j, r);
     }
 
     private static boolean insideAny(List<double[]> rects, Cam cam) {
@@ -2666,8 +2731,12 @@ public final class BlitzerDe {
      * comes and goes along the route is downloaded first (up to 25 s). Null when closures are not avoided.
      */
     static List<Camera> closuresAlong(double[] line) {
-        boolean wanted = AVOID_CLOSURES || System.currentTimeMillis() < closuresForcedUntil;
-        if (!ON || !wanted || line == null || line.length < 4) return null;
+        return closuresAlong(line, false);
+    }
+
+    /** [forced]: for the card's button (closures steered around even with "Sperrungen von selbst umfahren" off). */
+    static List<Camera> closuresAlong(double[] line, boolean forced) {
+        if (!ON || !(AVOID_CLOSURES || forced) || line == null || line.length < 4) return null;
         loadRoute(line, null, 25_000, true);
         double s = 90, w = 180, n = -90, e = -180;
         for (int i = 0; i + 1 < line.length; i += 2) {
@@ -2709,7 +2778,7 @@ public final class BlitzerDe {
      * has none -- of kind -2 (Steer counts them on the route a little farther off, and blocks a little more around them).
      */
     static List<Camera> closuresForButton(double[] line) {
-        List<Camera> out = closuresAlong(line);
+        List<Camera> out = closuresAlong(line, true);
         if (out == null) out = new ArrayList<>();
         Set<Long> found = closuresTold;
         for (Object[] o : routeList()) {
@@ -3591,7 +3660,7 @@ public final class BlitzerDe {
     /** Whether what the screen shows (else around you) was all downloaded at or after [at]. */
     static boolean refreshedSince(long at) {
         if (!ON) return true;
-        if (retryAt > System.currentTimeMillis()) return true;   // offline or at the limit: the button says so
+        if (retryAt > System.currentTimeMillis()) return false;   // offline or at the limit: not refreshed (the card says why)
         double[] near = nearBox();
         View v = currentView();
         if (v != null) {
@@ -3601,21 +3670,119 @@ public final class BlitzerDe {
         return near == null || freshAt(near) >= at;
     }
 
-    static String loadLine() {
-        if (!ON) return null;
+    /** What the card's freshness line can say, truthfully (freshness). */
+    static final int FRESH_NONE = 0, FRESH_OFFLINE = 1, FRESH_LIMIT = 2, FRESH_LOADING = 3, FRESH_NOW = 4, FRESH_OLDER = 5,
+            FRESH_PARTLY = 6, FRESH_FAR = 7;
+    /** "aktuell": every part of it downloaded within this long. */
+    static final long FRESH_MS = 2 * 60_000L;
+
+    /**
+     * How fresh what the card shows is: {FRESH_*, a time}. It is about the map's view (from a city's zoom in; farther
+     * out its squares, never "aktuell"), else about your surroundings. FRESH_NOW only when every cell of it was answered
+     * whole within two minutes -- what comes and goes, and everything else within its own interval too -- and no error
+     * since (a refresh on its way changes nothing about that); FRESH_OLDER with the oldest answer's time; FRESH_PARTLY where
+     * Blitzer.de still grouped points (or a part was never answered); FRESH_OFFLINE / FRESH_LIMIT with the next try.
+     */
+    static long[] freshness() {
+        if (!ON) return new long[]{FRESH_NONE, 0};
         long now = System.currentTimeMillis();
-        long wait = retryAt - now;
-        if (wait > 0) {
-            long sec = (wait + 999) / 1000;
-            String in = sec < 60 ? sec + " s" : (sec + 59) / 60 + " min";
+        if (retryAt > now) {
             boolean limit = budgetPause || (lastError != null && lastError.startsWith("HTTP 429"));
-            return limit ? "⏸ " + t("Limit, weiter in ", "limit, again in ") + in : "⚠️ " + t("offline, neu in ", "offline, again in ") + in;
+            return new long[]{limit ? FRESH_LIMIT : FRESH_OFFLINE, retryAt};
         }
-        if (loadingNear()) return "⟳ " + t("lädt …", "loading …");
-        double[] near = nearBox();
-        long at = near == null ? lastSuccess : freshAt(near);
-        if (at <= 0) return lastSuccess == 0 || near != null ? "⟳ " + t("lädt …", "loading …") : null;
-        return "✓ " + (now - at < 2 * 60_000L ? t("aktuell", "up to date") : clock(at));
+        View v = currentView();
+        double[] box;
+        boolean cells;
+        if (v != null) {
+            if (v.zoom < MIN_LOAD_ZOOM) return new long[]{FRESH_FAR, 0};
+            double hs = v.latSpan * 0.5, hw = v.lngSpan * 0.5;
+            box = new double[]{v.lat - hs, v.lng - hw, v.lat + hs, v.lng + hw};
+            cells = v.zoom >= LIVE_ZOOM;
+        } else if (!Double.isNaN(gpsLat)) {
+            double dLat = 0.02, dLng = 0.02 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
+            box = new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng};
+            cells = true;
+        } else {
+            return new long[]{lastSuccess == 0 ? FRESH_LOADING : FRESH_NONE, 0};
+        }
+        boolean loading = loadingIn(box);
+        long oldest = Long.MAX_VALUE;
+        boolean never = false, partly = false, onItsWay = false;
+        if (cells) {
+            long y0 = (long) Math.floor((box[0] + 90) / CELL), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
+            long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
+            if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 6_000) {
+                cells = false;
+            } else {
+                for (long y = y0; y <= y1; y++) {
+                    for (long x = x0; x <= x1; x++) {
+                        long key = cellKey(y, x);
+                        long[] c = CELLS.get(key);
+                        Long wa = WHOLE_ALL.get(key), wl = WHOLE_LIVE.get(key);
+                        long all = wa == null ? 0 : wa, any = Math.max(all, wl == null ? 0 : wl);
+                        boolean pending = c != null && (c[2] > now || c[3] > now);
+                        if (all <= 0) {
+                            // Never downloaded whole: on its way, answered with groups left, or not at all.
+                            boolean answered = any > 0 || (c != null && (c[0] > 0 || c[1] > 0)) || FETCHED.containsKey((y >> 4) << 32 | (x >> 4));
+                            if (pending) onItsWay = true;
+                            else if (answered) partly = true;
+                            else never = true;
+                            continue;
+                        }
+                        // What comes and goes counts as fresh only while everything else is not overdue either.
+                        long at = now - all <= TTL + 60_000L ? any : all;
+                        oldest = Math.min(oldest, at);
+                    }
+                }
+            }
+        }
+        if (!cells) {
+            // Far out: its whole squares (never "aktuell": what comes and goes is not asked for there).
+            long a = tile(box[0], box[1]), b = tile(box[2] - 1e-9, box[3] - 1e-9);
+            long ty0 = a >>> 32, ty1 = b >>> 32, tx0 = a & 0xffffffffL, tx1 = b & 0xffffffffL;
+            if ((ty1 - ty0 + 1) * (tx1 - tx0 + 1) > 400) return new long[]{FRESH_FAR, 0};
+            for (long y = ty0; y <= ty1; y++) {
+                for (long x = tx0; x <= tx1; x++) {
+                    Long at = FETCHED.get(y << 32 | x);
+                    if (at == null) {
+                        never = true;
+                        if (QUEUED_BLOCKS.contains(block(y << 32 | x))) onItsWay = true;
+                    } else {
+                        oldest = Math.min(oldest, at);
+                    }
+                }
+            }
+            if (never) return new long[]{loading || onItsWay ? FRESH_LOADING : FRESH_PARTLY, 0};
+            return new long[]{loading ? FRESH_LOADING : FRESH_OLDER, oldest};
+        }
+        // Every cell downloaded whole within two minutes: "aktuell", true even while the next refresh runs.
+        boolean complete = !never && !partly && !onItsWay && oldest != Long.MAX_VALUE;
+        if (complete && now - oldest < FRESH_MS) return new long[]{FRESH_NOW, oldest};
+        if (loading || onItsWay) return new long[]{FRESH_LOADING, 0};
+        // A part never asked for yet, the map just moved there: it is about to be.
+        if (never && !partly && v != null && SystemClock.uptimeMillis() - v.at < 2000) return new long[]{FRESH_LOADING, 0};
+        if (never || partly) return new long[]{FRESH_PARTLY, oldest == Long.MAX_VALUE ? 0 : oldest};
+        return new long[]{FRESH_OLDER, oldest};
+    }
+
+    /** The same in a line, for the Blitzer.de page. */
+    static String loadLine() {
+        long[] f = freshness();
+        long now = System.currentTimeMillis();
+        switch ((int) f[0]) {
+            case FRESH_OFFLINE:
+            case FRESH_LIMIT: {
+                long sec = Math.max(1, (f[1] - now + 999) / 1000);
+                String in = sec < 60 ? sec + " s" : (sec + 59) / 60 + " min";
+                return f[0] == FRESH_LIMIT ? "⏸ " + t("Limit, weiter in ", "limit, again in ") + in : "⚠️ " + t("offline, neu in ", "offline, again in ") + in;
+            }
+            case FRESH_LOADING: return "⟳ " + t("lädt …", "loading …");
+            case FRESH_NOW: return "✓ " + t("aktuell", "up to date");
+            case FRESH_OLDER: return "✓ " + clock(f[1]);
+            case FRESH_PARTLY: return "◐ " + t("nicht alles geladen", "not all loaded");
+            case FRESH_FAR: return "◌ " + t("zu weit herausgezoomt", "zoomed out too far");
+            default: return null;
+        }
     }
 
     /** What the button's line is about: the map's view from a city's zoom in, else around you; null when neither is known. */
