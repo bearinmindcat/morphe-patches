@@ -127,6 +127,53 @@ final class Report {
         return "tg://resolve?domain=" + TELEGRAM + "&text=" + encode(text);
     }
 
+    // ---- Maps' dropped pin: is it still there? --------------------------------------------------------------
+
+    /** "51.466427,6.803058", "51,4664273, 6,8030577" -- a pair of decimal degrees, as Maps writes a dropped pin's place. */
+    private static final java.util.regex.Pattern DECIMAL = java.util.regex.Pattern.compile(
+            "(-?\\d{1,2}[.,]\\d{3,})\\s*[,;]?\\s*(-?\\d{1,3}[.,]\\d{3,})");
+    /** 51°27'59.1"N 6°48'10.9"E -- degrees, minutes, seconds. */
+    private static final java.util.regex.Pattern DMS = java.util.regex.Pattern.compile(
+            "(\\d{1,2})°\\s*(\\d{1,2})['′’]\\s*(\\d{1,2}(?:[.,]\\d+)?)[\"″”]\\s*([NS])\\s*,?\\s*"
+                    + "(\\d{1,3})°\\s*(\\d{1,2})['′’]\\s*(\\d{1,2}(?:[.,]\\d+)?)[\"″”]\\s*([EWO])");
+
+    /** Every place written in [text] as Maps writes a dropped pin's: {lat, lng} pairs (none: empty). */
+    static java.util.List<double[]> placesIn(CharSequence text) {
+        java.util.List<double[]> out = new java.util.ArrayList<>();
+        if (text == null || text.length() < 7 || text.length() > 400) return out;
+        String s = text.toString();
+        java.util.regex.Matcher m = DECIMAL.matcher(s);
+        while (m.find()) {
+            try {
+                double lat = Double.parseDouble(m.group(1).replace(',', '.')), lng = Double.parseDouble(m.group(2).replace(',', '.'));
+                if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) out.add(new double[]{lat, lng});
+            } catch (NumberFormatException ignored) {
+                // Not a number after all.
+            }
+        }
+        m = DMS.matcher(s);
+        while (m.find()) {
+            try {
+                double lat = Integer.parseInt(m.group(1)) + Integer.parseInt(m.group(2)) / 60.0 + Double.parseDouble(m.group(3).replace(',', '.')) / 3600.0;
+                double lng = Integer.parseInt(m.group(5)) + Integer.parseInt(m.group(6)) / 60.0 + Double.parseDouble(m.group(7).replace(',', '.')) / 3600.0;
+                if ("S".equals(m.group(4))) lat = -lat;
+                if ("W".equals(m.group(8))) lng = -lng;
+                out.add(new double[]{lat, lng});
+            } catch (NumberFormatException ignored) {
+                // Not a place after all.
+            }
+        }
+        return out;
+    }
+
+    /** Whether [text] names a place within [tolerance] metres of [lat], [lng] (Maps' dropped pin there). */
+    static boolean names(CharSequence text, double lat, double lng, double tolerance) {
+        for (double[] p : placesIn(text)) {
+            if (Math.abs(p[0] - lat) < 0.05 && BlitzerDe.metres(p[0], p[1], lat, lng) <= tolerance) return true;
+        }
+        return false;
+    }
+
     // ---- where on the map the finger is ------------------------------------------------------------------------
 
     /** For [invert]: where a point of the map is on the screen, in pixels; false when it is not (behind the camera). */
@@ -419,6 +466,29 @@ final class Report {
             h.setText(BlitzerDe.t("Was ist da?", "What is there?"));
             h.setPadding(0, 0, 0, dp(a, 8));
             body.addView(h);
+            // Where you are: a guess from how you drove just now (hard braking, standing after a fast drive).
+            Object[] guess = mine ? BlitzerWarn.guess(BlitzerWarn.speeds(90_000)) : null;
+            if (guess != null) {
+                final int k = (Integer) guess[0];
+                TextView tip = text(a, 14, true, 0xFFFFFFFF);
+                tip.setText(BlitzerDe.t("Vorschlag: ", "Suggestion: ") + KINDS[k][0] + " " + BlitzerDe.t(KINDS[k][1], KINDS[k][2])
+                        + "\n" + guess[1]);
+                tip.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
+                GradientDrawable tb = new GradientDrawable();
+                tb.setColor(0xFF3C2A1E);
+                tb.setStroke(dp(a, 2), ACCENT);
+                tb.setCornerRadius(dp(a, 16));
+                tip.setBackground(tb);
+                tip.setClickable(true);
+                tip.setOnClickListener(v -> {
+                    kind = k;
+                    limit = 0;
+                    details();
+                });
+                LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tl.bottomMargin = dp(a, 10);
+                body.addView(tip, tl);
+            }
             LinearLayout row = null;
             for (int i = 0; i < KINDS.length; i++) {
                 if (i % 3 == 0) {

@@ -57,6 +57,8 @@ public final class Trace {
                 + ", kurz breit " + onOff(BlitzerDe.CARD_BURST) + ", Umfahren-Knopf " + onOff(BlitzerDe.AVOID_BUTTON)
                 + ", Pin-Infos " + onOff(BlitzerDe.PIN_DETAILS) + ", halten zum Melden " + onOff(BlitzerDe.REPORT_HOLD)
                 + ", Melden über " + new String[]{"fragen", "WhatsApp", "Telegram"}[Math.max(0, Math.min(2, BlitzerDe.REPORT_CHANNEL))]
+                + ", Wächter " + onOff(BlitzerDe.POCKET) + " (Muster " + BlitzerDe.POCKET_PATTERN + ", " + (BlitzerDe.POCKET_WHEN == 0 ? "nur Bildschirm aus" : "immer")
+                + ", läuft " + (BlitzerService.running ? (BlitzerService.guard ? "als Wächter" : "im Hintergrund") : "nicht") + ")"
                 + ", Aussehen " + new String[]{"automatisch", "dunkel", "hell"}[Math.max(0, Math.min(2, BlitzerDe.CARD_LOOK))]
                 + ", Größe " + BlitzerDe.CARD_SIZE + ", Deckkraft " + BlitzerDe.CARD_ALPHA
                 + (BlitzerDe.CHIP_X >= 0 ? String.format(Locale.ROOT, ", verschoben (%.2f, %.2f)", BlitzerDe.CHIP_X, BlitzerDe.CHIP_Y) : ""));

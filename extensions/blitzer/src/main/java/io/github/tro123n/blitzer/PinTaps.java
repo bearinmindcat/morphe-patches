@@ -99,7 +99,11 @@ final class PinTaps implements Window.Callback {
             Boolean mine = null;
             try {
                 // Once per gesture: whether it starts on the map itself.
-                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) onMapNow = mapAt(e);
+                if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    onMapNow = mapAt(e);
+                    BlitzerBanner.touchedAt(e.getRawX(), e.getRawY());   // elsewhere than the card: its actions close
+                }
+                faint(e);
                 watch(e);
                 if (held != null || shown || checking || e.getActionMasked() == MotionEvent.ACTION_DOWN) mine = touch(e);
             } catch (Throwable t) {
@@ -117,11 +121,9 @@ final class PinTaps implements Window.Callback {
     private boolean onMapNow;
     private final int[] surfaceAt = new int[4];
 
-    /** Main thread, a first finger down: on the map itself, where a pin's tap or a long press for a report may be ours? */
+    /** Main thread, a first finger down: on the map itself (a pin's tap, a long press for a report, the map dragged)? */
     private boolean mapAt(MotionEvent e) {
         if (!BlitzerDe.ON) return false;
-        boolean pins = BlitzerDe.PIN_DETAILS && (BlitzerDe.MAP || WazeAlerts.MAP);
-        if (!pins && !BlitzerDe.REPORT_HOLD) return false;
         Activity a = activity.get();
         if (a == null || BlitzerBanner.mapsNow() != a || BlitzerBanner.coveredNow()) return false;
         View surface = NavPins.mapSurface(a);
@@ -136,6 +138,30 @@ final class PinTaps implements Window.Callback {
         surfaceAt[3] = surface.getHeight();
         density = surface.getResources().getDisplayMetrics().density;
         return true;
+    }
+
+    // ---- the map dragged or pinched: the card goes faint meanwhile ----------------------------
+
+    private boolean gestureFaint;
+    private float gestureX, gestureY;
+
+    private void faint(MotionEvent e) {
+        int act = e.getActionMasked();
+        if (act == MotionEvent.ACTION_DOWN) {
+            gestureFaint = false;
+            gestureX = e.getRawX();
+            gestureY = e.getRawY();
+            return;
+        }
+        if (onMapNow && !gestureFaint && (act == MotionEvent.ACTION_POINTER_DOWN
+                || (act == MotionEvent.ACTION_MOVE && Math.hypot(e.getRawX() - gestureX, e.getRawY() - gestureY) > slop))) {
+            gestureFaint = true;
+            BlitzerBanner.mapGesture(true);
+        }
+        if ((act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) && gestureFaint) {
+            gestureFaint = false;
+            BlitzerBanner.mapGesture(false);
+        }
     }
 
     // ---- held on the map: "Hier melden" (Report) -------------------------------------------
@@ -195,6 +221,8 @@ final class PinTaps implements Window.Callback {
             BlitzerDe.MAIN.post(() -> {
                 if (point == null) {
                     BlitzerDe.log("report: the point under the finger is not known (Maps' camera not seen yet)");
+                    BlitzerBanner.hint(BlitzerDe.t("„Hier melden“: wo der Finger auf der Karte ist, ist noch nicht bekannt – Karte kurz bewegen, dann noch einmal",
+                            "\"Report here\": where the finger is on the map is not known yet -- move the map a little, then again"));
                     return;
                 }
                 if (BlitzerBanner.mapsNow() != a || a.isFinishing()) return;

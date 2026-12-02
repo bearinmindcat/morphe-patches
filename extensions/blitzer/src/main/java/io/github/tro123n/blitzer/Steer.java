@@ -96,6 +96,13 @@ public final class Steer {
      * goes nowhere.
      */
     private static volatile double[] waiting;
+    /**
+     * Routes Maps worked out with no directions screen open and not navigating -- a place's drive time, a search
+     * result's: nobody chose them, so they are no route of yours (no "Sperrung" on the card, no route pins). Kept for
+     * two minutes: the directions screen opening (or navigation starting) uses what was prefetched.
+     */
+    private static volatile List<double[]> prefetched;
+    private static volatile long prefetchedAt;
     /** The pass-through points for the next request, and until when they are offered. */
     private static volatile List<double[]> armed;
     private static volatile long armedUntil;
@@ -425,6 +432,7 @@ public final class Steer {
 
     /** From the navigation camera hook: guidance started or ended. */
     static void navigation(boolean on) {
+        if (on) usePrefetched();
         Trip again = restartTrip;
         boolean restarting = again != null && System.currentTimeMillis() < restartUntil + 60_000;
         navTrip = on ? (restarting ? again : steered) : null;
@@ -457,6 +465,7 @@ public final class Steer {
     /** From the directions screen, as it starts its request session [s] (prefetched directions too). */
     public static void session(Object s) {
         session = new java.lang.ref.WeakReference<>(s);
+        usePrefetched();
         final double[] route = waiting;
         waiting = null;
         final boolean forced = route != null && route.length >= 4 && forcedFor(tripKey(route));
@@ -469,6 +478,23 @@ public final class Steer {
                 }
             });
         }
+    }
+
+    /** The routes Maps worked out ahead (prefetched), now that a directions screen opened or navigation started. */
+    private static void usePrefetched() {
+        List<double[]> p = prefetched;
+        prefetched = null;
+        if (p == null || System.currentTimeMillis() - prefetchedAt > 120_000L || !BlitzerDe.ON) return;
+        try {
+            BlitzerDe.routes(p);
+        } catch (Throwable t) {
+            BlitzerDe.log("route: " + t);
+        }
+    }
+
+    /** Whether Maps' directions screen is open now (its request session started and not ended). */
+    static boolean directionsOpen() {
+        return sessionOpen();
     }
 
     /** Whether a directions screen is open: the last session started and has not ended. */
@@ -496,7 +522,16 @@ public final class Steer {
                     double[] d = polyline(response, i);
                     if (d != null && d.length >= 4) drives.add(d);
                 }
-                if (!drives.isEmpty()) BlitzerDe.routes(drives);
+                if (!drives.isEmpty()) {
+                    if (Gps.navigatingNow() || sessionOpen()) {
+                        prefetched = null;
+                        BlitzerDe.routes(drives);
+                    } else {
+                        prefetched = drives;
+                        prefetchedAt = System.currentTimeMillis();
+                        Trace.event("route from Maps kept back: no directions screen open (worked out ahead)");
+                    }
+                }
             }
             if (debug()) android.util.Log.d("Blitzer", "steer: answer with " + trips + " trips to a request with "
                     + (n == null ? "?" : n[0] + " waypoints, " + n[1] + " pass-through points"));

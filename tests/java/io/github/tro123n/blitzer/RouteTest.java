@@ -21,6 +21,10 @@ public class RouteTest {
         Set<String> on = new TreeSet<>();
         if (r != null) for (BlitzerDe.Cam c : r.cams.values()) on.add(c.code);
         DownloadTest.check("route sees the camera and the closure: " + on, on.contains("1") && on.contains("closure") && !on.contains("20"));
+        int[] sum = BlitzerDe.routeSummary(r, 0);
+        DownloadTest.check("route summary: 1 camera, 1 closure: " + java.util.Arrays.toString(sum), sum[0] == 1 && sum[1] == 1);
+        int[] later = BlitzerDe.routeSummary(r, 21_000);
+        DownloadTest.check("route summary past the closure: nothing: " + java.util.Arrays.toString(later), later[0] == 0 && later[1] == 0);
         long routeBoxes = DownloadTest.URLS.stream().filter(u -> u.contains("type=0,1,2,3,4,5,6,7,ts,20")).count();
         DownloadTest.check("route checked for what comes and goes: " + routeBoxes + " live requests of " + DownloadTest.URLS.size(), routeBoxes >= 5);
         // Blitzer.de says "too many requests": waits, says so, and goes on later.

@@ -35,6 +35,8 @@ final class BlitzerWarn {
     private static BlitzerDe.Route progressOn;
     private static final Map<Long, Long> warned = new HashMap<>();
     private static final Set<Long> secondDone = new HashSet<>();
+    /** How far ahead each camera was when its first warning came (the guard's near pattern only when it was farther). */
+    private static final Map<Long, Double> firstAt = new HashMap<>();
     private static BlitzerDe.Cam lastCam;
     private static double lastMetres = Double.MAX_VALUE;
     private static float speedKmh;
@@ -49,6 +51,58 @@ final class BlitzerWarn {
 
     static long movedAt() {
         return movedAt;
+    }
+
+    /** Your speed at the last fix, km/h. */
+    static float speed() {
+        return speedKmh;
+    }
+
+    // ---- what the last minute and a half looked like: a report's guess ----------------------
+
+    /** Speeds of the last 90 s: when (elapsedRealtime) and how fast (km/h), oldest first. */
+    private static final long[] SPEED_AT = new long[120];
+    private static final float[] SPEED_KMH = new float[120];
+    private static int speedCount, speedNext;
+
+    private static synchronized void remember(float kmh) {
+        SPEED_AT[speedNext] = SystemClock.elapsedRealtime();
+        SPEED_KMH[speedNext] = kmh;
+        speedNext = (speedNext + 1) % SPEED_AT.length;
+        speedCount = Math.min(SPEED_AT.length, speedCount + 1);
+    }
+
+    /** The speeds kept, oldest first, from the last [ms]: {when, km/h} each. */
+    static synchronized float[][] speeds(long ms) {
+        long now = SystemClock.elapsedRealtime();
+        java.util.List<float[]> out = new java.util.ArrayList<>();
+        for (int i = 0; i < speedCount; i++) {
+            int k = (speedNext - speedCount + i + SPEED_AT.length) % SPEED_AT.length;
+            if (now - SPEED_AT[k] <= ms) out.add(new float[]{(now - SPEED_AT[k]) / -1000f, SPEED_KMH[k]});
+        }
+        return out.toArray(new float[0][]);
+    }
+
+    /**
+     * What you might be about to report, from how you drove (a report where you are): {index of Report.KINDS, why}
+     * -- hard braking from speed, or standing after a fast drive: a tailback's end; nothing clear: null.
+     * [speeds]: {seconds ago (negative), km/h}, oldest first.
+     */
+    static Object[] guess(float[][] speeds) {
+        if (speeds == null || speeds.length < 3) return null;
+        float now = speeds[speeds.length - 1][1], fastest = 0;
+        for (float[] s : speeds) fastest = Math.max(fastest, s[1]);
+        // Braking hard: 35 km/h or more lost within 12 s from 50 or more, slow now.
+        for (int i = 0; i < speeds.length; i++) {
+            if (speeds[i][1] < 50) continue;
+            for (int j = i + 1; j < speeds.length && speeds[j][0] - speeds[i][0] <= 12; j++) {
+                if (speeds[j][1] <= speeds[i][1] - 35 && now < 30) {
+                    return new Object[]{5, BlitzerDe.t("du hast gerade stark gebremst", "you just braked hard")};
+                }
+            }
+        }
+        if (fastest >= 70 && now < 8) return new Object[]{5, BlitzerDe.t("du stehst nach schneller Fahrt", "you stopped after a fast drive")};
+        return null;
     }
 
     /** Where on [r] you are, in metres from its start, or -1. */
@@ -91,6 +145,7 @@ final class BlitzerWarn {
             }
         }
         speedKmh = speed * 3.6f;
+        remember(speedKmh);
         if (speed >= 3f) {
             moving = true;
             movedAt = SystemClock.elapsedRealtime();
@@ -150,10 +205,20 @@ final class BlitzerWarn {
         StringBuilder more = new StringBuilder(hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
         String when = BlitzerDe.shortTime(cam);
         if (!when.isEmpty()) more.append(" · ").append(when);
+        String sure = BlitzerDe.trustLabel(cam);
+        if (!sure.isEmpty()) more.append(" · ").append(sure);
+        // Which way it measures, where Blitzer.de's description says so (it gives no direction otherwise).
+        String way = cam.hazard() ? "" : BlitzerText.direction(cam.desc + " " + cam.note);
+        if (!way.isEmpty()) more.append(" · ").append(BlitzerDe.t("misst ", "measures ")).append(way);
+        // Hazards close behind it: "+2 weitere auf 2 km".
+        int behind = hit.onRoute ? clusterAfter(cam, hit.metres) : 0;
+        if (behind > 0) more.append(" · +").append(behind).append(BlitzerDe.t(" weitere auf 2 km", " more within 2 km"));
         String speedLine = null;
         boolean tooFast = false;
         if (BlitzerDe.SPEED_CARD && !cam.hazard()) {
-            speedLine = BlitzerDe.t("Du: ", "You: ") + Math.round(speedKmh) + " km/h";
+            // Your speed beside its limit: "Du 87 · erlaubt 50", red above it.
+            speedLine = BlitzerDe.t("Du ", "You ") + Math.round(speedKmh) + " km/h"
+                    + (cam.vmax > 0 ? BlitzerDe.t(" · erlaubt ", " · limit ") + cam.vmax : "");
             tooFast = cam.vmax > 0 && speedKmh > cam.vmax;
         }
         if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "warning: %s %.0f m, on route %s", what, hit.metres, hit.onRoute));
@@ -170,14 +235,31 @@ final class BlitzerWarn {
             BlitzerDe.log("ahead: " + what + ", " + Math.round(hit.metres) + " m" + (hit.onRoute ? " on the route" : ""));
             if (BlitzerDe.CHIME) Chime.camera();
             if (BlitzerDe.VOICE) BlitzerVoice.say(announcement(cam, hit.metres));
-            if (BlitzerDe.VIBRATE && !cam.hazard()) BlitzerVoice.vibrate(false);   // cameras only, never jams or roadworks
+            // The screen-off guard's own pattern (cameras and police checks only); else the plain buzz, as chosen.
+            boolean guard = Pocket.warn(cam, false);
+            if (!guard && BlitzerDe.VIBRATE && !cam.hazard()) BlitzerVoice.vibrate(false);   // cameras only, never jams or roadworks
+            firstAt.put(cam.id, hit.metres);
+            if (firstAt.size() > 200) firstAt.clear();
             if (BlitzerDe.FLASH) BlitzerBanner.flash(color);
             count("warn", cam);
-        } else if (BlitzerDe.SECOND > 0 && !cam.hazard() && hit.metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND] && secondDone.add(cam.id)) {
-            if (BlitzerDe.CHIME) Chime.camera();
-            if (BlitzerDe.VOICE) BlitzerVoice.say(BlitzerDe.t("Noch ", "") + spoken(hit.metres) + BlitzerDe.t("", " to go"));
-            if (BlitzerDe.VIBRATE) BlitzerVoice.vibrate(true);
+        } else if (!cam.hazard() && secondDue(cam.id, hit.metres) && secondDone.add(cam.id)) {
+            boolean second = BlitzerDe.SECOND > 0 && hit.metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND];
+            if (second && BlitzerDe.CHIME) Chime.camera();
+            if (second && BlitzerDe.VOICE) BlitzerVoice.say(BlitzerDe.t("Noch ", "") + spoken(hit.metres) + BlitzerDe.t("", " to go"));
+            boolean guard = Pocket.warn(cam, true);
+            if (second && !guard && BlitzerDe.VIBRATE) BlitzerVoice.vibrate(true);
         }
+    }
+
+    /**
+     * Whether the second warning is due [metres] before camera [id]: the second warning's distance (the setting), or
+     * the screen-off guard's near pattern 200 m before it -- unless the first warning came that close already.
+     */
+    private static boolean secondDue(long id, double metres) {
+        if (BlitzerDe.SECOND > 0 && metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND]) return true;
+        if (!Pocket.on() || metres > Pocket.NEAR_METRES) return false;
+        Double first = firstAt.get(id);
+        return first == null || first > Pocket.NEAR_METRES + 80;
     }
 
     /**
@@ -231,6 +313,24 @@ final class BlitzerWarn {
 
     private static void sectionOrHideCard() {
         if (!showSection()) hideCard();
+    }
+
+    /** The hazards on your route within 2 km after [cam] ([metres] ahead) -- a cluster of them ahead. */
+    private static int clusterAfter(BlitzerDe.Cam cam, double metres) {
+        BlitzerDe.Route r = current;
+        if (r == null || !cam.hazard()) return 0;
+        double here = progressOn(r);
+        if (here < 0) return 0;
+        double at = here + metres;
+        int n = 0;
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            if (e.getKey() == cam.id) continue;
+            double d = e.getValue() - at;
+            if (d <= 0 || d > 2000) continue;
+            BlitzerDe.Cam c = r.cams.get(e.getKey());
+            if (c != null && c.hazard() && BlitzerDe.warnable(c) && !muted(c) && !dismissed(c)) n++;
+        }
+        return n;
     }
 
     /** "Mobiler Blitzer in 400 Metern, Tempo 50" */
@@ -352,19 +452,20 @@ final class BlitzerWarn {
             double ahead = e.getValue() - here;
             if (ahead <= 5) continue;
             BlitzerDe.Cam cam = r.cams.get(e.getKey());
-            if (cam == null || ahead > reachFor(cam, reach) + slack || !BlitzerDe.warnable(cam) || muted(cam)) continue;
+            if (cam == null || ahead > reachFor(cam, reach) + slack || !BlitzerDe.warnable(cam) || muted(cam) || dismissed(cam)) continue;
             out.put(e.getKey(), ahead);
         }
         return out;
     }
 
-    /** Without a route: the nearest camera or hazard within reach on the line you are driving along. */
+    /** Without a route: the nearest camera or hazard (closures aside) within reach on the line you are driving along. */
     private static Hit headingHit(Location l, float heading, double reach) {
         float[] result = new float[2];
         BlitzerDe.Cam best = null;
         double bestD = Double.MAX_VALUE;
         for (BlitzerDe.Cam cam : BlitzerDe.near(l.getLatitude(), l.getLongitude())) {
-            if (!BlitzerDe.warnable(cam) || muted(cam)) continue;
+            // A closure is a route's matter: without a route chosen it never comes up (only on the route's warnings).
+            if ("closure".equals(cam.code) || !BlitzerDe.warnable(cam) || muted(cam) || dismissed(cam)) continue;
             Location.distanceBetween(l.getLatitude(), l.getLongitude(), cam.lat, cam.lng, result);
             double d = result[0];
             if (d > reachFor(cam, reach) || d < 10 || d >= bestD) continue;
@@ -435,14 +536,50 @@ final class BlitzerWarn {
         return s > 3 ? sectionDone / s * 3.6 : speedKmh;
     }
 
+    /**
+     * The section control running now: {your average km/h, its limit (0: not known), metres still to go (-1: not
+     * known), the most you may drive the rest (km/h; 0: no limit to keep; -1: the average stays above the limit)};
+     * null when none runs.
+     */
+    static double[] sectionNow() {
+        if (!sectionOn || !BlitzerDe.SECTION) return null;
+        double left = sectionLength > 0 ? Math.max(0, sectionLength - sectionDone) : -1;
+        double seconds = (SystemClock.elapsedRealtime() - sectionStart) / 1000.0;
+        double most = sectionLimit > 0 && left > 0 ? required(sectionLimit, sectionDone, left, seconds) : 0;
+        return new double[]{average(), sectionLimit, left, most};
+    }
+
+    /**
+     * The fastest you may drive the [left] metres still to go so that your average over the whole section stays
+     * within [limit] km/h, having done [done] metres in [seconds]: km/h; 0 when any speed will do (slow enough so
+     * far); -1 when only a crawl (under 20 km/h) would still bring the average under the limit.
+     */
+    static double required(int limit, double done, double left, double seconds) {
+        if (limit <= 0 || left <= 0) return 0;
+        double allowed = (done + left) / (limit / 3.6);   // the least time all of it may take at the limit
+        double rest = allowed - seconds;
+        if (rest <= 0) return 0;
+        double most = left / rest * 3.6;
+        return most < 20 ? -1 : most;
+    }
+
+    /** "Rest max. 74 km/h", "Ø bleibt wohl über dem Limit", or "" (nothing to keep). */
+    static String requiredLine(double most) {
+        if (most < 0) return BlitzerDe.t("Ø bleibt wohl über dem Limit", "average likely stays above the limit");
+        if (most <= 0 || most > 250) return "";
+        return BlitzerDe.t("Rest max. ", "rest at most ") + Math.round(Math.floor(most)) + " km/h";
+    }
+
     /** The section control card, while one runs and nothing else is ahead. */
     private static boolean showSection() {
         if (!sectionOn || !BlitzerDe.SECTION) return false;
         double avg = average();
         String title = BlitzerDe.t("Abschnittskontrolle · Ø ", "Section control · average ") + Math.round(avg) + " km/h";
+        double[] now = sectionNow();
+        String keep = now == null ? "" : requiredLine(now[3]);
         String more = (sectionLimit > 0 ? BlitzerDe.t("Limit ", "Limit ") + sectionLimit + " km/h" : BlitzerDe.t("Limit unbekannt", "Limit unknown"))
                 + (sectionLength > 0 ? BlitzerDe.t(" · noch ", " · ") + BlitzerDe.distance(Math.max(0, sectionLength - sectionDone))
-                + BlitzerDe.t("", " to go") : "");
+                + BlitzerDe.t("", " to go") : "") + (keep.isEmpty() ? "" : " · " + keep);
         boolean tooFast = sectionLimit > 0 && avg > sectionLimit;
         BlitzerBanner.show(-1, BlitzerDe.EMOJI[BlitzerDe.G_SECTION], title, more, null, tooFast,
                 sectionLength > 0 ? Math.max(0, sectionLength - sectionDone) : sectionDone, tooFast ? 0xFFEA4335 : 0xFF34A853);
@@ -493,6 +630,81 @@ final class BlitzerWarn {
         e.apply();
     }
 
+    // ---- dismissing, and learning from it ------------------------------------------------------
+
+    /** Warnings dismissed from the card: camera id -> until when (ms) it stays away. */
+    private static final Map<Long, Long> dismissedUntil = new HashMap<>();
+
+    static boolean dismissed(BlitzerDe.Cam cam) {
+        Long until = dismissedUntil.get(cam.id);
+        return until != null && System.currentTimeMillis() < until;
+    }
+
+    /** "Diese Warnung ausblenden": gone until it is passed (20 minutes at most); learnt from. */
+    static void dismiss(android.app.Activity a, BlitzerDe.Cam cam) {
+        long now = System.currentTimeMillis();
+        dismissedUntil.values().removeIf(t -> t < now);
+        dismissedUntil.put(cam.id, now + 20 * 60_000L);
+        BlitzerDe.log("dismissed " + BlitzerDe.title(cam));
+        clear();
+        learn(a, cam);
+    }
+
+    private static String kindKey(BlitzerDe.Cam cam) {
+        return cam.hazard() ? "h" + (cam.group - 100) : "c" + cam.group;
+    }
+
+    /**
+     * Learning: a kind of warning dismissed or muted three times within two weeks -- asked once whether to warn about
+     * that kind at all any more (on the map it stays). Never asked twice for a kind.
+     */
+    static void learn(android.app.Activity a, BlitzerDe.Cam cam) {
+        if (a == null || a.isFinishing() || cam == null) return;
+        try {
+            SharedPreferences p = BlitzerDe.prefs(a);
+            String key = "blitzer_learn_" + kindKey(cam), asked = "blitzer_learn_asked_" + kindKey(cam);
+            if (p.getBoolean(asked, false)) return;
+            long now = System.currentTimeMillis();
+            StringBuilder kept = new StringBuilder();
+            int n = 0;
+            for (String t : (p.getString(key, "") + "," + now).split(",")) {
+                if (t.isEmpty()) continue;
+                long at = Long.parseLong(t);
+                if (now - at > 14L * 24 * 3600_000L) continue;
+                kept.append(kept.length() > 0 ? "," : "").append(at);
+                n++;
+            }
+            p.edit().putString(key, kept.toString()).apply();
+            if (n < 3) return;
+            p.edit().putBoolean(asked, true).apply();
+            String kind = BlitzerDe.groupName(cam.group);
+            new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle(BlitzerDe.t("Mitgelernt", "Learnt"))
+                    .setMessage(BlitzerDe.t("Du hast „" + kind + "“ jetzt " + n + "-mal weggeklickt. Vor dieser Art nicht mehr warnen? "
+                                    + "Auf der Karte bleiben sie; wieder an unter 📷 Blitzer bzw. ⚠️ Gefahren.",
+                            "You dismissed \"" + kind + "\" " + n + " times now. Stop warning about this kind? They stay on the map; "
+                                    + "on again under 📷 Cameras or ⚠️ Hazards."))
+                    .setPositiveButton(BlitzerDe.t("Nicht mehr warnen", "Stop warning"), (d, w) -> stopWarning(a, cam))
+                    .setNegativeButton(BlitzerDe.t("Weiter warnen", "Keep warning"), null)
+                    .show();
+        } catch (Throwable t) {
+            BlitzerDe.log("learn: " + t);
+        }
+    }
+
+    /** No more warnings about [cam]'s kind (the camera kinds' list, or the hazards' own list of kinds not warned about). */
+    private static void stopWarning(android.content.Context c, BlitzerDe.Cam cam) {
+        if (cam.hazard()) {
+            int bit = 1 << (cam.group - 100);
+            BlitzerDe.prefs(c).edit().putInt(BlitzerDe.KEY_HAZARD_NOWARN, BlitzerDe.prefs(c).getInt(BlitzerDe.KEY_HAZARD_NOWARN, 0) | bit).commit();
+        } else {
+            int mask = BlitzerDe.mask(c, BlitzerDe.KEY_WARN_KINDS, BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL) & ~(1 << cam.group);
+            BlitzerDe.prefs(c).edit().putInt(BlitzerDe.KEY_WARN_KINDS, mask).commit();
+        }
+        BlitzerDe.log("learnt: no more warnings about " + BlitzerDe.groupName(cam.group));
+        BlitzerDe.settingsChanged(c);
+    }
+
     // ---- muting ------------------------------------------------------------------------------
 
     private static String muteKey(double lat, double lng) {
@@ -519,6 +731,7 @@ final class BlitzerWarn {
         BlitzerDe.setStringSet(c, BlitzerDe.KEY_MUTED, set);
         BlitzerDe.log("muted " + BlitzerDe.title(cam));
         clear();
+        if (c instanceof android.app.Activity) learn((android.app.Activity) c, cam);
     }
 
     /** No warnings for [minutes]; 0 = on again. */

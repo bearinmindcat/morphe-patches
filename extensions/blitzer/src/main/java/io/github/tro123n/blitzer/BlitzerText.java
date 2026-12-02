@@ -177,6 +177,45 @@ final class BlitzerText {
     }
 
     /** "+12 Min." for a jam's delay in seconds (whole minutes, as Blitzer.de's app shows it); "" under a minute. */
+    /** "Richtung Zentrum", "Fahrtrichtung Köln", "stadteinwärts", "in beide Richtungen" in a camera's description. */
+    private static final Pattern DIRECTION = Pattern.compile(
+            "(?<![\\p{L}])(?:fahrt)?richtung:?\\s+([^,;.()\\n]{2,40})"
+            + "|(?<![\\p{L}])(stadt|orts|land)(ein|aus)w(?:ä|ae)rts(?![\\p{L}])"
+            + "|(?<![\\p{L}])(?:in\\s+)?beide(?:n)?\\s+richtungen(?![\\p{L}])",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
+     * Which way a camera measures, as Blitzer.de's description says it: "Richtung Zentrum", "stadteinwärts", "beide
+     * Richtungen"; "" when it says nothing (Blitzer.de gives no direction otherwise: no warning is left out for it).
+     */
+    static String direction(String text) {
+        if (text == null || text.isEmpty()) return "";
+        Matcher m = DIRECTION.matcher(text);
+        if (!m.find()) return "";
+        if (m.group(1) != null) {
+            String where = m.group(1).trim().replaceAll("\\s+", " ");
+            // The place's name only, up to 4 words: "Richtung Zentrum hinter der Brücke" -> "Richtung Zentrum",
+            // "Richtung Frankfurt am Main" whole.
+            String[] words = where.split(" ");
+            java.util.List<String> kept = new java.util.ArrayList<>();
+            for (int i = 0; i < words.length && kept.size() < 5; i++) {
+                String w = words[i];
+                if (w.isEmpty()) continue;
+                // Small words of a place's name ("Frankfurt am Main", "Halle an der Saale", "Freiburg im Breisgau").
+                boolean small = w.matches("am|an|der|im|ob|a\\.|d\\.|i\\.");
+                if (i > 0 && Character.isLowerCase(w.charAt(0)) && !small) break;
+                kept.add(w);
+            }
+            while (!kept.isEmpty() && kept.get(kept.size() - 1).matches("am|an|der|im|ob|a\\.|d\\.|i\\.")) kept.remove(kept.size() - 1);
+            return kept.isEmpty() ? "" : "Richtung " + String.join(" ", kept);
+        }
+        if (m.group(2) != null) {
+            String place = m.group(2).toLowerCase(Locale.ROOT);
+            return place + m.group(3).toLowerCase(Locale.ROOT) + "wärts";
+        }
+        return "beide Richtungen";
+    }
+
     static String delay(int seconds, boolean german) {
         if (seconds < 60) return "";
         return "+" + seconds / 60 + (german ? " Min." : " min");

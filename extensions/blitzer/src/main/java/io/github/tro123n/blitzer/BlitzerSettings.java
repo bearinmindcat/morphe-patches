@@ -354,8 +354,8 @@ public final class BlitzerSettings extends Activity {
                     "On the map, kinds, symbols, zoom, warn about, distance, avoiding, muted cameras");
             case PAGE_BLITZER_CLOSURES: return BlitzerDe.t("Auf der Karte, rote Linie, Warnabstand, umfahren", "On the map, red line, distance, avoiding");
             case PAGE_BLITZER_HAZARDS: return BlitzerDe.t("Auf der Karte, warnen, Warnabstand", "On the map, warning, distance");
-            case PAGE_BLITZER_WARN: return BlitzerDe.t("Ton, Ansage, Lautstärke, Vibration, Rand blinken, Hintergrund, stumm, Länder",
-                    "Chime, voice, volume, vibration, flashing edges, background, mute, countries");
+            case PAGE_BLITZER_WARN: return BlitzerDe.t("Ton, Ansage, Lautstärke, Vibration, Bildschirm aus (Vibrationswarnung), Rand blinken, Hintergrund, stumm, Länder",
+                    "Chime, voice, volume, vibration, screen off (vibration warning), flashing edges, background, mute, countries");
             case PAGE_BLITZER_CARD: return BlitzerDe.t("Zeile, Warnung, Vorschau, Position, Größe, Aussehen, letzte Meter, Farbe",
                     "Line, warning, preview, position, size, look, last metres, colour");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("Liste der Route, Alternativrouten, Route einfärben", "The route's list, alternatives, route colour");
@@ -611,6 +611,7 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_VIBRATE, BlitzerDe.t("Vibration", "Vibration"), BlitzerDe.t("Nur bei Blitzern aller Art, nicht bei Staus, Baustellen oder Sperrungen; auch im Hintergrund", "Only for cameras of any kind, not for jams, roadworks or closures; in the background too"));
         blitzerSwitch(body, BlitzerDe.KEY_FLASH, BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"),
                 BlitzerDe.t("Ein farbiger Rahmen blinkt dreimal; die Route in der Mitte bleibt frei", "A coloured frame blinks three times; the route in the middle stays clear"));
+        buildGuard(body);
         heading(body, BlitzerDe.t("Im Hintergrund", "In the background"));
         blitzerSwitch(body, BlitzerDe.KEY_BACKGROUND, BlitzerDe.t("Benachrichtigung im Hintergrund", "Notification in the background"),
                 BlitzerDe.t("Wenn du in der Navigation eine andere App öffnest", "When you open another app while navigating"));
@@ -636,6 +637,17 @@ public final class BlitzerSettings extends Activity {
                         recreate();
                     });
                 });
+        int learnt = BlitzerDe.prefs(this).getInt(BlitzerDe.KEY_HAZARD_NOWARN, 0);
+        if (learnt != 0) {
+            blitzerAction(body, BlitzerDe.t("Mitgelernt: keine Warnung vor", "Learnt: no warning about"),
+                    BlitzerDe.summary(learnt, BlitzerDe.hazardLabels()) + BlitzerDe.t(" (tippen: wieder warnen)", " (tap: warn again)"), () -> {
+                        android.content.SharedPreferences.Editor e = BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_HAZARD_NOWARN);
+                        for (int i = 0; i < BlitzerDe.HAZARD_CODES.length; i++) e.remove("blitzer_learn_asked_h" + i).remove("blitzer_learn_h" + i);
+                        e.commit();
+                        BlitzerDe.settingsChanged(this);
+                        recreate();
+                    });
+        }
         String[] codes = BlitzerDe.COUNTRY_CODES, names = BlitzerDe.countryLabels();
         java.util.Set<String> chosen = BlitzerDe.stringSet(this, BlitzerDe.KEY_COUNTRIES);
         int countryMask = 0;
@@ -653,12 +665,39 @@ public final class BlitzerSettings extends Activity {
 
     }
 
+    /** The screen-off guard: on, its pattern, when, a test, and what stands in its way on this phone. */
+    private void buildGuard(LinearLayout body) {
+        heading(body, BlitzerDe.t("📳 Bildschirm aus: Vibrationswarnung", "📳 Screen off: vibration warning"));
+        blitzerSwitch(body, BlitzerDe.KEY_POCKET, BlitzerDe.t("Vibrationswarnung bei Bildschirm aus", "Vibration warning with the screen off"),
+                BlitzerDe.t("Maps öffnen, Bildschirm ausschalten: Vor Blitzern und Polizeikontrollen vibriert das Handy in einem eigenen Muster – "
+                                + "nicht bei Sperrungen, Staus oder Baustellen. 200 m davor kommt ein zweites, kürzeres. Läuft als Benachrichtigung "
+                                + "„Blitzer-Wächter“, sobald Maps offen ist, und hält GPS und Daten wach; nach 10 Min. Stillstand spart es Akku, "
+                                + "nach 3 Std. pausiert es. Maps mit eingeschaltetem Bildschirm verlassen beendet es",
+                        "Open Maps, switch the screen off: for cameras and police checks ahead the phone vibrates in a pattern of its own -- "
+                                + "not for closures, jams or roadworks. A second, shorter one comes 200 m before. Runs as the notification "
+                                + "\"camera guard\" once Maps is open and keeps GPS and the data going; after 10 min standing still it saves "
+                                + "battery, after 3 h it pauses. Leaving Maps with the screen on ends it"));
+        blitzerChoice(body, BlitzerDe.KEY_POCKET_PATTERN, BlitzerDe.t("Muster", "Pattern"), Pocket.patternLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_POCKET_WHEN, BlitzerDe.t("Wann vibrieren", "When to vibrate"), Pocket.whenLabels(), 0);
+        blitzerAction(body, BlitzerDe.t("Muster testen", "Test the pattern"),
+                BlitzerDe.t("Erst die Warnung, nach 3 Sekunden das kürzere „kurz davor“", "First the warning, after 3 seconds the shorter \"close to it\""),
+                () -> Pocket.test(this));
+        java.util.List<String> problems = Pocket.problems(this);
+        blitzerAction(body, problems.isEmpty() ? BlitzerDe.t("✓ Bereit", "✓ Ready") : BlitzerDe.t("⚠ Noch nicht ganz bereit", "⚠ Not quite ready"),
+                problems.isEmpty() ? BlitzerDe.t("Akku-Optimierung aus, Standort und Vibration da. Tippen: App-Einstellungen von Maps",
+                        "Battery optimisation off, location and vibration there. Tap: Maps' app settings")
+                        : android.text.TextUtils.join("\n", problems), () -> Pocket.openAppSettings(this));
+    }
+
     /** The card at the top right: counts, warning, preview, where, how big, the last metres and their colour. */
     private void buildCard(LinearLayout body) {
         heading(body, BlitzerDe.t("Was es zeigt", "What it shows"));
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zeile mit dem Wichtigsten", "Line with what matters"),
-                BlitzerDe.t("Auf der Karte: Blitzer und Gefahren in Sicht. Bei der Routenwahl: was auf der Route liegt (und auf den anderen). In der Navigation: was als Nächstes kommt. Darunter, wie aktuell die Daten sind (farbiger Punkt); links Neuladen. Antippen: Infos zur Warnung, Liste der Route, stumm, suchen, Pins an/aus, melden, Einstellungen",
-                        "On the map: cameras and hazards in view. Choosing a route: what lies on it (and on the others). Navigating: what comes next. Below, how fresh the data is (a coloured dot); on the left, refresh. Tap: the warning's details, the route's list, mute, search, pins on/off, report, settings"));
+                BlitzerDe.t("Auf der Karte: Blitzer und Gefahren in Sicht (Sperrungen nur mit Route). Bei der Routenwahl: was auf der Route liegt, mit Stau-Verzögerung, und darunter die anderen Routen (✓ die mit den wenigsten Blitzern). In der Navigation: was als Nächstes kommt, darunter die nächsten zwei, Gefahren dicht hintereinander zusammengefasst, und die Abschnittskontrolle. Darunter, wie aktuell die Daten sind (farbiger Punkt, antippen: warum); links Neuladen. Antippen: Schnellschalter (Pins, stumm, Ton, Ansage, Wächter), Infos zur Warnung, ausblenden, Liste der Route oder alles im Bild, suchen, melden, Einstellungen",
+                        "On the map: cameras and hazards in view (closures only with a route). Choosing a route: what lies on it, with the jams' delay, and below the other routes (✓ the one with the fewest cameras). Navigating: what comes next, the next two below it, hazards close together in one line, and section control. Below, how fresh the data is (a coloured dot, tap: why); on the left, refresh. Tap: quick switches (pins, mute, chime, voice, guard), the warning's details, dismiss, the route's list or all in view, search, report, settings"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD_MINI, BlitzerDe.t("Klein, wenn nichts los ist", "Small while nothing goes on"),
+                BlitzerDe.t("Auf der Karte nach 15 Sekunden Ruhe nur Symbol, Zahl und Punkt; jede Warnung, Route oder Störung macht es wieder groß, ein Tipp auch",
+                        "On the map after 15 quiet seconds only symbol, number and dot; any warning, route or problem makes it big again, so does a tap"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD, BlitzerDe.t("Warnung im Kästchen", "Warning on the card"),
                 BlitzerDe.t("Das Kästchen klappt nach unten auf: Symbol, Meter (zählen live herunter), Limit, was es ist, seit wann, dein Tempo. Aus: nur Vorschau, Ton und Ansage",
                         "The card opens downwards: symbol, metres (counting down live), limit, what it is, since when, your speed. Off: only the preview, chime and voice"));
@@ -687,13 +726,15 @@ public final class BlitzerSettings extends Activity {
                 BlitzerDe.KEY_CHIP_X, BlitzerDe.KEY_CHIP_Y);
         blitzerChoice(body, BlitzerDe.KEY_CHIP_VERTICAL, BlitzerDe.t("Zeile", "Line"), BlitzerDe.orientationLabels(), 0);
         blitzerSwitch(body, BlitzerDe.KEY_DRAG, BlitzerDe.t("Kästchen verschieben", "Move the card"),
-                BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert", "Drag it elsewhere with a finger; the place is kept"));
+                BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert – für die Karte und für die Navigation je eine. Liegen Knöpfe von Maps darunter, weicht es von selbst aus",
+                        "Drag it elsewhere with a finger; the place is kept -- one for the map, one for navigation. With Maps' buttons under it, it moves out of their way by itself"));
         blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe des Kästchens", "Size of the card"), BlitzerDe.sizeLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft des Kästchens", "Card opacity"), BlitzerDe.alphaLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_LOOK, BlitzerDe.t("Aussehen des Kästchens", "Look of the card"), BlitzerDe.cardLookLabels(), 1);
         blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),
                 BlitzerDe.t("Kästchen und Suchknopf wieder an ihre Standardstelle", "Card and search button back where they start"), () -> {
                     BlitzerDe.prefs(this).edit().remove(BlitzerDe.KEY_CHIP_X).remove(BlitzerDe.KEY_CHIP_Y)
+                            .remove(BlitzerDe.KEY_CHIP_NAV_X).remove(BlitzerDe.KEY_CHIP_NAV_Y)
                             .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
                             .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y).commit();
                     BlitzerDe.settingsChanged(this);

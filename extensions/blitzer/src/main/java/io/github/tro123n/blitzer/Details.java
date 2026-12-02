@@ -63,6 +63,10 @@ final class Details {
                 facts.add(new String[]{BlitzerDe.t("Bestätigt", "Confirmed"), cam.confirmed ? BlitzerDe.t("ja", "yes") : BlitzerDe.t("noch nicht", "not yet")});
             }
             if (cam.confirmations > 0) facts.add(new String[]{BlitzerDe.t("Bestätigungen", "Confirmations"), String.valueOf(cam.confirmations)});
+            String sure = BlitzerDe.trustLabel(cam);
+            if (!sure.isEmpty()) facts.add(new String[]{BlitzerDe.t("Verlässlichkeit", "Reliability"), sure});
+            String way = cam.hazard() ? "" : BlitzerText.direction(cam.desc + " " + cam.note);
+            if (!way.isEmpty()) facts.add(new String[]{BlitzerDe.t("Misst", "Measures"), way});
             if (cam.delay >= 60) facts.add(new String[]{BlitzerDe.t("Verzögerung", "Delay"), BlitzerText.delay(cam.delay, BlitzerDe.GERMAN)});
             if (cam.km > 0) facts.add(new String[]{BlitzerDe.t("Länge", "Length"), BlitzerDe.distance(cam.km * 1000)});
             if ("closure".equals(cam.code) && cam.from > 0) facts.add(new String[]{BlitzerDe.t("Gesperrt seit", "Closed since"), BlitzerDe.calendarDate("d.M.yyyy", cam.from)});
@@ -138,9 +142,18 @@ final class Details {
      * symbol, what it is, how far and since when; a tap opens its details.
      */
     static void routeList(Activity a, java.util.List<Object[]> route) {
+        list(a, BlitzerDe.t("Auf der Route", "On the route"), route, true);
+    }
+
+    /**
+     * A list of cameras and hazards ([items]: {cam, metres}, nearest first) under [title], in the same dark sheet:
+     * each one's symbol, what it is, how far ([ahead]: along the route, else from you) and since when; a tap opens its
+     * details.
+     */
+    static void list(Activity a, String title, java.util.List<Object[]> route, boolean ahead) {
         if (a == null || route == null || route.isEmpty() || a.isFinishing()) return;
         try {
-            Trace.event("route list: " + route.size());
+            Trace.event("list: " + title + ", " + route.size());
             Dialog d = new Dialog(a);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout sheet = new LinearLayout(a);
@@ -152,7 +165,7 @@ final class Details {
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             sheet.setBackground(bg);
             TextView head = text(a, 20, true, 0xFFFFFFFF);
-            head.setText(BlitzerDe.t("Auf der Route", "On the route") + " (" + route.size() + ")");
+            head.setText(title + " (" + route.size() + ")");
             head.setPadding(dp(a, 4), 0, 0, dp(a, 10));
             sheet.addView(head);
 
@@ -181,7 +194,9 @@ final class Details {
                 texts.addView(what);
                 String when = BlitzerDe.shortTime(cam);
                 TextView more = text(a, 13, false, 0xFFBDC1C6);
-                more.setText(BlitzerDe.distance(metres) + BlitzerDe.t(" voraus", " ahead") + (when.isEmpty() ? "" : " · " + when)
+                String sure = BlitzerDe.trustLabel(cam);
+                more.setText(BlitzerDe.distance(metres) + (ahead ? BlitzerDe.t(" voraus", " ahead") : BlitzerDe.t(" entfernt", " away"))
+                        + (when.isEmpty() ? "" : " · " + when) + (sure.isEmpty() ? "" : " · " + sure)
                         + (cam.where.isEmpty() ? "" : " · " + cam.where));
                 more.setMaxLines(2);
                 texts.addView(more);
@@ -213,7 +228,7 @@ final class Details {
             sheet.addView(close, cl);
             sheetWindow(d, sheet);
         } catch (Throwable t) {
-            BlitzerDe.log("route list: " + t);
+            BlitzerDe.log("list: " + t);
         }
     }
 

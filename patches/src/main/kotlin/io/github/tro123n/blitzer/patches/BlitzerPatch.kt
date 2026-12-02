@@ -79,6 +79,8 @@ private val blitzerManifestPatch = resourcePatch(description = "Declares Blitzer
             for (p in listOf(
                 "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_LOCATION", "android.permission.VIBRATE",
                 "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION", "android.permission.INTERNET",
+                // The screen-off guard keeps the phone awake for its warnings while driving.
+                "android.permission.WAKE_LOCK",
             )) {
                 if (p in have) continue
                 val e = manifest.createElement("uses-permission")

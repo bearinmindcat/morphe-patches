@@ -33,6 +33,16 @@ public class ReportTest {
         DownloadTest.check("Telegram link: the desk's chat", tg.startsWith("tg://resolve?domain=blitzer_de&text=")
                 && URLDecoder.decode(tg.substring(tg.indexOf("&text=") + 6), "UTF-8").equals(m));
 
+        // Maps' dropped pin, as it writes it: is it still there?
+        DownloadTest.check("pin: search bar's 51.466427,6.803058", Report.names("51.466427,6.803058", 51.4664273, 6.8030577, 40));
+        DownloadTest.check("pin: sheet's 51,4664273, 6,8030577", Report.names("51,4664273, 6,8030577", 51.46643, 6.80306, 40));
+        DownloadTest.check("pin: degrees, minutes, seconds", Report.names("51°27'59.1\"N 6°48'10.9\"E", 51.46642, 6.80303, 40));
+        DownloadTest.check("pin: another place is not it", !Report.names("51.476427,6.803058", 51.4664273, 6.8030577, 40));
+        DownloadTest.check("pin: words and a plus code are not a place", !Report.names("FR83+H6F Duisburg", 51.4664, 6.8030, 40)
+                && !Report.names("In der Nähe von Obermeiderich, Meiderich/Beeck, Duisburg", 51.4664, 6.8030, 40));
+        DownloadTest.check("pin: south and west", Report.placesIn("-33.865143, -151.209900").size() == 1
+                && Math.abs(Report.placesIn("-33.865143, -151.209900").get(0)[1] + 151.2099) < 1e-6);
+
         // The direction of travel.
         DownloadTest.check("compass: north", Report.compass(0).equals("nach Norden") && Report.compass(359).equals("nach Norden"));
         DownloadTest.check("compass: north-east at 44", Report.compass(44).equals("nach Nordosten"));

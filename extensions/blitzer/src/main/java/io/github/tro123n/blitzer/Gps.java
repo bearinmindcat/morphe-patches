@@ -33,6 +33,9 @@ final class Gps {
     private static volatile Location last;
     private static volatile boolean navigating;
     private static boolean listening, tracking;
+    /** GPS every 10 s instead of every second: the screen-off guard after 10 minutes standing still. */
+    private static volatile boolean slow;
+    private static boolean listeningSlow;
     private static volatile int resumed;
 
     /** At start, at every screen of Maps and after a change in the settings: re-reads them and listens as needed. */
@@ -84,6 +87,8 @@ final class Gps {
             BlitzerDe.foreground();
             Steer.navigation(on);
             if (!on) BlitzerDe.routeEnded();
+            if (!on) Pocket.navigationEnded();
+            BlitzerBanner.dataChanged();   // the card: navigation's line and place
             NavPins.kick();
             try {
                 WazeAlerts.navigating(on);
@@ -114,11 +119,38 @@ final class Gps {
         return BlitzerDe.ON;
     }
 
+    /** The screen-off guard: GPS slower ([on], standing a long while) or at its full pace again. */
+    static void slow(boolean on) {
+        if (slow == on) return;
+        slow = on;
+        BlitzerDe.log(on ? "location: slower (standing still)" : "location: every second again");
+        MAIN.post(Gps::listen);
+    }
+
+    static boolean slowNow() {
+        return slow;
+    }
+
     /** GPS (and the rough sources) on while switched on and Maps is open or navigating; off otherwise. Main thread. */
     static void listen() {
         Context c = App.context();
         if (c == null) return;
         boolean want = active() && (resumed > 0 || navigating || BlitzerService.running);
+        // Slower only while nothing else needs it fast: Maps not in front, not navigating.
+        boolean slowNow = slow && resumed == 0 && !navigating;
+        if (want && listening && slowNow != listeningSlow) {
+            LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            try {
+                if (lm != null && lm.getAllProviders().contains(LocationManager.GPS_PROVIDER)
+                        && c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    lm.removeUpdates(GPS);
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, slowNow ? 10_000L : 1000L, 0f, GPS, Looper.getMainLooper());
+                }
+                listeningSlow = slowNow;
+            } catch (Throwable t) {
+                BlitzerDe.log("location: " + t);
+            }
+        }
         if (want == listening) return;
         LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null) return;
@@ -132,8 +164,9 @@ final class Gps {
                 List<String> providers = lm.getAllProviders();
                 if (providers.contains(LocationManager.GPS_PROVIDER)
                         && c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, GPS, Looper.getMainLooper());
+                    lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, slowNow ? 10_000L : 1000L, 0f, GPS, Looper.getMainLooper());
                 }
+                listeningSlow = slowNow;
                 List<String> rough = new ArrayList<>();
                 rough.add(LocationManager.PASSIVE_PROVIDER);
                 rough.add(LocationManager.NETWORK_PROVIDER);
@@ -175,6 +208,8 @@ final class Gps {
     /** Hands a fix on as if it came from GPS (the tests, and the background service's own updates). */
     static void located(Location l) {
         if (l == null) return;
+        // Moving again after a long stand: GPS at its full pace at once.
+        if (slow && l.hasSpeed() && l.getSpeed() >= 3f) slow(false);
         moved(l);
         try {
             BlitzerDe.gps(l);

@@ -88,7 +88,10 @@ public final class BlitzerDe {
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
             KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look",
-            KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel";
+            KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel",
+            KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
+            KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
+            KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -96,7 +99,7 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD};
+                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -296,6 +299,9 @@ public final class BlitzerDe {
     static volatile boolean REPORT_HOLD = true;
     /** Which messenger a report goes through: 0 ask (both buttons), 1 WhatsApp first, 2 Telegram first. */
     static volatile int REPORT_CHANNEL;
+    /** The screen-off guard (Pocket): on, its pattern, and when (0: screen off or locked, 1: always). */
+    static volatile boolean POCKET = true;
+    static volatile int POCKET_PATTERN, POCKET_WHEN;
     /** The card's look: 0 automatic (dark in Maps' dark mode and while navigating), 1 dark and see-through as it always was (the default), 2 light. */
     static volatile int CARD_LOOK;
     /** Until when closures are steered around though the setting is off: the card's button was tapped. */
@@ -309,6 +315,12 @@ public final class BlitzerDe {
             ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 4;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
     static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1;
+    /** Where the card was moved to while navigating (its own place then); -1: not moved. */
+    static volatile float CHIP_NAV_X = -1, CHIP_NAV_Y = -1;
+    /** The card small (a symbol, a number, the dot) while nothing goes on. */
+    static volatile boolean CARD_MINI = true;
+    /** Hazard kinds never warned about (learnt: always dismissed), as bits of HAZARD_CODES. */
+    static volatile int HAZARD_NOWARN;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
     static volatile int DATA;
     static volatile String EMOJI_FIXED = SYMBOL_FIXED, EMOJI_MOBILE = SYMBOL_MOBILE;
@@ -399,6 +411,11 @@ public final class BlitzerDe {
 
     static void settingsChanged(Context c) {
         Gps.refresh(c);
+        try {
+            Pocket.settingsChanged(c.getApplicationContext() != null ? c.getApplicationContext() : c);
+        } catch (Throwable t) {
+            log("guard: " + t);
+        }
         BlitzerBanner.settingsChanged();
         pump();
         redraw();
@@ -504,6 +521,9 @@ public final class BlitzerDe {
         PIN_DETAILS = pref(c, KEY_PIN_DETAILS);
         REPORT_HOLD = pref(c, KEY_REPORT_HOLD);
         REPORT_CHANNEL = choice(c, KEY_REPORT_CHANNEL, 3, 0);
+        POCKET = pref(c, KEY_POCKET);
+        POCKET_PATTERN = choice(c, KEY_POCKET_PATTERN, 3, 0);
+        POCKET_WHEN = choice(c, KEY_POCKET_WHEN, 2, 0);
         CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 1);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
@@ -518,6 +538,10 @@ public final class BlitzerDe {
         BADGE_Y = p.getFloat(KEY_BADGE_Y, -1);
         CHIP_X = p.getFloat(KEY_CHIP_X, -1);
         CHIP_Y = p.getFloat(KEY_CHIP_Y, -1);
+        CHIP_NAV_X = p.getFloat(KEY_CHIP_NAV_X, -1);
+        CHIP_NAV_Y = p.getFloat(KEY_CHIP_NAV_Y, -1);
+        CARD_MINI = pref(c, KEY_CARD_MINI);
+        HAZARD_NOWARN = p.getInt(KEY_HAZARD_NOWARN, 0);
         SEARCH_X = p.getFloat(KEY_SEARCH_X, -1);
         SEARCH_Y = p.getFloat(KEY_SEARCH_Y, -1);
         SEARCH_BUTTON = ON && pref(c, KEY_SEARCH_BUTTON);
@@ -842,7 +866,32 @@ public final class BlitzerDe {
      */
     static boolean routeLive() {
         long age = System.currentTimeMillis() - routeAt;
-        return age < ROUTE_KEEP && (Gps.navigatingNow() || age < 10 * 60_000L);
+        if (age >= ROUTE_KEEP) return false;
+        if (Gps.navigatingNow()) return true;
+        // With the directions screen and navigation known (the patch's hooks in): a route is yours only while you look
+        // at it or drive it -- one looked at and left, or worked out ahead for a place, is none (no closure on the card).
+        if (Hooks.has("directions") && Hooks.has("navigation")) return Steer.directionsOpen();
+        return age < 10 * 60_000L;
+    }
+
+    /**
+     * How long it takes to get [metres] ahead, roughly: 60 km/h for the first 20 km, 90 km/h after that -- for a
+     * closure or a traffic message that applies only at certain times (does it, once you are there?).
+     */
+    static long etaMs(double metres) {
+        double m = Math.max(0, metres), far = Math.max(0, m - 20_000), near = m - far;
+        return Math.round((near / 16.7 + far / 25.0) * 1000);
+    }
+
+    /** Whether [cam] applies when you get there, [metresAhead] ahead (Blitzer.de's times; what says none, always). */
+    static boolean appliesWhenThere(Cam cam, double metresAhead) {
+        return BlitzerText.applies(cam.from, cam.until, cam.dayFrom, cam.dayUntil, System.currentTimeMillis() + etaMs(metresAhead));
+    }
+
+    /** A kind shown on the map (its time aside: whether it applies is asked apart). */
+    static boolean shownKind(Cam cam) {
+        if (cam.hazard()) return (HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam);
+        return shown(cam);
     }
 
     /**
@@ -2554,7 +2603,8 @@ public final class BlitzerDe {
 
     /** Warned about (muted cameras aside, see BlitzerWarn). */
     static boolean warnable(Cam cam) {
-        if (cam.hazard()) return HAZARD_WARN && (HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam) && applies(cam);
+        if (cam.hazard()) return HAZARD_WARN && (HAZARDS & (1 << (cam.group - 100))) != 0 && (HAZARD_NOWARN & (1 << (cam.group - 100))) == 0
+                && young(cam) && applies(cam);
         return (WARN_KINDS & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
     }
 
@@ -2650,7 +2700,8 @@ public final class BlitzerDe {
             for (Cam cam : merged(key)) {
                 if (!shown(cam)) continue;
                 if (cam.hazard()) {
-                    if (repeated(cam, spots)) continue;
+                    // Closures count on a route only (the card names them there), not around you.
+                    if ("closure".equals(cam.code) || repeated(cam, spots)) continue;
                     if (v != null ? Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2
                             : g != null && Math.abs(cam.lat - g[0]) <= radius && Math.abs(cam.lng - g[1]) * Math.cos(Math.toRadians(g[0])) <= radius) {
                         hazardsNear++;
@@ -2799,7 +2850,7 @@ public final class BlitzerDe {
         Set<Long> found = closuresTold;
         for (Object[] o : routeList()) {
             Cam cam = (Cam) o[0];
-            if (!"closure".equals(cam.code) || !applies(cam) || found.contains(cam.id)) continue;
+            if (!"closure".equals(cam.code) || found.contains(cam.id)) continue;   // routeList: applying when you get there
             double[] stretch = cam.line.isEmpty() ? null : decodePolyline(cam.line);
             if (stretch == null || stretch.length < 4) {
                 out.add(new Camera(cam.id, cam.lat, cam.lng, -2, ""));
@@ -2818,7 +2869,7 @@ public final class BlitzerDe {
         try {
             for (Object[] o : routeList()) {
                 Cam cam = (Cam) o[0];
-                if ("closure".equals(cam.code) && applies(cam)) n++;
+                if ("closure".equals(cam.code)) n++;   // routeList: applying when you get there
             }
         } catch (Throwable ignored) {
         }
@@ -2997,17 +3048,93 @@ public final class BlitzerDe {
     static List<Object[]> routeList() {
         Route r = route();
         List<Object[]> out = new ArrayList<>();
-        if (r == null || System.currentTimeMillis() - routeAt > ROUTE_KEEP) return out;
+        if (r == null || !routeLive()) return out;
         double from = BlitzerWarn.progressOn(r);
         for (Map.Entry<Long, Double> e : r.along.entrySet()) {
             Cam cam = r.cams.get(e.getKey());
-            if (cam == null || !shown(cam)) continue;
+            if (cam == null) continue;
             double d = e.getValue() - Math.max(0, from);
             if (d < 0) continue;
+            // A closure or roadworks that applies only at times: whether it does once you are there.
+            if (cam.hazard() ? !shownKind(cam) || !appliesWhenThere(cam, d) : !shown(cam)) continue;
             out.add(new Object[]{cam, d});
         }
         Collections.sort(out, (x, y) -> Double.compare((Double) x[1], (Double) y[1]));
         return out;
+    }
+
+    /**
+     * What lies on [r] ahead of [from] metres along it: {cameras, closures, roadworks, other hazards, delay in seconds}
+     * -- the kinds shown on the map; closures, roadworks and jams only where they apply once you get there.
+     */
+    static int[] routeSummary(Route r, double from) {
+        int[] n = new int[5];
+        if (r == null) return n;
+        Set<Long> spots = new HashSet<>();
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            Cam cam = r.cams.get(e.getKey());
+            if (cam == null) continue;
+            double d = e.getValue() - Math.max(0, from);
+            if (d < 0) continue;
+            if (!cam.hazard()) {
+                if (shown(cam)) n[0]++;
+                continue;
+            }
+            if (!shownKind(cam) || !appliesWhenThere(cam, d) || repeated(cam, spots)) continue;
+            if ("closure".equals(cam.code)) n[1]++;
+            else if ("22".equals(cam.code) || "26".equals(cam.code)) n[2]++;
+            else n[3]++;
+            n[4] += Math.max(0, cam.delay);
+        }
+        return n;
+    }
+
+    /**
+     * Everything on the map in view (around you while the view is not known): {cam, metres from you -- or from the
+     * view's middle without a fix}, nearest first, at most 200.
+     */
+    static List<Object[]> inViewList() {
+        View v = currentView();
+        double[] g = gpsPosition();
+        List<Object[]> out = new ArrayList<>();
+        if (v == null && g == null) return out;
+        double fromLat = g != null ? g[0] : v.lat, fromLng = g != null ? g[1] : v.lng;
+        double radius = (Math.max(1, Gps.RING) + 1) * TILE;
+        Set<Long> spots = new HashSet<>(), ids = new HashSet<>();
+        for (long key : loadedKeys()) {
+            for (Cam cam : merged(key)) {
+                if (!shown(cam) || !ids.add(cam.id) || repeated(cam, spots)) continue;
+                boolean in = v != null ? Math.abs(cam.lat - v.lat) <= v.latSpan / 2 && Math.abs(cam.lng - v.lng) <= v.lngSpan / 2
+                        : Math.abs(cam.lat - g[0]) <= radius && Math.abs(cam.lng - g[1]) * Math.cos(Math.toRadians(g[0])) <= radius;
+                if (in) out.add(new Object[]{cam, metres(fromLat, fromLng, cam.lat, cam.lng)});
+            }
+        }
+        Collections.sort(out, (x, y) -> Double.compare((Double) x[1], (Double) y[1]));
+        return out.size() > 200 ? new ArrayList<>(out.subList(0, 200)) : out;
+    }
+
+    /**
+     * How sure a report is, from when it was reported and last confirmed and how often: 3 sure, 2 likely, 1 unsure; 0
+     * where that is not the question (fixed cameras, closures, roadworks, official traffic messages).
+     */
+    static int trust(Cam cam, long now) {
+        if (fixed(cam) || "vwd".equals(cam.code) || "closure".equals(cam.code) || "22".equals(cam.code) || "26".equals(cam.code)) return 0;
+        long seen = Math.max(cam.reported, cam.confirmedAt);
+        if (seen <= 0) return cam.confirmed ? 2 : 0;
+        long age = Math.max(0, now - seen);
+        if ((cam.confirmations >= 2 && age < 30 * 60_000L) || (cam.confirmedAt > 0 && age < 15 * 60_000L)) return 3;
+        if (age < 60 * 60_000L || (cam.confirmations >= 1 && age < 2 * 3600_000L)) return 2;
+        return 1;
+    }
+
+    /** "✓✓ sicher", "✓ wahrscheinlich", "? unsicher", or "" (trust). */
+    static String trustLabel(Cam cam) {
+        switch (trust(cam, System.currentTimeMillis())) {
+            case 3: return t("✓✓ sicher", "✓✓ sure");
+            case 2: return t("✓ wahrscheinlich", "✓ likely");
+            case 1: return t("? unsicher", "? unsure");
+            default: return "";
+        }
     }
 
     // ---- the map ---------------------------------------------------------------------------------
@@ -3601,8 +3728,14 @@ public final class BlitzerDe {
     /** From SpeedCameras' lifecycle (main thread): the screen the cards go on; background warnings when the last one goes. */
     static void activity(Activity a, boolean resumed) {
         BlitzerBanner.activity(a, resumed);
-        if (resumed) BlitzerService.stop(a);
-        else if (SERVICE && !Gps.navigatingNow() && Gps.resumedCount() == 0) BlitzerService.start(a);
+        if (resumed) {
+            // The screen-off guard starts while Maps is in front (Android allows it from here, location included).
+            if (Pocket.on()) Pocket.mapsInFront(a);
+            else BlitzerService.stop(a);
+        } else if (Gps.resumedCount() == 0) {
+            if (BlitzerService.running && BlitzerService.guard) Pocket.mapsLeft();
+            else if (SERVICE && !Gps.navigatingNow()) BlitzerService.start(a, false);
+        }
     }
 
     /** Tapped on the page: ask again now. */
@@ -3724,6 +3857,7 @@ public final class BlitzerDe {
         boolean loading = loadingIn(box);
         long oldest = Long.MAX_VALUE;
         boolean never = false, partly = false, onItsWay = false;
+        int nNever = 0, nPartly = 0, nPending = 0, nCells = 0;
         if (cells) {
             long y0 = (long) Math.floor((box[0] + 90) / CELL), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
             long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
@@ -3737,12 +3871,20 @@ public final class BlitzerDe {
                         Long wa = WHOLE_ALL.get(key), wl = WHOLE_LIVE.get(key);
                         long all = wa == null ? 0 : wa, any = Math.max(all, wl == null ? 0 : wl);
                         boolean pending = c != null && (c[2] > now || c[3] > now);
+                        nCells++;
                         if (all <= 0) {
                             // Never downloaded whole: on its way, answered with groups left, or not at all.
                             boolean answered = any > 0 || (c != null && (c[0] > 0 || c[1] > 0)) || FETCHED.containsKey((y >> 4) << 32 | (x >> 4));
-                            if (pending) onItsWay = true;
-                            else if (answered) partly = true;
-                            else never = true;
+                            if (pending) {
+                                onItsWay = true;
+                                nPending++;
+                            } else if (answered) {
+                                partly = true;
+                                nPartly++;
+                            } else {
+                                never = true;
+                                nNever++;
+                            }
                             continue;
                         }
                         // What comes and goes counts as fresh only while everything else is not overdue either.
@@ -3771,6 +3913,10 @@ public final class BlitzerDe {
             if (never) return new long[]{loading || onItsWay ? FRESH_LOADING : FRESH_PARTLY, 0};
             return new long[]{loading ? FRESH_LOADING : FRESH_OLDER, oldest};
         }
+        freshCells = nCells;
+        freshNever = nNever;
+        freshPartly = nPartly;
+        freshPending = nPending;
         // Every cell downloaded whole within two minutes: "aktuell", true even while the next refresh runs.
         boolean complete = !never && !partly && !onItsWay && oldest != Long.MAX_VALUE;
         if (complete && now - oldest < FRESH_MS) return new long[]{FRESH_NOW, oldest};
@@ -3779,6 +3925,57 @@ public final class BlitzerDe {
         if (never && !partly && v != null && SystemClock.uptimeMillis() - v.at < 2000) return new long[]{FRESH_LOADING, 0};
         if (never || partly) return new long[]{FRESH_PARTLY, oldest == Long.MAX_VALUE ? 0 : oldest};
         return new long[]{FRESH_OLDER, oldest};
+    }
+
+    /** The last freshness's parts of the view: all, never downloaded, only in groups, on their way (the card explains). */
+    private static volatile int freshCells, freshNever, freshPartly, freshPending;
+
+    /** Why the dot has its colour, in words (the card's status line, tapped). */
+    static String freshnessWhy() {
+        long[] f = freshness();
+        long now = System.currentTimeMillis();
+        switch ((int) f[0]) {
+            case FRESH_NOW:
+                return t("Grün: alles, was du siehst, ist vollständig geladen; der älteste Teil ist ", "Green: all you see is loaded whole; the oldest part is ")
+                        + span(now - f[1]) + t(" alt.", " old.");
+            case FRESH_OLDER:
+                return t("Gelb: der älteste Teil ist von ", "Yellow: the oldest part is from ") + clock(f[1]) + " (" + span(now - f[1])
+                        + t("). Mobile Blitzer, Kontrollen und Gefahren kommen jede Minute neu, feste Blitzer alle ",
+                        "). Mobile cameras, checks and hazards come every minute, fixed cameras every ") + TTL / 60_000L
+                        + t(" Min. – ⟳ lädt sofort.", " min -- ⟳ loads now.");
+            case FRESH_LOADING:
+                return t("Blau: lädt gerade", "Blue: loading") + (freshPending > 0 ? " " + freshPending + t(" Teile", " parts") : "") + " …";
+            case FRESH_PARTLY: {
+                StringBuilder b = new StringBuilder(t("Gelb: nicht alles geladen – ", "Yellow: not all loaded -- "));
+                if (freshPartly > 0) b.append(freshPartly).append(t(" von ", " of ")).append(freshCells)
+                        .append(t(" Teilen gab Blitzer.de nur als Gruppe (zu weit herausgezoomt)", " parts Blitzer.de gave only as groups (zoomed out too far)"));
+                if (freshNever > 0) b.append(freshPartly > 0 ? "; " : "").append(freshNever).append(t(" Teile noch gar nicht", " parts not yet at all"));
+                return b.append(t(". Näher heranzoomen lädt sie einzeln.", ". Zoom in to load them one by one.")).toString();
+            }
+            case FRESH_FAR:
+                return t("Grau: so weit herausgezoomt lädt Blitzer.de nichts. Näher heranzoomen oder 🔍 „In diesem Gebiet suchen“.",
+                        "Grey: Blitzer.de loads nothing this far out. Zoom in, or 🔍 \"Search this area\".");
+            case FRESH_LIMIT:
+                return t("Gelb: Blitzer.de erlaubt nur eine bestimmte Zahl Anfragen in 5 Minuten; weiter in ",
+                        "Yellow: Blitzer.de allows only so many requests in 5 minutes; again in ") + Math.max(1, (f[1] - now + 999) / 1000) + " s.";
+            case FRESH_OFFLINE: {
+                String e = lastError;
+                return t("Rot: keine Antwort von blitzer.de", "Red: no answer from blitzer.de") + (e != null && !e.isEmpty() ? " (" + e + ")" : "")
+                        + t("; neuer Versuch in ", "; again in ") + Math.max(1, (f[1] - now + 999) / 1000) + " s"
+                        + (lastSuccess > 0 ? t(". Zuletzt geladen ", ". Last loaded ") + clock(lastSuccess) : "") + ".";
+            }
+            default:
+                return "";
+        }
+    }
+
+    /** "2 Min.", "45 s", "1 Std. 5 Min." -- how long [ms] is. */
+    static String span(long ms) {
+        long s = Math.max(0, ms / 1000);
+        if (s < 60) return s + " s";
+        long m = s / 60;
+        if (m < 60) return m + t(" Min.", " min");
+        return m / 60 + t(" Std. ", " h ") + (m % 60) + t(" Min.", " min");
     }
 
     /** The same in a line, for the Blitzer.de page. */
