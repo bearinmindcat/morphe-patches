@@ -1,3 +1,9 @@
+## [2.20.0](https://github.com/tro123N/morphe-patches/compare/v2.19.0...v2.20.0) (2026-12-03)
+
+### ✨ New Features
+
+* Kästchen so breit wie sein Inhalt (Warnung und Aktionen in voller Breite) ([063ed02](https://github.com/tro123N/morphe-patches/commit/063ed02e52559342c928cc070cd599f3bef163eb))
+
 ## [2.19.0](https://github.com/tro123N/morphe-patches/compare/v2.18.2...v2.19.0) (2026-12-03)
 
 ### 🐛 Bug Fixes
