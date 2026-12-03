@@ -154,7 +154,12 @@ final class BlitzerWarn {
         }
         speedKmh = speed * 3.6f;
         remember(speedKmh);
-        Drive.speed(speed);   // the automatic drive mode: on from 20 km/h
+        // The automatic drive mode: on from 20 km/h -- by the speed GPS itself measured on a good fix only (a position
+        // jumping about indoors makes a speed too, and would switch it on at home).
+        boolean measured = l.hasSpeed() && android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())
+                && (!l.hasAccuracy() || l.getAccuracy() <= 30f);
+        Drive.speed(measured ? l.getSpeed() : 0f);
+        Direction.fix(l, speed, heading);   // every fix, also slow or muted: below 20 km/h it stops leaving cameras out
         if (speed >= 3f) {
             moving = true;
             movedAt = SystemClock.elapsedRealtime();
@@ -177,7 +182,6 @@ final class BlitzerWarn {
             return;
         }
         slowSince = 0;
-        Direction.fix(l, speed, heading);
         double reach = BlitzerDe.WARN_METRES[BlitzerDe.WARN] > 0 ? BlitzerDe.WARN_METRES[BlitzerDe.WARN] : Math.max(300, Math.min(1200, speed * 25.0));
         // On the route the badge looks further ahead than the warning; off it, as far as the warning.
         double ahead = BlitzerDe.BADGE ? Math.max(reach, BlitzerDe.BADGE_METRES[BlitzerDe.BADGE_RANGE]) : reach;

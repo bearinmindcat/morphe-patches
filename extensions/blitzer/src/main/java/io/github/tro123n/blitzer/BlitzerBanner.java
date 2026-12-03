@@ -2772,6 +2772,7 @@ final class BlitzerBanner {
             if (db != null) driveLook(db);
             CardView cb = box.get();
             if (cb != null) drivePill(cb);
+            awake(Drive.on() && Drive.AWAKE && !Gps.navigatingNow());   // also without card and button
         } catch (Throwable t) {
             BlitzerDe.log("drive button: " + t);
         }
@@ -2797,8 +2798,26 @@ final class BlitzerBanner {
             d.setContentDescription(d.getText());
         }
         setOpen(d, show);
-        boolean awake = on && Drive.AWAKE && !nav;
-        if (b.getKeepScreenOn() != awake) b.setKeepScreenOn(awake);
+        awake(on && Drive.AWAKE && !nav);
+    }
+
+    /** A view of 1 pixel, see-through, that keeps the screen on while the drive mode runs -- card or button there or not. */
+    private static WeakReference<View> awakeView = new WeakReference<>(null);
+
+    private static void awake(boolean on) {
+        View v = awakeView.get();
+        Activity a = host.get();
+        if (on && v == null && a != null) {
+            View w = new View(a);
+            w.setAlpha(0f);
+            w.setKeepScreenOn(true);
+            ((ViewGroup) a.getWindow().getDecorView()).addView(w, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
+            awakeView = new WeakReference<>(w);
+            BlitzerDe.log("drive mode: screen kept on");
+        } else if (!on && v != null) {
+            remove(v);
+            awakeView = new WeakReference<>(null);
+        }
     }
 
     /** White with a blue car while off; blue while on (the screen kept on through it); away while Maps navigates. */
@@ -2813,7 +2832,7 @@ final class BlitzerBanner {
         db.setContentDescription(on ? BlitzerDe.t("Fahrmodus an – tippen zum Ausschalten", "Drive mode on – tap to switch off")
                 : BlitzerDe.t("Fahrmodus: Blitzer auf deinem Weg ohne Route – tippen", "Drive mode: cameras on your way without a route – tap"));
         // The screen stays on while the drive mode runs (a view's own wish, gone with it; Maps' navigation keeps its own).
-        db.setKeepScreenOn(on && Drive.AWAKE && show);
+        awake(on && Drive.AWAKE && show);
         if (show) db.post(() -> keepOnScreen(db));
     }
 
@@ -3057,6 +3076,9 @@ final class BlitzerBanner {
     // ---- helpers ----------------------------------------------------------------------------
 
     private static void removeAll() {
+        View aw = awakeView.get();
+        if (aw != null) remove(aw);
+        awakeView = new WeakReference<>(null);
         BlitzerDe.MAIN.removeCallbacks(NARROW);
         BlitzerDe.MAIN.removeCallbacks(COVER);
         BlitzerDe.MAIN.removeCallbacks(COVER_SOON);

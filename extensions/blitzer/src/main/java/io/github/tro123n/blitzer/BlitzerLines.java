@@ -370,7 +370,8 @@ public final class BlitzerLines {
                 double[] p = piece(r.line, r.cum, s[0], s[1]);
                 if (p.length < 4) continue;
                 pieces.add(p);
-                key.append('|').append(Math.round(s[0])).append('-').append(Math.round(s[1])).append('@').append(System.identityHashCode(r));
+                // Where the piece lies (about 10 m), not its metres on this fix's way: drawn again only when it moved.
+                key.append(String.format(java.util.Locale.ROOT, "|%.4f,%.4f-%.4f,%.4f", p[0], p[1], p[p.length - 2], p[p.length - 1]));
             }
         }
         // The same line on the same map: nothing to do (a new map took the old line with it).
