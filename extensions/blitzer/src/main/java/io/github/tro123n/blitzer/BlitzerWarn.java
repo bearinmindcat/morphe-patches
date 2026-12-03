@@ -176,6 +176,7 @@ final class BlitzerWarn {
             return;
         }
         slowSince = 0;
+        Direction.fix(l, speed, heading);
         double reach = BlitzerDe.WARN_METRES[BlitzerDe.WARN] > 0 ? BlitzerDe.WARN_METRES[BlitzerDe.WARN] : Math.max(300, Math.min(1200, speed * 25.0));
         // On the route the badge looks further ahead than the warning; off it, as far as the warning.
         double ahead = BlitzerDe.BADGE ? Math.max(reach, BlitzerDe.BADGE_METRES[BlitzerDe.BADGE_RANGE]) : reach;
@@ -479,9 +480,42 @@ final class BlitzerWarn {
             if (ahead <= 5) continue;
             BlitzerDe.Cam cam = r.cams.get(e.getKey());
             if (cam == null || ahead > reachFor(cam, reach) + slack || !BlitzerDe.warnable(cam) || muted(cam) || dismissed(cam)) continue;
+            if (Direction.active() && Direction.otherSide(cam, bearingAt(r, e.getValue()))) {
+                otherSide(cam);
+                continue;
+            }
             out.put(e.getKey(), ahead);
         }
         return out;
+    }
+
+    /** The direction of route [r] at [metres] from its start (degrees), NaN when not known. */
+    static double bearingAt(BlitzerDe.Route r, double metres) {
+        double[] line = r.line, cum = r.cum;
+        int n = cum.length;
+        if (n < 2 || line.length < 4) return Double.NaN;
+        int lo = 0, hi = n - 1;
+        while (hi - lo > 1) {
+            int mid = (lo + hi) >>> 1;
+            if (cum[mid] <= metres) lo = mid;
+            else hi = mid;
+        }
+        // Over 30 m or so around the spot: one short bend of the line says little.
+        int a = lo, b = hi;
+        while (a > 0 && metres - cum[a] < 15) a--;
+        while (b < n - 1 && cum[b] - metres < 15) b++;
+        return Roads.bearing(line[2 * a], line[2 * a + 1], line[2 * b], line[2 * b + 1]);
+    }
+
+    /** Last camera left out for the other direction (logged once each). */
+    private static long otherSideId;
+
+    private static void otherSide(BlitzerDe.Cam cam) {
+        if (cam.id == otherSideId) return;
+        otherSideId = cam.id;
+        Direction.counted();
+        BlitzerDe.log("direction: " + cam.code + " " + cam.id + " on the other carriageway, left out");
+        if (Trace.on()) Trace.event("Gegenrichtung: " + cam.code + " " + cam.id + " weggelassen");
     }
 
     /** The drive mode's way last used, and where on it you were. */
@@ -533,6 +567,10 @@ final class BlitzerWarn {
             if (d > reachFor(cam, reach) || d < 10 || d >= bestD) continue;
             double off = Math.abs(((result[1] - heading) % 360 + 540) % 360 - 180);
             if (off > 45 || d * Math.sin(Math.toRadians(off)) > 70) continue;   // behind, or beside the road
+            if (Direction.active() && Direction.otherSide(cam, heading)) {
+                otherSide(cam);
+                continue;
+            }
             best = cam;
             bestD = d;
         }

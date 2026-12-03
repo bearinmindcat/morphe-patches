@@ -93,7 +93,7 @@ public final class BlitzerDe {
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
             KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
             KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
-            KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
+            KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -102,7 +102,7 @@ public final class BlitzerDe {
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
                 KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
-                KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE};
+                KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE, KEY_DIRECTION};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -572,6 +572,7 @@ public final class BlitzerDe {
         Drive.LINE = pref(c, KEY_DRIVE_LINE);
         Drive.FOLLOW = pref(c, KEY_DRIVE_FOLLOW);
         Drive.AWAKE = pref(c, KEY_DRIVE_AWAKE);
+        Direction.ENABLED = pref(c, KEY_DIRECTION);
         DRIVE_X = p.getFloat(KEY_DRIVE_X, -1);
         DRIVE_Y = p.getFloat(KEY_DRIVE_Y, -1);
         EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);
@@ -3184,6 +3185,8 @@ public final class BlitzerDe {
             if (d < 0) continue;
             // A closure or roadworks that applies only at times: whether it does once you are there.
             if (cam.hazard() ? !shownKind(cam) || !appliesWhenThere(cam, d) : !shown(cam)) continue;
+            // On the other carriageway (Direction): not on your way, also not in the card's list.
+            if (Direction.active() && d < 8000 && Direction.otherSide(cam, BlitzerWarn.bearingAt(r, e.getValue()))) continue;
             out.add(new Object[]{cam, d});
         }
         Collections.sort(out, (x, y) -> Double.compare((Double) x[1], (Double) y[1]));

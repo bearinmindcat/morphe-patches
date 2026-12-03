@@ -662,6 +662,18 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_VIBRATE, BlitzerDe.t("Vibration", "Vibration"), BlitzerDe.t("Nur bei Blitzern aller Art, nicht bei Staus, Baustellen oder Sperrungen; auch im Hintergrund", "Only for cameras of any kind, not for jams, roadworks or closures; in the background too"));
         blitzerSwitch(body, BlitzerDe.KEY_FLASH, BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"),
                 BlitzerDe.t("Ein farbiger Rahmen blinkt dreimal; die Route in der Mitte bleibt frei", "A coloured frame blinks three times; the route in the middle stays clear"));
+        heading(body, BlitzerDe.t("Fahrtrichtung", "Direction of travel"));
+        blitzerSwitch(body, BlitzerDe.KEY_DIRECTION, BlitzerDe.t("Blitzer der Gegenrichtung weglassen", "Leave out cameras for the other direction"),
+                BlitzerDe.t("Ab 20 km/h, mit und ohne Route: Blitzer.de erkennt anhand der Straßen von OpenStreetMap, auf welcher Fahrbahn du fährst, und warnt nicht vor Blitzern und Gefahren auf der Gegenfahrbahn (Autobahn, Straßen mit getrennten Fahrbahnen). Auf normalen Straßen bleibt jeder Blitzer – Blitzer.de sagt nicht, in welche Richtung er misst. Beim ersten Mal in einer Gegend braucht es kurz Internet",
+                        "From 20 km/h, with or without a route: Blitzer.de tells from OpenStreetMap's roads which carriageway you are on and does not warn about cameras and hazards on the other one (motorways, dual carriageways). On ordinary roads every camera stays -- Blitzer.de does not say which way it measures. The first time in an area it briefly needs internet"));
+        if (Direction.dropped() > 0) {
+            TextView seen = new TextView(this);
+            seen.setText(BlitzerDe.f("Seit dem Start %s Mal eine Warnung der Gegenrichtung weggelassen", "Left out a warning for the other direction %s times since the start", Direction.dropped()));
+            seen.setTextColor(summary());
+            seen.setTextSize(13);
+            seen.setPadding(dp(20), 0, dp(20), dp(8));
+            body.addView(seen);
+        }
         buildGuard(body);
         heading(body, BlitzerDe.t("Im Hintergrund", "In the background"));
         blitzerSwitch(body, BlitzerDe.KEY_BACKGROUND, BlitzerDe.t("Benachrichtigung im Hintergrund", "Notification in the background"),

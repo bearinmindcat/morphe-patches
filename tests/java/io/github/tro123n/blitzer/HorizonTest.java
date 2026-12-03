@@ -218,6 +218,20 @@ public class HorizonTest {
         double dOther = Drive.distanceToLine(lat(500), lng(10023), line), dMine = Drive.distanceToLine(lat(800), lng(10004), line);
         DownloadTest.check("camera on the other carriageway: left out", Horizon.onOtherRoad(g, segs, lat(500), lng(10023), dOther));
         DownloadTest.check("camera on our carriageway: kept", !Horizon.onOtherRoad(g, segs, lat(800), lng(10004), dMine));
+        // Gegenrichtung (Direction), with a route or without: the camera's carriageway against your direction.
+        DownloadTest.check("direction: camera by the southbound carriageway, driving north: other side",
+                Direction.otherSide(g, lat(500), lng(10023), 0));
+        DownloadTest.check("direction: camera by the northbound carriageway, driving north: kept",
+                !Direction.otherSide(g, lat(800), lng(10004), 0));
+        DownloadTest.check("direction: the same camera driving south: kept", !Direction.otherSide(g, lat(500), lng(10023), 180));
+        DownloadTest.check("direction: camera between the carriageways (13 m / 12 m): kept", !Direction.otherSide(g, lat(500), lng(10012), 0)
+                && !Direction.otherSide(g, lat(500), lng(10013), 180));
+        DownloadTest.check("direction: a two-way road (B 27): every camera kept", !Direction.otherSide(g, lat(-1000), lng(3), 0)
+                && !Direction.otherSide(g, lat(-1000), lng(3), 180));
+        DownloadTest.check("direction: no carriageway of yours beside it: kept", !Direction.otherSide(g, lat(500), lng(10023), 90));
+        // A route's direction at a spot: along its line.
+        BlitzerDe.Route northRoute = BlitzerDe.lineRoute(new double[]{lat(-3000), lng(10000), lat(-1000), lng(10000), lat(3000), lng(10000)});
+        DownloadTest.check("direction: the route runs north at 2 km", Roads.turn(BlitzerWarn.bearingAt(northRoute, 2000), 0) < 1);
         // Taking the exit: the way follows the slip road.
         Horizon.Pos xp = Horizon.match(g, lat(200), lng(10077), 21, 25, 8, null, 0);
         DownloadTest.check("on the slip road: matched there", xp != null && g.link(g.segWay[xp.seg]));
