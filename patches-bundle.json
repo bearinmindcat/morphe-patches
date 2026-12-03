@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T09:01:32",
-  "description": "## [2.18.0](https://github.com/tro123N/morphe-patches/compare/v2.17.0...v2.18.0) (2026-12-03)\n\n### ✨ New Features\n\n* Kästchen zeigt alle Texte ganz (wächst nach unten), 🚗 im Kästchen bei Fahrmodus an; Fahrmodus standardmäßig aus ([9855244](https://github.com/tro123N/morphe-patches/commit/9855244a16dc3b4fab09793cfa3d9a160c15d03e))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.18.0/patches-2.18.0.mpp",
+  "created_at": "2026-12-03T09:19:28",
+  "description": "## [2.18.1](https://github.com/tro123N/morphe-patches/compare/v2.18.0...v2.18.1) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* stabilere Version – Bildschirm bleibt im Fahrmodus auch ohne Knopf/Kästchen an, kein Auto-Start durch springendes GPS, blaue Linie nicht mehr jede Sekunde neu gezeichnet, Gegenrichtungs-Filter endet unter 20 km/h ([84d40a6](https://github.com/tro123N/morphe-patches/commit/84d40a6c3519ee4755327f48cf8cd0e873d2e0ab))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.18.1/patches-2.18.1.mpp",
   "signature_download_url": "",
-  "version": "2.18.0"
+  "version": "2.18.1"
 }

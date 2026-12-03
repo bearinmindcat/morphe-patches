@@ -1,3 +1,9 @@
+## [2.18.1](https://github.com/tro123N/morphe-patches/compare/v2.18.0...v2.18.1) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* stabilere Version – Bildschirm bleibt im Fahrmodus auch ohne Knopf/Kästchen an, kein Auto-Start durch springendes GPS, blaue Linie nicht mehr jede Sekunde neu gezeichnet, Gegenrichtungs-Filter endet unter 20 km/h ([84d40a6](https://github.com/tro123N/morphe-patches/commit/84d40a6c3519ee4755327f48cf8cd0e873d2e0ab))
+
 ## [2.18.0](https://github.com/tro123N/morphe-patches/compare/v2.17.0...v2.18.0) (2026-12-03)
 
 ### ✨ New Features
