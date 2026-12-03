@@ -92,7 +92,7 @@ public final class BlitzerDe {
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
             KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
-            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
+            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
             KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
@@ -578,7 +578,7 @@ public final class BlitzerDe {
         SEARCH_Y = p.getFloat(KEY_SEARCH_Y, -1);
         SEARCH_BUTTON = ON && pref(c, KEY_SEARCH_BUTTON);
         // How the drive mode steps in: off, by the button, or by itself from 20 km/h (before: the button's switch).
-        int how = p.contains(KEY_DRIVE_HOW) ? choice(c, KEY_DRIVE_HOW, 3, 0) : p.getBoolean(KEY_DRIVE, false) ? 1 : 0;
+        int how = choice(c, KEY_DRIVE_HOW, 3, 0);   // off unless chosen (the old button switch no longer counts)
         Drive.ENABLED = ON && how != 0;
         Drive.AUTO = how == 2;
         int at = choice(c, KEY_DRIVE_BUTTON_AT, 4, 0);

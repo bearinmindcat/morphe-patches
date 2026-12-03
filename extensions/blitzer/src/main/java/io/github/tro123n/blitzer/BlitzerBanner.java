@@ -337,15 +337,13 @@ final class BlitzerBanner {
             row.addView(limit, ll);
             alert.addView(row);
             title = text(a, 15 * scale, true);
-            title.setSingleLine(false);
-            title.setMaxLines(2);
+            wrap(title);
             LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tl.topMargin = dp(a, 5);
             title.setVisibility(GONE);
             alert.addView(title, tl);
             sub = text(a, 12 * scale, false);
-            sub.setSingleLine(false);
-            sub.setMaxLines(2);
+            wrap(sub);
             sub.setVisibility(GONE);
             alert.addView(sub, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             speed = text(a, 13 * scale, true);
@@ -396,11 +394,9 @@ final class BlitzerBanner {
             texts = new LinearLayout(a);
             texts.setOrientation(VERTICAL);
             main = text(a, 14, true);
-            main.setSingleLine(false);
-            main.setMaxLines(BlitzerDe.CHIP_VERTICAL ? 8 : 3);
-            main.setEllipsize(TextUtils.TruncateAt.END);
+            wrap(main);
             texts.addView(main, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            status = text(a, 12, false);
+            status = wrap(text(a, 12, false));
             status.setVisibility(GONE);
             texts.addView(status, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             idle.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -413,8 +409,7 @@ final class BlitzerBanner {
 
             // Why the dot has its colour (its line tapped), folding open under it.
             explain = text(a, 12, false);
-            explain.setSingleLine(false);
-            explain.setMaxLines(6);
+            wrap(explain);
             explain.setVisibility(GONE);
             LinearLayout.LayoutParams el = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             el.topMargin = dp(a, 6);
@@ -430,8 +425,7 @@ final class BlitzerBanner {
 
             // Something that does not work here, said once (tap: the settings).
             hint = text(a, 12, true);
-            hint.setSingleLine(false);
-            hint.setMaxLines(4);
+            wrap(hint);
             hint.setTextColor(0xFFF9AB00);
             hint.setVisibility(GONE);
             LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -439,7 +433,7 @@ final class BlitzerBanner {
             addView(hint, hl);
 
             // A closure on the chosen route: one tap plans the route around it.
-            avoid = text(a, 13, true);
+            avoid = wrap(text(a, 13, true));
             avoid.setGravity(Gravity.CENTER);
             avoid.setTextColor(0xFFFFFFFF);
             GradientDrawable p = new GradientDrawable();
@@ -453,7 +447,7 @@ final class BlitzerBanner {
             addView(avoid, avl);
 
             // Held on the map: "Hier melden" for that spot, a few seconds (Report).
-            report = text(a, 13, true);
+            report = wrap(text(a, 13, true));
             report.setGravity(Gravity.CENTER);
             report.setTextColor(0xFFFFFFFF);
             GradientDrawable rp = new GradientDrawable();
@@ -467,7 +461,7 @@ final class BlitzerBanner {
             addView(report, rpl);
 
             // The drive mode's button in the card (its setting): start it, or -- blue -- it runs, tap to end it.
-            drive = text(a, 13, true);
+            drive = wrap(text(a, 13, true));
             drive.setGravity(Gravity.CENTER);
             drive.setTag(Boolean.TRUE);
             GradientDrawable dp = new GradientDrawable();
@@ -521,6 +515,14 @@ final class BlitzerBanner {
 
         int bad() {
             return dark ? 0xFFFF8A80 : 0xFFD93025;
+        }
+
+        /** [t] on as many lines as its text needs: the card grows downwards, nothing ends in "…". */
+        static TextView wrap(TextView t) {
+            t.setSingleLine(false);
+            t.setMaxLines(Integer.MAX_VALUE);
+            t.setEllipsize(null);
+            return t;
         }
 
         static TextView text(Context a, float sp, boolean bold) {
@@ -979,7 +981,7 @@ final class BlitzerBanner {
                 if (resize) t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
                 if (i < extraRows.size() && k.equals(extraRows.get(i))) continue;
             } else {
-                t = CardView.text(a, sp, false);
+                t = CardView.wrap(CardView.text(a, sp, false));
                 t.setPadding(0, dp(a, 1), 0, dp(a, 1));
                 lines.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
@@ -1090,7 +1092,16 @@ final class BlitzerBanner {
      * "aktuell" only when all of it was downloaded whole within two minutes; yellow with the time of its oldest part,
      * or where Blitzer.de still groups points; blue while loading; red offline.
      */
+    /** The freshness line, with a small 🚗 at its end while the drive mode is on. */
     private static CharSequence statusLine() {
+        CharSequence s = freshLine();
+        if (!Drive.on()) return s;
+        SpannableStringBuilder t = new SpannableStringBuilder(s);
+        if (t.length() > 0) t.append(" · ");
+        return t.append("🚗");
+    }
+
+    private static CharSequence freshLine() {
         if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) {
             return dot(0xFFF9AB00, "🔇 " + BlitzerDe.t("stumm bis ", "muted until ") + BlitzerDe.clock(BlitzerDe.MUTED_UNTIL));
         }
@@ -1231,7 +1242,7 @@ final class BlitzerBanner {
         int cams = Math.max(0, n[0] >= 0 ? n[0] : n[1]);
         CharSequence status = statusLine();
         int color = dotColor(status);
-        SpannableStringBuilder t = new SpannableStringBuilder("📷 " + cams + (color != 0 ? "  ●" : ""));
+        SpannableStringBuilder t = new SpannableStringBuilder((Drive.on() ? "🚗 " : "") + "📷 " + cams + (color != 0 ? "  ●" : ""));
         if (color != 0) t.setSpan(new ForegroundColorSpan(color), t.length() - 1, t.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return t;
     }
@@ -1907,7 +1918,7 @@ final class BlitzerBanner {
     }
 
     private static TextView action(Activity a, CardView b, String label, Runnable run) {
-        TextView t = CardView.text(a, 14, false);
+        TextView t = CardView.wrap(CardView.text(a, 14, false));
         t.setText(label);
         t.setTextColor(b.ink());
         t.setPadding(dp(a, 4), dp(a, bigTouch ? 13 : 9), dp(a, 4), dp(a, bigTouch ? 13 : 9));
