@@ -1,3 +1,9 @@
+## [2.20.2](https://github.com/tro123N/morphe-patches/compare/v2.20.1...v2.20.2) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* zweite Fehlerrunde – 46 kleine Fehler, Konflikte und Verbesserungen ([cdc993e](https://github.com/tro123N/morphe-patches/commit/cdc993e8eeb7c76364697227e4c4f13868bf09dc))
+
 ## [2.20.1](https://github.com/tro123N/morphe-patches/compare/v2.20.0...v2.20.1) (2026-12-03)
 
 ### 🐛 Bug Fixes

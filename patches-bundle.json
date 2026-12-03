@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T16:58:00",
-  "description": "## [2.20.1](https://github.com/tro123N/morphe-patches/compare/v2.20.0...v2.20.1) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Kästchen weicht Maps' halb hochgezogener Liste aus (darüber, sonst kurz ausgeblendet; Warnungen bleiben sichtbar) ([45c6b88](https://github.com/tro123N/morphe-patches/commit/45c6b886b29db7910938b7af1d7bab7862d8ddb5))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.20.1/patches-2.20.1.mpp",
+  "created_at": "2026-12-03T17:24:58",
+  "description": "## [2.20.2](https://github.com/tro123N/morphe-patches/compare/v2.20.1...v2.20.2) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* zweite Fehlerrunde – 46 kleine Fehler, Konflikte und Verbesserungen ([cdc993e](https://github.com/tro123N/morphe-patches/commit/cdc993e8eeb7c76364697227e4c4f13868bf09dc))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.20.2/patches-2.20.2.mpp",
   "signature_download_url": "",
-  "version": "2.20.1"
+  "version": "2.20.2"
 }
