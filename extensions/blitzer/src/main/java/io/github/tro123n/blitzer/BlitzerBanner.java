@@ -596,6 +596,9 @@ final class BlitzerBanner {
             return;
         }
         show(b, View.VISIBLE);
+        // A warning at once in its full width; else as wide as it now needs, shortly.
+        if (warn && !mini && !wide && cardWidth > 0 && b.getWidth() > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);
+        snugSoon();
         show(b.idle, line ? View.VISIBLE : View.GONE);
         show(b.rule, line ? View.VISIBLE : View.GONE);
         GradientDrawable bg = (GradientDrawable) b.getBackground();
@@ -861,6 +864,78 @@ final class BlitzerBanner {
             BlitzerDe.log("card line: " + t);
         }
         if (!isOpen(b.alert)) b.setContentDescription("Blitzer.de: " + b.main.getText());
+        snugSoon();
+    }
+
+    // ---- the card as wide as its contents ----------------------------------------------------------
+
+    private static final Runnable SNUG = () -> {
+        CardView b = box.get();
+        if (b != null) snug(b);
+    };
+
+    /** The card's width looked at again shortly (texts and parts settle first). */
+    static void snugSoon() {
+        BlitzerDe.MAIN.removeCallbacks(SNUG);
+        BlitzerDe.MAIN.postDelayed(SNUG, 150);
+    }
+
+    /** How wide [t] wants to be on one line (its own padding included), with its side margins. */
+    private static int natural(TextView t) {
+        if (t == null || t.getVisibility() == View.GONE || t.getText() == null || t.getText().length() == 0) return 0;
+        t.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int w = t.getMeasuredWidth();
+        if (t.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) t.getLayoutParams();
+            w += m.leftMargin + m.rightMargin;
+        }
+        return w;
+    }
+
+    /**
+     * The card as wide as what it shows, no wider than its usual width: "📷 0 · 🚨 0 / aktuell" leaves no empty space on
+     * the right. A warning, the open actions, a spread or small card keep their own width. Steps of 8 dp, and only a
+     * change of more than 6 dp: it does not twitch as a distance counts down.
+     */
+    private static void snug(CardView b) {
+        try {
+            if (mini || wide || dragging || panelOpen || b.getVisibility() != View.VISIBLE || cardWidth <= 0) return;
+            Context c = b.getContext();
+            int want;
+            if (isOpen(b.alert)) {
+                want = cardWidth;
+            } else {
+                int inner = 0;
+                if (b.idle.getVisibility() != View.GONE) {
+                    int refresh = b.refresh.getVisibility() != View.GONE ? natural(b.refresh) : 0;
+                    int texts = Math.max(natural(b.main), natural(b.status));
+                    inner = refresh + texts + b.idle.getPaddingLeft() + b.idle.getPaddingRight() + b.texts.getPaddingLeft() + b.texts.getPaddingRight();
+                    if (b.texts.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                        ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) b.texts.getLayoutParams();
+                        inner += m.leftMargin + m.rightMargin;
+                    }
+                }
+                if (isOpen(b.extra)) {
+                    for (int i = 0; i < b.extra.getChildCount(); i++) {
+                        View v = b.extra.getChildAt(i);
+                        if (v instanceof TextView) inner = Math.max(inner, natural((TextView) v) + b.extra.getPaddingLeft() + b.extra.getPaddingRight());
+                    }
+                }
+                for (TextView t : new TextView[]{b.explain, b.hint, b.avoid, b.report, b.drive}) {
+                    if (isOpen(t)) inner = Math.max(inner, natural(t));
+                }
+                int step = dp(c, 8);
+                want = inner + b.getPaddingLeft() + b.getPaddingRight() + dp(c, 4);
+                want = (want + step - 1) / step * step;
+                want = Math.max(dp(c, 120), Math.min(cardWidth, want));
+            }
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+            int now = lp.width > 0 ? lp.width : b.getWidth();
+            if (Math.abs(now - want) <= dp(c, 6)) return;
+            widthTo(b, want);
+        } catch (Throwable t) {
+            BlitzerDe.log("card snug: " + t);
+        }
     }
 
     /** The line of what matters now. */
@@ -1268,9 +1343,8 @@ final class BlitzerBanner {
                 show(b.texts, View.VISIBLE);
                 show(b.refresh, View.VISIBLE);
                 activity();
-                widthTo(b, cardWidth);
                 chipText = null;
-                line(b);
+                line(b);   // then as wide as it needs (snug)
             }
             drivePill(b);   // small: the drive mode's button folds away with the rest
         } catch (Throwable t) {
@@ -1806,6 +1880,9 @@ final class BlitzerBanner {
         if (open) {
             fillPanel(a, b);
             BlitzerDe.MAIN.postDelayed(PANEL_CLOSE, PANEL_MS);
+            if (!wide && cardWidth > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);   // the actions need the room
+        } else {
+            snugSoon();
         }
         setOpen(b.panel, open);
     }
