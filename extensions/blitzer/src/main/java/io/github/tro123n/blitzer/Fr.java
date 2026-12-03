@@ -11,10 +11,6 @@ final class Fr {
     private Fr() {}
     /** Option "Français" chosen. */
     static volatile boolean ON;
-    /** The settings page is in front. */
-    static volatile boolean front;
-    /** Above 0 while a warning is worked out (main thread): it stays German, the settings page in front or not. */
-    static int away;
     private static final HashMap<String, String> M = new HashMap<>(1398);
 
     static String get(String de) { return M.get(de); }

@@ -112,14 +112,10 @@ final class BlitzerWarn {
 
     static void gps(Location l) {
         long t0 = System.nanoTime();
-        // Warnings speak and show German, also while the settings page in French is in front (Fr).
-        Fr.away++;
         try {
             warn(l);
         } catch (Throwable t) {
             BlitzerDe.log("warning: " + t);
-        } finally {
-            Fr.away--;
         }
         Trace.slow("warning: the fix", t0);
     }
@@ -274,11 +270,11 @@ final class BlitzerWarn {
         String text = cam.desc + " " + cam.note;
         String[] kept = WAYS.get(cam.id);
         // Kept with the text it came from: a description changed in a new download is read again.
-        if (kept != null && kept[0].equals(text)) return kept[1];
+        if (kept != null && kept[0].equals(text)) return BlitzerText.local(kept[1]);
         if (WAYS.size() > 300) WAYS.clear();
         String way = BlitzerText.direction(text);
         WAYS.put(cam.id, new String[]{text, way});
-        return way;
+        return BlitzerText.local(way);
     }
 
     /**

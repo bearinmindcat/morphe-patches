@@ -309,7 +309,26 @@ public final class Steer {
 
     /** A note in German when Blitzer.de steers (its texts are German), else Flock's English one. */
     private static String say(String en, String de) {
-        return (blitzer() || buttonNow()) && BlitzerDe.GERMAN ? de : en;
+        if (!(blitzer() || buttonNow()) || !BlitzerDe.GERMAN) return en;
+        return Fr.ON ? french(de) : de;
+    }
+
+    /** The German note [de] in French (the language "Français"): the notes are made of these few sentences. */
+    private static String french(String de) {
+        String x = de.replace("Blitzer oder Sperrungen", "|ou").replace("Blitzer und Sperrungen", "|et");
+        boolean both = x.contains("|"), or = x.contains("|ou"), cams = !both && x.contains("Blitzer");
+        String none = both ? "Aucun radar ni fermeture" : cams ? "Aucun radar" : "Aucune fermeture";
+        String list = both ? (or ? "Radars ou fermetures" : "Radars et fermetures") : cams ? "Radars" : "Fermetures";
+        String obj = both ? "les radars et les fermetures" : cams ? "les radars" : "les fermetures";
+        if (de.startsWith("Konnte die Route nicht um ")) return "Impossible de contourner " + obj + " sur cet itinéraire";
+        if (de.startsWith("Keine ")) return none + " sur cet itinéraire";
+        if (de.contains("; kein Umweg innerhalb")) return list + " sur cet itinéraire ; aucun détour en 10 minutes ou avec moitié plus de temps";
+        if (de.endsWith(" auf dieser Route")) return list + " sur cet itinéraire";
+        if (de.startsWith("Der Umweg um ")) return "Éviter " + obj + " rallongerait trop l’itinéraire";
+        if (de.startsWith("Route führt um ")) return "L’itinéraire contourne " + obj;
+        if (de.startsWith("Route umgelenkt")) return "Itinéraire dévié, une partie reste sur le trajet";
+        if (de.startsWith("Sperrung auf der Route")) return "Fermeture sur l’itinéraire – « Contourner la fermeture » dans l’encadré fait le détour";
+        return de;
     }
 
     /** What to steer around on [google]: Flock cameras when they are avoided, Blitzer.de's when they are (BlitzerDe). */

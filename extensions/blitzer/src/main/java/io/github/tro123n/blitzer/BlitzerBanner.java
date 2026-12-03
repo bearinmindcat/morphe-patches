@@ -217,7 +217,7 @@ final class BlitzerBanner {
     private static String builtFor;
 
     private static String buildKey() {
-        return BlitzerDe.ON + "|" + BlitzerDe.GERMAN + "|" + BlitzerDe.CARD_SIZE + "|" + BlitzerDe.CHIP_VERTICAL + "|"
+        return BlitzerDe.ON + "|" + BlitzerDe.GERMAN + "|" + Fr.ON + "|" + BlitzerDe.CARD_SIZE + "|" + BlitzerDe.CHIP_VERTICAL + "|"
                 + BlitzerDe.SEARCH_BUTTON + "|" + BlitzerDe.CHIP + "|" + BlitzerDe.CARD + "|" + BlitzerDe.BADGE + "|"
                 + BlitzerDe.AVOID_BUTTON + "|" + BlitzerDe.CHIP_X + "|" + BlitzerDe.CHIP_Y + "|" + BlitzerDe.SEARCH_X + "|"
                 + BlitzerDe.SEARCH_Y + "|" + BlitzerDe.BADGE_POS + "|" + BlitzerDe.CHIP_NAV_X + "|" + BlitzerDe.CHIP_NAV_Y;

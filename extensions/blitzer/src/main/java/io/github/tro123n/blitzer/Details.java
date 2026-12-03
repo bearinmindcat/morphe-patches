@@ -65,7 +65,7 @@ final class Details {
             if (cam.confirmations > 0) facts.add(new String[]{BlitzerDe.t("Bestätigungen", "Confirmations"), String.valueOf(cam.confirmations)});
             String sure = BlitzerDe.trustLabel(cam);
             if (!sure.isEmpty()) facts.add(new String[]{BlitzerDe.t("Verlässlichkeit", "Reliability"), sure});
-            String way = cam.hazard() ? "" : BlitzerText.direction(cam.desc + " " + cam.note);
+            String way = cam.hazard() ? "" : BlitzerText.local(BlitzerText.direction(cam.desc + " " + cam.note));
             if (!way.isEmpty()) facts.add(new String[]{BlitzerDe.t("Misst", "Measures"), way});
             if (cam.delay >= 60) facts.add(new String[]{BlitzerDe.t("Verzögerung", "Delay"), BlitzerText.delay(cam.delay, BlitzerDe.GERMAN)});
             if (cam.km > 0) facts.add(new String[]{BlitzerDe.t("Länge", "Length"), BlitzerDe.distance(cam.km * 1000)});

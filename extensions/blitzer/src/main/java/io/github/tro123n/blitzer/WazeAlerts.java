@@ -596,14 +596,11 @@ public final class WazeAlerts {
 
     private static void located(Location l) {
         last = l;
-        Fr.away++;   // German on the card, also with the French settings page in front
         try {
             alert(l);
             prune(l);
         } catch (Throwable t) {
             android.util.Log.w("Blitzer", "waze alerts: alert", t);
-        } finally {
-            Fr.away--;
         }
     }
 
@@ -715,7 +712,7 @@ public final class WazeAlerts {
                 lists.put(a.kind, list);
             }
             String name = blitzer ? "Waze · " + name(a) : label(a);
-            String more = a.description.isEmpty() ? (blitzer && BlitzerDe.GERMAN ? "Von Waze" : "From Waze") : "Waze · " + a.description;
+            String more = a.description.isEmpty() ? (blitzer && BlitzerDe.GERMAN ? (Fr.ON ? "De Waze" : "Von Waze") : "From Waze") : "Waze · " + a.description;
             Object item = Pins.item(0, 0, a.lat, a.lng, name, more, 0, list, false);
             if (item != null) out.add(item);
         }
@@ -744,15 +741,20 @@ public final class WazeAlerts {
     }
 
     private static final String[] KIND_NAMES_DE = {"Polizei", "Unfall", "Gefahr", "Stau", "Sperrung oder Baustelle", "Blitzer", "Meldung"};
+    private static final String[] KIND_NAMES_FR = {"Police", "Accident", "Danger", "Embouteillage", "Fermeture ou travaux", "Radar", "Signalement"};
+
+    private static String[] kindNames() {
+        return Fr.ON ? KIND_NAMES_FR : KIND_NAMES_DE;
+    }
 
     /** A kind's name, German beside Blitzer.de's German texts. */
     static String kindName(int kind) {
-        return blitzerOn() && BlitzerDe.GERMAN ? KIND_NAMES_DE[kind] : KIND_NAMES[kind];
+        return blitzerOn() && BlitzerDe.GERMAN ? kindNames()[kind] : KIND_NAMES[kind];
     }
 
     /** An alert's name beside Blitzer.de: its kind in Blitzer.de's language (Waze's own title is English). */
     static String name(Alert a) {
-        return blitzerOn() && BlitzerDe.GERMAN ? KIND_NAMES_DE[a.kind] : label(a);
+        return blitzerOn() && BlitzerDe.GERMAN ? kindNames()[a.kind] : label(a);
     }
 
     // ---- Maps open or not --------------------------------------------------------------

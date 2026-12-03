@@ -43,17 +43,10 @@ public final class BlitzerSettings extends Activity {
 
     private int bg() { return dark ? BG_D : BG; }
     @Override
-    protected void onResume() {
-        super.onResume();
-        Fr.front = true;
-    }
-
-    @Override
     protected void onPause() {
         super.onPause();
-        // Back to Maps: the warnings and the card are German again (written anew now, in case they changed meanwhile).
-        Fr.front = false;
-        if (Fr.ON) BlitzerBanner.settingsChanged();
+        // Back to Maps: the card and the buttons are written anew (a language or setting may have changed).
+        BlitzerBanner.settingsChanged();
     }
 
     private int text() { return dark ? TEXT_D : TEXT; }
@@ -64,7 +57,6 @@ public final class BlitzerSettings extends Activity {
         super.onCreate(savedInstanceState);
         App.start(this);
         Fr.ON = BlitzerDe.pref(this, BlitzerDe.KEY_MENU_FR);
-        Fr.front = true;
         // Maps' own theme setting (settings_preference/dark_mode: ON, OFF or FOLLOW_SYSTEM), else the system's.
         String darkMode = getSharedPreferences("settings_preference", MODE_PRIVATE).getString("dark_mode", "FOLLOW_SYSTEM");
         boolean systemNight = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
@@ -1027,8 +1019,8 @@ public final class BlitzerSettings extends Activity {
 
 
         heading(body, BlitzerDe.t("Sprache", "Language"));
-        // Deutsch (default), English, Français: French only for this settings menu; warnings, card and voice stay German.
-        String[] languages = {"Deutsch (Standard)", "English", "Français (Menü / menu)"};
+        // Deutsch (default), English, Français: French is everywhere -- menu, card, buttons, warnings and voice.
+        String[] languages = {"Deutsch (Standard)", "English", "Français"};
         int language = !BlitzerDe.pref(this, BlitzerDe.KEY_GERMAN) ? 1 : BlitzerDe.pref(this, BlitzerDe.KEY_MENU_FR) ? 2 : 0;
         String languageTitle = "Sprache · Language · Langue";
         LinearLayout languageRow = rowBase(languageTitle, languages[language]);
@@ -1042,7 +1034,7 @@ public final class BlitzerSettings extends Activity {
         body.addView(languageRow);
         if (language == 2) {
             TextView note = new TextView(this);
-            note.setText("Les avertissements, l’encadré, les boutons sur la carte et l’annonce vocale restent en allemand.");
+            note.setText("Tout est en français : menu, encadré, boutons, avertissements et annonce vocale (la voix française doit être installée sur le téléphone). Les descriptions des radars viennent de Blitzer.de, en allemand.");
             note.setTextColor(summary());
             note.setTextSize(13);
             note.setPadding(dp(20), 0, dp(20), dp(8));

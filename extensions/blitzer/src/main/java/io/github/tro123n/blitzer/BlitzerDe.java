@@ -102,7 +102,7 @@ public final class BlitzerDe {
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
                 KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
-                KEY_DRIVE, KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE};
+                KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -128,8 +128,8 @@ public final class BlitzerDe {
     static volatile boolean GERMAN = true;
 
     static String t(String de, String en) {
-        // French only on the settings page (main thread while it is in front); warnings, card and voice stay German.
-        if (Fr.ON && Fr.front && Fr.away == 0 && Looper.myLooper() == Looper.getMainLooper()) {
+        // French (the language choice "Français") everywhere: settings, card, buttons, warnings, voice.
+        if (Fr.ON) {
             String f = Fr.get(de);
             if (f != null) return f;
         }
@@ -3287,7 +3287,7 @@ public final class BlitzerDe {
             String emoji = pinSymbol(cam);
             boolean both = !waze.isEmpty() && wazeHas(cam, waze);
             // What the pin shows: its list and symbol, the language, the "new" mark, a reported camera's age, Waze too.
-            String look = key + "|" + emoji + "|" + GERMAN + "|" + NEW + (fixed(cam) ? "" : "|" + minute) + (both ? "|w" : "");
+            String look = key + "|" + emoji + "|" + GERMAN + "|" + Fr.ON + "|" + NEW + (fixed(cam) ? "" : "|" + minute) + (both ? "|w" : "");
             Object[] made = was.get(cam.id);
             Object item;
             if (made != null && ((Cam) made[0]).id == cam.id && look.equals(made[1])) {

@@ -52,7 +52,7 @@ final class BlitzerVoice {
                         BlitzerDe.log("voice: text-to-speech not available (" + status + ")");
                         return;
                     }
-                    tts.setLanguage(BlitzerDe.GERMAN ? Locale.GERMANY : Locale.UK);
+                    language();
                     tts.setAudioAttributes(GUIDANCE);
                     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                         @Override public void onStart(String id) {}
@@ -69,11 +69,21 @@ final class BlitzerVoice {
                 pending = text;
                 return;
             }
-            tts.setLanguage(BlitzerDe.GERMAN ? Locale.GERMANY : Locale.UK);
+            language();
             speak(text);
         } catch (Throwable t) {
             BlitzerDe.log("voice: " + t);
         }
+    }
+
+    /** The voice's language: French with "Français" (German's voice when the phone has no French one), else German or English. */
+    private static void language() {
+        if (Fr.ON) {
+            int r = tts.setLanguage(Locale.FRANCE);
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) BlitzerDe.log("voice: no French voice installed");
+            return;
+        }
+        tts.setLanguage(BlitzerDe.GERMAN ? Locale.GERMANY : Locale.UK);
     }
 
     private static void speak(String text) {

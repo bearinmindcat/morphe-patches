@@ -130,18 +130,21 @@ public class TextTest {
 
         DownloadTest.check("closure date, end of day", BlitzerText.date("2099-12-31", true) > BlitzerText.date("2099-12-31", false));
         DownloadTest.check("delay: 762 s is +12 Min. (whole minutes), under a minute nothing", BlitzerText.delay(762, true).equals("+12 Min.") && BlitzerText.delay(40, true).isEmpty());
-        // French settings menu: every text translated, only while the settings page is in front, German otherwise.
-        DownloadTest.check("French: all settings texts", Fr.size() >= 480 && "Langue".equals(Fr.get("Sprache")));
+        // French everywhere (menu, card, buttons, warnings, voice): every text translated.
+        DownloadTest.check("French: all texts", Fr.size() >= 480 && "Langue".equals(Fr.get("Sprache")));
         frenchComplete();
         boolean german = BlitzerDe.GERMAN;
         BlitzerDe.GERMAN = true;
         Fr.ON = true;
-        Fr.front = false;
-        DownloadTest.check("French off the settings page: German", BlitzerDe.t("Sprache", "Language").equals("Sprache"));
+        DownloadTest.check("French chosen: French", BlitzerDe.t("Sprache", "Language").equals("Langue"));
+        DownloadTest.check("French: the voice says metres and 'Noch' in French", BlitzerDe.f("%s Metern", "%s metres", 400).equals("400 mètres")
+                && BlitzerDe.t("Noch ", "").equals("Encore "));
+        DownloadTest.check("French: the way a camera measures", BlitzerText.local("Richtung Köln").equals("Direction Köln")
+                && BlitzerText.local("beide Richtungen").equals("les deux sens") && BlitzerText.local("stadteinwärts").startsWith("vers "));
+        DownloadTest.check("French: a jam's delay in minutes", BlitzerText.delay(762, true).equals("+12 min"));
         Fr.ON = false;
-        Fr.front = true;
-        DownloadTest.check("French not chosen: German", BlitzerDe.t("Sprache", "Language").equals("Sprache"));
-        Fr.front = false;
+        DownloadTest.check("French not chosen: German", BlitzerDe.t("Sprache", "Language").equals("Sprache")
+                && BlitzerText.local("Richtung Köln").equals("Richtung Köln") && BlitzerText.delay(762, true).equals("+12 Min."));
         BlitzerDe.GERMAN = german;
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);

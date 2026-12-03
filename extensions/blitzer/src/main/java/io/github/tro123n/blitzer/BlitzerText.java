@@ -229,6 +229,22 @@ final class BlitzerText {
 
     static String delay(int seconds, boolean german) {
         if (seconds < 60) return "";
-        return "+" + seconds / 60 + (german ? " Min." : " min");
+        return "+" + seconds / 60 + (german && !Fr.ON ? " Min." : " min");
+    }
+
+    /** [way] (from direction(), German) in the language chosen: French reads "Direction Köln", "les deux sens", ... */
+    static String local(String way) {
+        if (!Fr.ON || way == null || way.isEmpty()) return way;
+        if (way.startsWith("Richtung ")) return "Direction " + way.substring(9);
+        switch (way) {
+            case "beide Richtungen": return "les deux sens";
+            case "stadteinwärts": return "vers le centre-ville";
+            case "stadtauswärts": return "vers l’extérieur de la ville";
+            case "orteinwärts": case "ortseinwärts": return "vers le centre de la localité";
+            case "ortsauswärts": return "vers la sortie de la localité";
+            case "landeinwärts": return "vers l’intérieur du pays";
+            case "landauswärts": return "vers l’extérieur du pays";
+            default: return way;
+        }
     }
 }

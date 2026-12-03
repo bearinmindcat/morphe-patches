@@ -33,7 +33,7 @@ Ein [Morphe](https://morphe.software)-Patch, der **Blitzer.de** in Google Maps b
 | 📳 **Bildschirm aus** | Vibrationswarnung vor Blitzern und Kontrollen, auch mit ausgeschaltetem Bildschirm. |
 | 🔵 **Waze** | Waze-Meldungen blau dazu – braucht Waze mit bearinminds Patch „Share alerts with Maps“. |
 | 💾 **Offline** | Feste Blitzer für die Umgebung oder ganz Deutschland aufs Handy speichern. |
-| 🌐 **Sprache** | Einstellungen auf Deutsch (Standard), Englisch oder Französisch. |
+| 🌐 **Sprache** | Alles auf Deutsch (Standard), Englisch oder Französisch: Einstellungen, Kästchen, Warnungen und Sprachansage. |
 | 🩺 **Diagnose** | Zeigt, was in deiner Maps-Version läuft, wie flüssig die Navigation war, und hat eine Aufnahme für die Fehlersuche. |
 
 Alles lässt sich einzeln ein- und ausschalten. **Einstellungen:** in Maps im Konto-Menü unter „Waze & external data source“ → „Blitzer.de“, oder das Kästchen oben rechts antippen → „⚙️ Einstellungen“.
