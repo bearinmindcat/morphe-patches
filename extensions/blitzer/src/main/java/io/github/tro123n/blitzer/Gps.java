@@ -225,16 +225,16 @@ final class Gps {
         // Moving again after a long stand: GPS at its full pace at once.
         if (slow && l.hasSpeed() && l.getSpeed() >= 3f) slow(false);
         moved(l);
-        try {
-            Drive.fix(l);   // the drive mode's way ahead, on its own thread (the warnings use the last one)
-            Drive.followCheck();   // the map back on you, when it no longer shows you
-        } catch (Throwable t) {
-            BlitzerDe.log("drive mode: " + t);
-        }
-        try {
+    try {
             BlitzerDe.gps(l);
         } catch (Throwable t) {
             BlitzerDe.log("warn: " + t);
+        }
+
+        try {
+            Bff.onFix(l);   // the app server (BFF): feeds it our fix, receives directed alerts
+        } catch (Throwable t) {
+            BlitzerDe.log("bff: " + t);
         }
     }
 
