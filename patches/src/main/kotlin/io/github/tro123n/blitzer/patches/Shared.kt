@@ -30,6 +30,7 @@ internal const val STEER = "${PKG}Steer;"
 internal const val NAV = "${PKG}Nav;"
 internal const val MUTE = "${PKG}Mute;"
 internal const val HOOKS = "${PKG}Hooks;"
+internal const val FOLLOW = "${PKG}Follow;"
 internal const val IMMUTABLE_LIST = "Lcom/google/common/collect/ImmutableList;"
 
 /**

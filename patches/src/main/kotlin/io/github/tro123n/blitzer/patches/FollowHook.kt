@@ -12,8 +12,6 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
 
-internal const val FOLLOW = "${PKG}Follow;"
-
 private val logger = java.util.logging.Logger.getLogger("BlitzerPatch")
 
 /** The constants an enum's <clinit> names. */
