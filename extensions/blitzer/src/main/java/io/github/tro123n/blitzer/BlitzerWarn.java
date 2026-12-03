@@ -154,6 +154,7 @@ final class BlitzerWarn {
         }
         speedKmh = speed * 3.6f;
         remember(speedKmh);
+        Drive.speed(speed);   // the automatic drive mode: on from 20 km/h
         if (speed >= 3f) {
             moving = true;
             movedAt = SystemClock.elapsedRealtime();

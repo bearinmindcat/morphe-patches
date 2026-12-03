@@ -284,12 +284,49 @@ public class HorizonTest {
         DownloadTest.check("the second after the turn, 2 km along: " + a2, a2 != null && Math.abs(a2 - 2000) < 40);
         List<Object[]> list = BlitzerDe.driveList();
         DownloadTest.check("the card's list of the way: " + list.size(), list.size() == 2 && Math.abs((Double) list.get(0)[1] - 500) < 30);
+        // The last metres before each camera, coloured on the blue line as on a route (the route's colour and metres).
+        DownloadTest.set("ALERT", true);
+        BlitzerDe.ROUTE_COLOUR = 1;
+        BlitzerDe.STRETCH = 2;   // 200 m
+        List<double[]> st = r == null ? java.util.Collections.emptyList() : BlitzerLines.stretches(r);
+        double here0 = r == null ? 0 : Drive.hereOn(r);
+        DownloadTest.check("drive line: 200 m coloured before each camera: " + st.size(), st.size() == 2
+                && Math.abs(st.get(0)[1] - here0 - 500) < 30 && Math.abs(st.get(0)[1] - st.get(0)[0] - 200) < 1);
+        double[] pc = st.isEmpty() ? new double[0] : BlitzerLines.piece(r.line, r.cum, st.get(0)[0], st.get(0)[1]);
+        DownloadTest.check("drive line: the piece is 200 m long (" + Math.round(BlitzerDe.length(pc)) + ")", pc.length >= 4 && Math.abs(BlitzerDe.length(pc) - 200) < 3);
+        BlitzerDe.STRETCH = 0;
+        DownloadTest.check("drive line: metres off: nothing coloured", r != null && BlitzerLines.stretches(r).isEmpty());
+        BlitzerDe.STRETCH = 3;
+        DownloadTest.check("drive line: 300 m chosen: 300 m", r != null && Math.abs(BlitzerLines.stretches(r).get(0)[1] - BlitzerLines.stretches(r).get(0)[0] - 300) < 1);
+        BlitzerDe.ROUTE_COLOUR = 0;
+        DownloadTest.check("drive line: colour off: nothing coloured", r != null && BlitzerLines.stretches(r).isEmpty());
+        BlitzerDe.ROUTE_COLOUR = 6;
+        DownloadTest.check("drive line: red as a jam", BlitzerLines.stretchColour() == 0xFFE53935);
+        BlitzerDe.ROUTE_COLOUR = 1;
+        BlitzerDe.STRETCH = 2;
         double waze = Drive.aheadOnWay(lat(3), lng(-1000));
         DownloadTest.check("a Waze alert on the way: measured along it (" + Math.round(waze) + " m)", Math.abs(waze - 2000) < 40);
         DownloadTest.check("a Waze alert off the way: not ahead", Drive.aheadOnWay(lat(1000), lng(3)) < 0);
         DownloadTest.check("Overpass asked (fake): " + Roads.stats(), Roads.stats().contains("geladen"));
         Drive.testOn(false);
         DownloadTest.check("off: no way any more", Drive.route() == null);
+
+        // The automatic mode: on from 20 km/h (three fixes), off by hand it stays off for this drive.
+        Drive.ENABLED = true;
+        Drive.AUTO = true;
+        Drive.speed(7f);
+        Drive.speed(7f);
+        DownloadTest.check("automatic: not on after two fast fixes", !Drive.on());
+        Drive.speed(7f);
+        DownloadTest.check("automatic: on from 20 km/h", Drive.on());
+        Drive.toggle(null);
+        for (int i = 0; i < 5; i++) Drive.speed(9f);
+        DownloadTest.check("automatic: switched off by hand, stays off this drive", !Drive.on());
+        Drive.AUTO = false;
+        Drive.toggle(null);
+        Drive.toggle(null);
+        for (int i = 0; i < 5; i++) Drive.speed(9f);
+        DownloadTest.check("by the button only: never on by itself", !Drive.on());
 
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);

@@ -267,9 +267,17 @@ public final class BlitzerLines {
     private static final int DRIVE_OUTER = 0xCC1967D2, DRIVE_FILL = 0xCC8AB4F8, DRIVE_COLOUR = 0xFF1A73E8;
     private static final int[] DW_OUTER = {2, 3, 5, 7, 9}, DW_FILL = {1, 2, 3, 5, 7}, DW_CENTER = {0, 0, 0, 0, 0};
     private static final int DRIVE_KEY = 0x7B1173;
-    private static Object driveHandle, driveOwner;
+    /** The last metres before a camera on the way, as on a route (BlitzerRoute): style keys from here, by colour and width. */
+    private static final int STRETCH_KEY = 0x7B1180;
+    /** BlitzerRoute.COLOURS' orange and red: Maps' colours for slower traffic and a jam. */
+    private static final int SLOWER = 0xFFF29900, JAM = 0xFFE53935;
+    private static final int[] SW_OUTER = {3, 4, 6, 9, 12}, SW_FILL = {2, 3, 4, 7, 9};
+    private static final List<Object> driveHandles = new ArrayList<>();
+    private static Object driveOwner;
     private static double[] driveDrawn;
-    private static boolean driveStyled, driveBroken;
+    private static String driveKey = "";
+    private static final java.util.Set<Integer> driveStyled = new java.util.HashSet<>();
+    private static boolean driveBroken;
 
     /** Draws the drive mode's way ahead anew when it changed, takes it off when there is none. Main thread. */
     static void updateDrive() {
@@ -286,35 +294,127 @@ public final class BlitzerLines {
         }
     }
 
+    /** The colour of the last metres before a camera, as the route's (Route colour), or 0: none. */
+    static int stretchColour() {
+        int c = BlitzerDe.ROUTE_COLOUR;
+        if (c <= 0 || c >= BlitzerRoute.COLOURS.length) return 0;
+        if (c == BlitzerRoute.ORANGE) return SLOWER;
+        if (c == BlitzerRoute.RED) return JAM;
+        return BlitzerRoute.COLOURS[c];
+    }
+
+    /**
+     * The pieces of the way [r] to colour: the last metres (the setting) before each camera warned about on it,
+     * merged where they meet, as {from, to} metres along it. Empty when the colour or the warnings are off.
+     */
+    static List<double[]> stretches(BlitzerDe.Route r) {
+        List<double[]> out = new ArrayList<>();
+        int length = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
+        if (r == null || length <= 0 || stretchColour() == 0 || !BlitzerDe.ON || !BlitzerDe.ALERT
+                || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis() || BlitzerWarn.countryMuted()) return out;
+        List<Double> at = new ArrayList<>();
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            BlitzerDe.Cam cam = r.cams.get(e.getKey());
+            if (cam == null || cam.hazard() || !BlitzerDe.warnable(cam) || BlitzerWarn.muted(cam) || BlitzerWarn.dismissed(cam)) continue;
+            at.add(e.getValue());
+        }
+        java.util.Collections.sort(at);
+        double total = r.cum[r.cum.length - 1];
+        for (double a : at) {
+            double from = Math.max(0, a - length), to = Math.min(total, a);
+            if (to - from < 10) continue;
+            double[] last = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (last != null && from <= last[1]) last[1] = Math.max(last[1], to);
+            else out.add(new double[]{from, to});
+        }
+        return out;
+    }
+
+    /** The part of [line] (with its running metres [cum]) from [from] to [to] metres, cut where those fall. */
+    static double[] piece(double[] line, double[] cum, double from, double to) {
+        List<Double> p = new ArrayList<>();
+        int n = cum.length;
+        for (int i = 0; i + 1 < n; i++) {
+            double a = cum[i], b = cum[i + 1];
+            if (b < from || a > to || b <= a) continue;
+            if (p.isEmpty()) {
+                double f = Math.max(0, (from - a) / (b - a));
+                p.add(line[2 * i] + (line[2 * i + 2] - line[2 * i]) * f);
+                p.add(line[2 * i + 1] + (line[2 * i + 3] - line[2 * i + 1]) * f);
+            }
+            double f = Math.min(1, (to - a) / (b - a));
+            p.add(line[2 * i] + (line[2 * i + 2] - line[2 * i]) * f);
+            p.add(line[2 * i + 1] + (line[2 * i + 3] - line[2 * i + 1]) * f);
+            if (b >= to) break;
+        }
+        double[] out = new double[p.size()];
+        for (int i = 0; i < out.length; i++) out[i] = p.get(i);
+        return out;
+    }
+
     private static void updateDriveNow() {
         double[] line = hooked() && !broken && !driveBroken && Drive.LINE && BlitzerDe.ON ? Drive.line() : null;
         if (line == null || line.length < 4) {
             eraseDrive();
             return;
         }
-        if (line == driveDrawn) return;
+        // The pieces before the cameras: on the way the warnings use (it runs along the same roads as the line).
+        BlitzerDe.Route r = Drive.route();
+        List<double[]> pieces = new ArrayList<>();
+        int colour = stretchColour(), width = BlitzerDe.ROUTE_WIDTH;
+        StringBuilder key = new StringBuilder().append(colour).append('|').append(width);
+        if (r != null) {
+            double here = Drive.hereOn(r);
+            for (double[] s : stretches(r)) {
+                if (s[1] < here) continue;   // passed
+                double[] p = piece(r.line, r.cum, s[0], s[1]);
+                if (p.length < 4) continue;
+                pieces.add(p);
+                key.append('|').append(Math.round(s[0])).append('-').append(Math.round(s[1])).append('@').append(System.identityHashCode(r));
+            }
+        }
+        // The same line on the same map: nothing to do (a new map took the old line with it).
+        boolean sameMap = onMapReady() ? driveOwner == labels.get() : driveOwner == helper && helperA == argA.get() && helperB == argB.get();
+        if (line == driveDrawn && key.toString().equals(driveKey) && sameMap) return;
         Context c = App.context();
         if (!guardChecked && c != null) checkGuard(c);
         if (broken) {
             eraseDrive();
             return;
         }
-        List<Object> points = new ArrayList<>();
-        for (int i = 0; i + 1 < line.length; i += 2) points.add(point(line[i], line[i + 1]));
-        Object handle, owner;
+        List<Object> handles = new ArrayList<>();
+        Object owner;
         if (onMapReady()) {
             Object manager = labels.get();
             ensureOwnHelper();
-            if (!driveStyled) {
+            if (driveStyled.add(DRIVE_KEY)) {
                 Object style = style(DRIVE_OUTER, DRIVE_FILL, DRIVE_FILL, DW_OUTER, DW_FILL, DW_CENTER, ZOOMS);
-                if (style == null) throw new IllegalStateException("no line style");
+                if (style == null) {
+                    driveStyled.remove(DRIVE_KEY);
+                    throw new IllegalStateException("no line style");
+                }
                 putStyle(ownHelper, DRIVE_KEY, style);
-                driveStyled = true;
+            }
+            int sKey = STRETCH_KEY + Math.max(0, BlitzerDe.ROUTE_COLOUR) * 4 + width;
+            if (!pieces.isEmpty() && !driveStyled.contains(sKey)) {
+                float f = BlitzerRoute.WIDTHS[Math.max(0, Math.min(BlitzerRoute.WIDTHS.length - 1, width))];
+                int[] wo = new int[SW_OUTER.length], wf = new int[SW_FILL.length];
+                for (int i = 0; i < wo.length; i++) {
+                    wo[i] = Math.max(1, Math.round(SW_OUTER[i] * f));
+                    wf[i] = Math.max(1, Math.round(SW_FILL[i] * f));
+                }
+                Object style = style(colour, colour, colour, wo, wf, DW_CENTER, ZOOMS);
+                if (style != null) {
+                    putStyle(ownHelper, sKey, style);
+                    driveStyled.add(sKey);
+                }
             }
             if (c != null) setGuard(c, true);
             Object group = group(manager);
-            add(ownHelper, group, line(points), DRIVE_KEY);
-            handle = finish(group);
+            add(ownHelper, group, line(points(line)), DRIVE_KEY);
+            // Over the blue line: the last metres before each camera in the route's colour.
+            if (driveStyled.contains(sKey)) for (double[] p : pieces) add(ownHelper, group, line(points(p)), sKey);
+            handles.add(finish(group));
             owner = manager;
         } else {
             Object a = argA.get(), b = argB.get();
@@ -327,29 +427,41 @@ public final class BlitzerLines {
                 if (helper == null) throw new IllegalStateException("no line helper");
             }
             if (c != null) setGuard(c, true);
-            handle = draw(helper, line(points), DRIVE_COLOUR);
+            handles.add(draw(helper, line(points(line)), DRIVE_COLOUR));
+            for (double[] p : pieces) handles.add(draw(helper, line(points(p)), colour));
             owner = helper;
         }
         // The new line first, then the old one off: no moment without one.
         eraseDrive();
-        driveHandle = handle;
+        driveHandles.addAll(handles);
         driveOwner = owner;
         driveDrawn = line;
+        driveKey = key.toString();
         if (c != null) MAIN.postDelayed(() -> setGuard(c, false), GUARD_MS);
+    }
+
+    private static List<Object> points(double[] line) {
+        List<Object> points = new ArrayList<>(line.length / 2);
+        for (int i = 0; i + 1 < line.length; i += 2) points.add(point(line[i], line[i + 1]));
+        return points;
     }
 
     /** Takes the drive mode's line off (when its map is still the one it was drawn on). */
     private static void eraseDrive() {
-        Object h = driveHandle;
-        driveHandle = null;
+        List<Object> hs = new ArrayList<>(driveHandles);
+        driveHandles.clear();
         driveDrawn = null;
-        if (h == null) return;
+        driveKey = "";
+        if (hs.isEmpty()) return;
         Object owner = driveOwner;
         driveOwner = null;
         if (owner != labels.get() && owner != helper) return;   // its map is gone, and the line with it
-        try {
-            erase(h);
-        } catch (Throwable ignored) {
+        for (Object h : hs) {
+            if (h == null) continue;
+            try {
+                erase(h);
+            } catch (Throwable ignored) {
+            }
         }
     }
 

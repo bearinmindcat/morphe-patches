@@ -25,14 +25,22 @@ import java.util.concurrent.atomic.AtomicReference;
  * That way is a route for the warnings, the preview, the card and the downloads; it shows on the map as a line; Maps'
  * map follows you and the screen stays on. Off the way (you turned), it is worked out anew at the next fix.
  *
- * Only by the button, on and off; it goes off by itself after 20 minutes without moving, and rests while Maps
- * navigates (the route is the way then). Where no road is known yet, the warnings work as without it (straight ahead).
+ * By the button, or by itself from 20 km/h (the setting); it goes off by itself after 20 minutes without moving, and
+ * rests while Maps navigates (the route is the way then). Where no road is known yet, the warnings work as without it (straight ahead).
  */
 final class Drive {
     private Drive() {}
 
     /** The settings: the mode offered (its button), the way as a line, the map following you, the screen kept on. */
     static volatile boolean ENABLED = true, LINE = true, FOLLOW = true, AWAKE = true;
+    /** On by itself from 20 km/h; its button on the map, in the card. */
+    static volatile boolean AUTO, BUTTON_MAP = true, BUTTON_CARD = true;
+    /** From this speed (m/s) the automatic mode switches on: 20 km/h, three fixes in a row. */
+    static final float AUTO_SPEED = 20f / 3.6f;
+    private static int fastFixes;
+    /** Switched off by hand while automatic: not on again by itself until you stood 5 minutes (the next drive). */
+    private static boolean heldOff;
+    private static final long HELD_OFF_MS = 5 * 60_000L;
     private static volatile boolean on;
     private static volatile long onAt;
     private static final long STILL_OFF_MS = 20 * 60_000L;
@@ -80,12 +88,39 @@ final class Drive {
 
     /** The button: on, or off again. Main thread. */
     static void toggle(Activity a) {
-        if (on) stop(BlitzerDe.t("Fahrmodus aus", "Drive mode off"), "button");
-        else start(a);
+        if (on) {
+            if (AUTO) heldOff = true;
+            stop(AUTO ? BlitzerDe.t("Fahrmodus aus – bis zur nächsten Fahrt", "Drive mode off – until the next drive")
+                    : BlitzerDe.t("Fahrmodus aus", "Drive mode off"), "button");
+        } else {
+            heldOff = false;
+            start(a);
+        }
+    }
+
+    /**
+     * Each fix (BlitzerWarn, main thread), with your speed in m/s: the automatic mode on from 20 km/h (three fixes in a
+     * row, a GPS jump is none); held off by hand, again only after 5 minutes standing.
+     */
+    static void speed(float mps) {
+        if (heldOff && SystemClock.elapsedRealtime() - BlitzerWarn.movedAt() > HELD_OFF_MS) heldOff = false;
+        if (!AUTO || !ENABLED || !BlitzerDe.ON || on || heldOff || Gps.navigatingNow()) {
+            fastFixes = 0;
+            return;
+        }
+        fastFixes = mps >= AUTO_SPEED ? fastFixes + 1 : 0;
+        if (fastFixes < 3) return;
+        fastFixes = 0;
+        BlitzerDe.log("drive mode: on by itself (" + Math.round(mps * 3.6f) + " km/h)");
+        start(BlitzerBanner.mapsNow(), BlitzerDe.t("🚗 Fahrmodus an (ab 20 km/h)", "🚗 Drive mode on (from 20 km/h)"));
     }
 
     static void start(Activity a) {
-        if (!ENABLED || !BlitzerDe.ON) return;
+        start(a, BlitzerDe.t("🚗 Fahrmodus an – Blitzer auf deinem Weg, ohne Route", "🚗 Drive mode on – cameras on your way, no route needed"));
+    }
+
+    private static void start(Activity a, String say) {
+        if (on || !ENABLED || !BlitzerDe.ON) return;
         if (a != null && a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             toast(a, BlitzerDe.t("Der Fahrmodus braucht deinen genauen Standort", "The drive mode needs your precise location"));
             return;
@@ -95,7 +130,8 @@ final class Drive {
         state = S_LOADING;
         BlitzerDe.log("drive mode on");
         Trace.event("FAHRMODUS AN");
-        if (a != null) toast(a, BlitzerDe.t("🚗 Fahrmodus an – Blitzer auf deinem Weg, ohne Route", "🚗 Drive mode on – cameras on your way, no route needed"));
+        Context tc = a != null ? a : App.context();
+        if (tc != null && say != null) toast(tc, say);
         Gps.slow(false);
         followSoon(true);
         BlitzerDe.MAIN.removeCallbacks(TICK);
@@ -167,7 +203,10 @@ final class Drive {
 
     // ---- the map follows you --------------------------------------------------------------------------
 
-    private static long offCentreSince;
+    private static long offCentreSince, tappedAt;
+    /** The view's time when last tapped, and taps after which the map did not move: the view is not read then. */
+    private static long viewAtTap;
+    private static int deafTaps;
     /** Switched on just now: the map is put on you once, whatever it shows. */
     private static boolean followFirst;
 
@@ -178,13 +217,21 @@ final class Drive {
 
     /** From the lifecycle: Maps in front again -- the map back on you (when switched on from the settings, now). */
     static void resumed() {
-        if (on()) followSoon(false);
+        if (on()) followSoon(true);
+    }
+
+    /** From Gps each fix (main thread): checked then as well as every 5 s. */
+    static void followCheck() {
+        if (!on()) return;
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) BlitzerDe.MAIN.post(Drive::follow);
+        else follow();
     }
 
     /**
-     * Maps' own "your location" button, tapped when the map does not look at you: Maps then keeps the map on you as
-     * you drive. Not again while it does (a second tap would turn the map by the compass); after the map was moved away,
-     * again after 20 s while driving.
+     * Maps' own "your location" button, tapped when the map does not show you in its middle: Maps then keeps the map on
+     * you as you drive. The view (BlitzerDe) only changes when the map moves -- an old one is still where the map looks.
+     * Off the middle 4 s while driving (10 s after a finger moved the map), tapped again; at most every 8 s; a second
+     * tap while it already follows would turn the map by the compass, so never while it shows you.
      */
     private static void follow() {
         if (!FOLLOW || !active()) return;
@@ -193,19 +240,31 @@ final class Drive {
         if (a == null || l == null) return;
         BlitzerDe.View v = BlitzerDe.lastView();
         long now = SystemClock.uptimeMillis();
-        boolean known = v != null && now - v.at < 60_000;
-        boolean centred = known && Math.abs(l.getLatitude() - v.lat) < v.latSpan * 0.2 && Math.abs(l.getLongitude() - v.lng) < v.lngSpan * 0.2;
+        if (v != null && deafTaps > 0 && v.at != viewAtTap) deafTaps = 0;   // the map moved after a tap: the view is read
+        boolean centred = v != null && Math.abs(l.getLatitude() - v.lat) < v.latSpan * 0.22 && Math.abs(l.getLongitude() - v.lng) < v.lngSpan * 0.22;
         if (centred) {
+            // It shows you: nothing to do (a tap now would turn the map by the compass).
             offCentreSince = 0;
             followFirst = false;
             return;
         }
         if (offCentreSince == 0) offCentreSince = now;
-        boolean due = followFirst || (known && now - offCentreSince > 20_000 && BlitzerWarn.speed() > 15);
-        if (!due) return;
+        boolean touched = now - BlitzerBanner.mapTouchedAt() < 10_000;
+        boolean due = followFirst || v == null && deafTaps == 0
+                || (now - offCentreSince > 4000 && !touched && BlitzerWarn.speed() > 10 && deafTaps < 3);
+        if (!due || now - tappedAt < 8000) return;
         followFirst = false;
-        offCentreSince = now;
-        if (tapMyLocation(a)) BlitzerDe.log("drive mode: the map follows you");
+        tappedAt = now;
+        if (tapMyLocation(a)) {
+            // The map did not move after the last tap (or where it looks is not known): the view is not read -- a few
+            // taps more at most, else each one would turn the map by the compass.
+            if (v == null || v.at == viewAtTap) deafTaps++;
+            viewAtTap = v != null ? v.at : 0;
+            BlitzerDe.log("drive mode: the map follows you" + (deafTaps > 0 ? " (" + deafTaps + ")" : ""));
+            if (Trace.on()) Trace.event("Fahrmodus: Standort-Knopf getippt");
+        } else if (Trace.on()) {
+            Trace.event("Fahrmodus: Standort-Knopf nicht gefunden");
+        }
     }
 
     private static boolean tapMyLocation(Activity a) {
@@ -213,12 +272,32 @@ final class Drive {
             int id = a.getResources().getIdentifier("mylocation_button", "id", a.getPackageName());
             if (id == 0) id = a.getResources().getIdentifier("mylocation_button", "id", "com.google.android.apps.maps");
             View b = id != 0 ? a.findViewById(id) : null;
+            if (b == null || !b.isShown()) b = byDescription(a.getWindow().getDecorView());
             if (b == null || !b.isShown()) return false;
             return b.performClick();
         } catch (Throwable t) {
             BlitzerDe.log("drive mode: follow: " + t);
             return false;
         }
+    }
+
+    /** Maps' location button by what it says to a screen reader (its id renamed in another Maps). */
+    private static View byDescription(View v) {
+        if (v == null || v.getVisibility() != View.VISIBLE) return null;
+        CharSequence d = v.getContentDescription();
+        if (d != null && v.isClickable() && v instanceof android.widget.ImageView) {
+            String s = d.toString().toLowerCase(Locale.ROOT);
+            if (s.equals("mein standort") || s.contains("your location") || s.contains("my location") || s.contains("standort anzeigen")
+                    || s.contains("ma position") || s.contains("votre position") || s.contains("re-center") || s.contains("zentrieren")) return v;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = g.getChildCount() - 1; i >= 0; i--) {
+                View f = byDescription(g.getChildAt(i));
+                if (f != null) return f;
+            }
+        }
+        return null;
     }
 
     // ---- each fix ----------------------------------------------------------------------------------------
@@ -443,9 +522,9 @@ final class Drive {
                 ahead = null;
                 BlitzerDe.MAIN.post(BlitzerLines::updateDrive);
             }
-        } else if (aheadLine != null) {
-            ahead = aheadLine;
-            BlitzerDe.MAIN.post(BlitzerLines::updateDrive);
+        } else {
+            if (aheadLine != null) ahead = aheadLine;
+            BlitzerDe.MAIN.post(BlitzerLines::updateDrive);   // the line, or the pieces before the cameras on it
         }
         if (was != (r != null)) BlitzerDe.MAIN.post(BlitzerBanner::driveChanged);
         BlitzerBanner.dataChanged();

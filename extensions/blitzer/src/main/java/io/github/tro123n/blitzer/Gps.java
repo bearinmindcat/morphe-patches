@@ -216,6 +216,7 @@ final class Gps {
         moved(l);
         try {
             Drive.fix(l);   // the drive mode's way ahead, on its own thread (the warnings use the last one)
+            Drive.followCheck();   // the map back on you, when it no longer shows you
         } catch (Throwable t) {
             BlitzerDe.log("drive mode: " + t);
         }

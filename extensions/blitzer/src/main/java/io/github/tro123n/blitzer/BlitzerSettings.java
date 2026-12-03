@@ -823,21 +823,28 @@ public final class BlitzerSettings extends Activity {
      */
     private void buildDrive(LinearLayout body) {
         heading(body, BlitzerDe.t("Fahrmodus", "Drive mode"));
-        Switch offered = blitzerSwitch(body, BlitzerDe.KEY_DRIVE, BlitzerDe.t("Fahrmodus-Knopf auf der Karte", "Drive mode button on the map"),
-                BlitzerDe.t("„🚗 Fahrmodus“ antippen: Ohne Route warnt Blitzer.de auf dem Weg, den du wahrscheinlich fährst – wie auf einer Route. Nur per Knopf an und aus; geht nach 20 Minuten ohne Bewegung von selbst aus und ruht, solange Maps navigiert",
-                        "Tap \"🚗 Drive mode\": without a route Blitzer.de warns on the way you most likely drive – as on a route. On and off by the button only; goes off by itself after 20 minutes without moving, and rests while Maps navigates"));
-        offered.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> {
-            BlitzerDe.setNow(this, BlitzerDe.KEY_DRIVE, checked);
+        String[] hows = BlitzerDe.driveHowLabels();
+        int howNow = Drive.ENABLED ? (Drive.AUTO ? 2 : 1) : 0;
+        LinearLayout howRow = rowBase(BlitzerDe.t("Fahrmodus greift ein", "The drive mode steps in"), hows[howNow]);
+        howRow.setOnClickListener(v -> choose(BlitzerDe.t("Fahrmodus greift ein", "The drive mode steps in"), hows, howNow, which -> {
+            BlitzerDe.prefs(this).edit().putInt(BlitzerDe.KEY_DRIVE_HOW, which).commit();
+            BlitzerDe.settingsChanged(this);
             recreate();
-        });
-        if (!BlitzerDe.pref(this, BlitzerDe.KEY_DRIVE)) return;
+        }));
+        body.addView(howRow);
+        body.addView(rowBase(BlitzerDe.t("So geht es", "How it works"), BlitzerDe.t(
+                "Ohne Route warnt Blitzer.de auf dem Weg, den du wahrscheinlich fährst – wie auf einer Route, mit Vorschau, eingefärbter Linie vor dem Blitzer und Karte, die dir folgt. „Per Knopf“: nur wenn du „🚗 Fahrmodus“ antippst. „Automatisch“: an, sobald du schneller als 20 km/h fährst; schaltest du ihn per Knopf aus, bleibt er bis zur nächsten Fahrt aus. Er geht nach 20 Minuten ohne Bewegung von selbst aus und ruht, solange Maps navigiert.",
+                "Without a route Blitzer.de warns on the way you most likely drive – as on a route, with the preview, the coloured line before a camera and the map following you. \"By the button\": only when you tap \"🚗 Drive mode\". \"By itself\": on as soon as you drive faster than 20 km/h; switched off by the button, it stays off until the next drive. It goes off by itself after 20 minutes without moving and rests while Maps navigates.")));
+        if (howNow == 0) return;
+        blitzerChoice(body, BlitzerDe.KEY_DRIVE_BUTTON_AT, BlitzerDe.t("Knopf", "Button"), BlitzerDe.driveButtonLabels(), 0);
         LinearLayout now = rowBase(BlitzerDe.t("Jetzt", "Now"), Drive.stateText());
         TextView nowSub = (TextView) ((LinearLayout) now.getChildAt(0)).getChildAt(1);
         body.addView(now);
         live(() -> nowSub.setText(Drive.stateText()));
         blitzerAction(body, Drive.on() ? BlitzerDe.t("Fahrmodus ausschalten", "Switch the drive mode off")
                         : BlitzerDe.t("Fahrmodus jetzt einschalten", "Switch the drive mode on now"),
-                Drive.on() ? null : BlitzerDe.t("Oder auf der Karte „🚗 Fahrmodus“ antippen", "Or tap \"🚗 Drive mode\" on the map"), () -> {
+                Drive.on() ? null : !Drive.BUTTON_MAP && !Drive.BUTTON_CARD ? BlitzerDe.t("Oder im Kästchen: Aktionen → 🚗 Fahrmodus", "Or on the card: actions → 🚗 Drive mode")
+                        : BlitzerDe.t("Oder auf der Karte „🚗 Fahrmodus“ antippen", "Or tap \"🚗 Drive mode\" on the map"), () -> {
                     if (Drive.on()) {
                         Drive.stop(null, "settings");
                         recreate();
@@ -851,8 +858,8 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_LINE, BlitzerDe.t("Weg als blaue Linie", "The way as a blue line"),
                 BlitzerDe.t("Zeigt auf der Karte, welchen Weg der Fahrmodus erwartet", "Shows on the map which way the drive mode expects"));
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_FOLLOW, BlitzerDe.t("Karte folgt dir", "The map follows you"),
-                BlitzerDe.t("Tippt beim Einschalten Maps' Standort-Knopf; wurde die Karte weggeschoben, beim Fahren nach 20 s wieder",
-                        "Taps Maps' location button when switched on; when the map was moved away, again after 20 s while driving"));
+                BlitzerDe.t("Tippt Maps' Standort-Knopf für dich: beim Einschalten, und immer wenn die Karte dich beim Fahren nicht mehr zeigt (nach dem Wegschieben nach 10 s)",
+                        "Taps Maps' location button for you: when switched on, and whenever the map no longer shows you while driving (10 s after you moved it away)"));
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_AWAKE, BlitzerDe.t("Bildschirm bleibt an", "The screen stays on"),
                 BlitzerDe.t("Solange der Fahrmodus läuft und Maps zu sehen ist", "While the drive mode runs and Maps is on the screen"));
 

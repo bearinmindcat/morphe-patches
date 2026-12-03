@@ -287,7 +287,7 @@ final class BlitzerBanner {
     static final class CardView extends LinearLayout {
         final float scale;
         final LinearLayout alert, idle, panel, texts, extra;
-        final TextView icon, distance, limit, title, sub, speed, refresh, main, status, avoid, report, explain, hint, miniLabel;
+        final TextView icon, distance, limit, title, sub, speed, refresh, main, status, avoid, report, drive, explain, hint, miniLabel;
         final FrameLayout bar;
         final View fill, rule;
         final GradientDrawable speedPill;
@@ -465,6 +465,19 @@ final class BlitzerBanner {
             LinearLayout.LayoutParams rpl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             rpl.topMargin = dp(a, 9);
             addView(report, rpl);
+
+            // The drive mode's button in the card (its setting): start it, or -- blue -- it runs, tap to end it.
+            drive = text(a, 13, true);
+            drive.setGravity(Gravity.CENTER);
+            drive.setTag(Boolean.TRUE);
+            GradientDrawable dp = new GradientDrawable();
+            dp.setCornerRadius(dp(a, 17));
+            drive.setBackground(dp);
+            drive.setPadding(dp(a, 10), dp(a, 8), dp(a, 10), dp(a, 8));
+            drive.setVisibility(GONE);
+            LinearLayout.LayoutParams dvl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            dvl.topMargin = dp(a, 9);
+            addView(drive, dvl);
 
             // The actions, a tap away (filled as they open).
             panel = new LinearLayout(a);
@@ -704,6 +717,8 @@ final class BlitzerBanner {
     private static void updateChipNow() {
         TextView db = driveButton.get();
         if (db != null) driveLook(db);
+        CardView cb = box.get();
+        if (cb != null) drivePill(cb);
         TextView sb = searchButton.get();
         if (sb != null) {
             boolean show = !covered && BlitzerDe.searchable();
@@ -1245,6 +1260,7 @@ final class BlitzerBanner {
                 chipText = null;
                 line(b);
             }
+            drivePill(b);   // small: the drive mode's button folds away with the rest
         } catch (Throwable t) {
             BlitzerDe.log("card small: " + t);
         }
@@ -1527,6 +1543,18 @@ final class BlitzerBanner {
         fading.start();
     }
 
+    private static volatile long mapTouchedAt = -100_000L;
+
+    /** From PinTaps: a finger on the map itself (down, up). */
+    static void mapTouched() {
+        mapTouchedAt = SystemClock.uptimeMillis();
+    }
+
+    /** When a finger was last on the map (uptime ms). */
+    static long mapTouchedAt() {
+        return mapTouchedAt;
+    }
+
     /** From PinTaps: a finger went down at [rawX], [rawY]; not on the card: its actions close. */
     static void touchedAt(float rawX, float rawY) {
         CardView b = box.get();
@@ -1575,6 +1603,7 @@ final class BlitzerBanner {
         int v = dp(a, big ? 12 : 8), hz = dp(a, 10);
         b.avoid.setPadding(hz, v, hz, v);
         b.report.setPadding(hz, v, hz, v);
+        b.drive.setPadding(hz, v, hz, v);
         ViewGroup.LayoutParams fl = b.refresh.getLayoutParams();
         fl.width = fl.height = dp(a, big ? 42 : 34);
         b.refresh.setLayoutParams(fl);
@@ -2587,6 +2616,14 @@ final class BlitzerBanner {
                         BlitzerDe.log("card avoid: " + t);
                     }
                 });
+                c.drive.setOnClickListener(v -> {
+                    try {
+                        Drive.toggle(a);
+                        driveChanged();
+                    } catch (Throwable t) {
+                        BlitzerDe.log("card drive: " + t);
+                    }
+                });
                 c.report.setOnClickListener(v -> {
                     try {
                         double[] at = reportAt;
@@ -2680,7 +2717,7 @@ final class BlitzerBanner {
                 updateChip();
             }
             // The drive mode's button: on the left, above Maps' sheet; moved where the finger leaves it.
-            if (Drive.ENABLED && BlitzerDe.ON && driveButton.get() == null) {
+            if (Drive.ENABLED && Drive.BUTTON_MAP && BlitzerDe.ON && driveButton.get() == null) {
                 TextView db = CardView.text(a, 14, true);
                 GradientDrawable dbg = new GradientDrawable();
                 dbg.setCornerRadius(dp(a, 22));
@@ -2713,19 +2750,44 @@ final class BlitzerBanner {
         try {
             TextView db = driveButton.get();
             Activity a = host.get();
-            if (db == null && a != null && Drive.ENABLED && BlitzerDe.ON) {
+            if (db == null && a != null && Drive.ENABLED && Drive.BUTTON_MAP && BlitzerDe.ON) {
                 attachMapViews(a);
                 db = driveButton.get();
-            } else if (db != null && (!Drive.ENABLED || !BlitzerDe.ON)) {
+            } else if (db != null && (!Drive.ENABLED || !Drive.BUTTON_MAP || !BlitzerDe.ON)) {
                 remove(db);
                 driveButton = new WeakReference<>(null);
                 db = null;
             }
             if (db != null) driveLook(db);
+            CardView cb = box.get();
+            if (cb != null) drivePill(cb);
         } catch (Throwable t) {
             BlitzerDe.log("drive button: " + t);
         }
         dataChanged();
+    }
+
+    /**
+     * The drive mode's button in the card: there when its setting says so, Blitzer.de on, not navigating, not while a
+     * route is being chosen, the card big. The card keeps the screen on while the drive mode runs (whether or not the
+     * button on the map is there).
+     */
+    private static void drivePill(CardView b) {
+        boolean nav = Gps.navigatingNow();
+        boolean on = Drive.on();
+        boolean show = Drive.ENABLED && Drive.BUTTON_CARD && BlitzerDe.ON && !nav && !covered && !mini
+                && !(Steer.canAvoid() && BlitzerDe.routeLive());
+        TextView d = b.drive;
+        if (show) {
+            put(d, on ? "🚗 " + BlitzerDe.t("Fahrmodus an · tippen zum Ausschalten", "Drive mode on · tap to switch off")
+                    : "🚗 " + BlitzerDe.t("Fahrmodus starten", "Start the drive mode"));
+            inkOf(d, on ? 0xFFFFFFFF : 0xFF1A73E8);
+            if (d.getBackground() instanceof GradientDrawable) ((GradientDrawable) d.getBackground()).setColor(on ? 0xFF1A73E8 : 0xFFE8F0FE);
+            d.setContentDescription(d.getText());
+        }
+        setOpen(d, show);
+        boolean awake = on && Drive.AWAKE && !nav;
+        if (b.getKeepScreenOn() != awake) b.setKeepScreenOn(awake);
     }
 
     /** White with a blue car while off; blue while on (the screen kept on through it); away while Maps navigates. */

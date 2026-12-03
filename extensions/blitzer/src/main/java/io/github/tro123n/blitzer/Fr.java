@@ -742,6 +742,22 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Oder im Kästchen: Aktionen → 🚗 Fahrmodus", "Ou dans l’encadré : actions → 🚗 Mode conduite");
+        M.put("Per Knopf", "Par le bouton");
+        M.put("Automatisch ab 20 km/h", "Automatiquement dès 20 km/h");
+        M.put("Auf der Karte und im Kästchen", "Sur la carte et dans l’encadré");
+        M.put("Nur im Kästchen", "Uniquement dans l’encadré");
+        M.put("Nur auf der Karte", "Uniquement sur la carte");
+        M.put("Kein Knopf", "Aucun bouton");
+        M.put("Fahrmodus greift ein", "Le mode conduite intervient");
+        M.put("So geht es", "Fonctionnement");
+        M.put("Ohne Route warnt Blitzer.de auf dem Weg, den du wahrscheinlich fährst – wie auf einer Route, mit Vorschau, eingefärbter Linie vor dem Blitzer und Karte, die dir folgt. „Per Knopf“: nur wenn du „🚗 Fahrmodus“ antippst. „Automatisch“: an, sobald du schneller als 20 km/h fährst; schaltest du ihn per Knopf aus, bleibt er bis zur nächsten Fahrt aus. Er geht nach 20 Minuten ohne Bewegung von selbst aus und ruht, solange Maps navigiert.", "Sans itinéraire, Blitzer.de avertit sur le trajet que tu suis probablement – comme sur un itinéraire, avec l’aperçu, la ligne colorée avant le radar et la carte qui te suit. « Par le bouton » : seulement quand tu touches « 🚗 Mode conduite ». « Automatiquement » : activé dès que tu roules à plus de 20 km/h ; si tu le désactives avec le bouton, il reste désactivé jusqu’au prochain trajet. Il s’arrête tout seul après 20 minutes sans mouvement et se met en pause pendant la navigation de Maps.");
+        M.put("Knopf", "Bouton");
+        M.put("Tippt Maps' Standort-Knopf für dich: beim Einschalten, und immer wenn die Karte dich beim Fahren nicht mehr zeigt (nach dem Wegschieben nach 10 s)", "Touche pour toi le bouton de position de Maps : à l’activation, et chaque fois que la carte ne te montre plus pendant la conduite (10 s après l’avoir déplacée)");
+        M.put("Fahrmodus an · tippen zum Ausschalten", "Mode conduite activé · toucher pour désactiver");
+        M.put("Fahrmodus starten", "Démarrer le mode conduite");
+        M.put("Fahrmodus aus – bis zur nächsten Fahrt", "Mode conduite désactivé – jusqu’au prochain trajet");
+        M.put("🚗 Fahrmodus an (ab 20 km/h)", "🚗 Mode conduite activé (dès 20 km/h)");
         M.put("Blitzer der Gegenrichtung weglassen", "Ignorer les radars du sens opposé");
         M.put("Ab 20 km/h, mit und ohne Route: Blitzer.de erkennt anhand der Straßen von OpenStreetMap, auf welcher Fahrbahn du fährst, und warnt nicht vor Blitzern und Gefahren auf der Gegenfahrbahn (Autobahn, Straßen mit getrennten Fahrbahnen). Auf normalen Straßen bleibt jeder Blitzer – Blitzer.de sagt nicht, in welche Richtung er misst. Beim ersten Mal in einer Gegend braucht es kurz Internet",
                 "À partir de 20 km/h, avec ou sans itinéraire : Blitzer.de reconnaît grâce aux routes d’OpenStreetMap la chaussée sur laquelle tu roules et n’avertit pas des radars et dangers sur la chaussée opposée (autoroute, routes à chaussées séparées). Sur les routes ordinaires, chaque radar reste – Blitzer.de n’indique pas dans quel sens il mesure. La première fois dans une zone, une connexion Internet est brièvement nécessaire");
