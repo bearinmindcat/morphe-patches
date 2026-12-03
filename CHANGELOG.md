@@ -1,3 +1,9 @@
+## [2.17.0](https://github.com/tro123N/morphe-patches/compare/v2.16.0...v2.17.0) (2026-12-03)
+
+### ✨ New Features
+
+* Fahrmodus automatisch ab 20 km/h oder per Knopf (einstellbar), Knopf auch im Kästchen, eingefärbte Meter vor Blitzern auf der blauen Linie, Karte folgt zuverlässiger ([2c18800](https://github.com/tro123N/morphe-patches/commit/2c18800c66c93ecdbf80ebf6cb7af4d76300cfce))
+
 ## [2.16.0](https://github.com/tro123N/morphe-patches/compare/v2.15.0...v2.16.0) (2026-12-03)
 
 ### ✨ New Features
