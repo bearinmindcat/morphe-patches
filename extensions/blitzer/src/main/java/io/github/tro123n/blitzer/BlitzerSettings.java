@@ -885,8 +885,8 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_LINE, BlitzerDe.t("Weg als blaue Linie", "The way as a blue line"),
                 BlitzerDe.t("Zeigt auf der Karte, welchen Weg der Fahrmodus erwartet", "Shows on the map which way the drive mode expects"));
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_FOLLOW, BlitzerDe.t("Karte folgt dir", "The map follows you"),
-                BlitzerDe.t("Tippt Maps' Standort-Knopf für dich: beim Einschalten, und immer wenn die Karte dich beim Fahren nicht mehr zeigt (nach dem Wegschieben nach 10 s)",
-                        "Taps Maps' location button for you: when switched on, and whenever the map no longer shows you while driving (10 s after you moved it away)"));
+                BlitzerDe.t("Schaltet Maps' eigenes Mitführen der Karte ein – beim Einschalten, und beim Fahren wieder 10 s nachdem du die Karte verschoben hast. Kein Knopf wird gedrückt",
+                        "Switches on Maps' own map following – when switched on, and while driving again 10 s after you moved the map. No button is pressed"));
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_AWAKE, BlitzerDe.t("Bildschirm bleibt an", "The screen stays on"),
                 BlitzerDe.t("Solange der Fahrmodus läuft und Maps zu sehen ist", "While the drive mode runs and Maps is on the screen"));
 

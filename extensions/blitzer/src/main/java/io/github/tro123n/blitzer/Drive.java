@@ -239,11 +239,8 @@ final class Drive {
 
     // ---- the map follows you --------------------------------------------------------------------------
 
-    private static long offCentreSince, tappedAt;
-    /** The view's time when last tapped, and taps after which the map did not move: the view is not read then. */
-    private static long viewAtTap;
-    private static int deafTaps;
-    /** Switched on just now: the map is put on you once, whatever it shows. */
+    private static long followedAt;
+    /** Switched on just now (or Maps in front again): the map is put on you at once. */
     private static boolean followFirst;
 
     private static void followSoon(boolean first) {
@@ -264,76 +261,35 @@ final class Drive {
     }
 
     /**
-     * Maps' own "your location" button, tapped when the map does not show you in its middle: Maps then keeps the map on
-     * you as you drive. The view (BlitzerDe) only changes when the map moves -- an old one is still where the map looks.
-     * Off the middle 4 s while driving (10 s after a finger moved the map), tapped again; at most every 8 s; a second
-     * tap while it already follows would turn the map by the compass, so never while it shows you.
+     * The map follows you: Maps' own tracking (Follow, the controller the location button works) put on TRACKING
+     * from inside -- no button is pressed. When it went OFF (a finger moved the map), again 10 s after the finger,
+     * while driving; at most every 3 s. Following already (or turning by the compass): left as it is.
      */
     private static void follow() {
-        if (!FOLLOW || !active() || BlitzerBanner.coveredNow()) return;   // a page over the map: its own buttons there
-        Activity a = BlitzerBanner.mapsNow();
-        Location l = Gps.lastLocation();
-        if (a == null || l == null) return;
-        BlitzerDe.View v = BlitzerDe.lastView();
-        long now = SystemClock.uptimeMillis();
-        if (v != null && deafTaps > 0 && v.at != viewAtTap) deafTaps = 0;   // the map moved after a tap: the view is read
-        boolean centred = v != null && Math.abs(l.getLatitude() - v.lat) < v.latSpan * 0.22 && Math.abs(l.getLongitude() - v.lng) < v.lngSpan * 0.22;
-        if (centred) {
-            // It shows you: nothing to do (a tap now would turn the map by the compass).
-            offCentreSince = 0;
+        if (!FOLLOW || !active() || BlitzerBanner.coveredNow()) return;   // a page over the map: its own business there
+        if (!Hooks.has("follow") || !Follow.ready()) {
+            if (followFirst) {
+                followFirst = false;
+                BlitzerDe.log("drive mode: the map cannot be made to follow (Maps' tracking not found in this version)");
+                if (Trace.on()) Trace.event("Fahrmodus: Mitführen nicht verfügbar (Hook fehlt)");
+            }
+            return;
+        }
+        String mode = Follow.modeNow();
+        if (mode == null || !"OFF".equals(mode)) {
             followFirst = false;
             return;
         }
-        if (offCentreSince == 0) offCentreSince = now;
+        long now = SystemClock.uptimeMillis();
         boolean touched = now - BlitzerBanner.mapTouchedAt() < 10_000;
-        boolean due = followFirst || v == null && deafTaps == 0
-                || (now - offCentreSince > 4000 && !touched && BlitzerWarn.speed() > 10 && deafTaps < 3);
-        if (!due || now - tappedAt < 8000) return;
+        boolean due = followFirst || (!touched && BlitzerWarn.speed() > 10);
+        if (!due || now - followedAt < 3000) return;
         followFirst = false;
-        tappedAt = now;
-        if (tapMyLocation(a)) {
-            // The map did not move after the last tap (or where it looks is not known): the view is not read -- a few
-            // taps more at most, else each one would turn the map by the compass.
-            if (v == null || v.at == viewAtTap) deafTaps++;
-            viewAtTap = v != null ? v.at : 0;
-            BlitzerDe.log("drive mode: the map follows you" + (deafTaps > 0 ? " (" + deafTaps + ")" : ""));
-            if (Trace.on()) Trace.event("Fahrmodus: Standort-Knopf getippt");
-        } else if (Trace.on()) {
-            Trace.event("Fahrmodus: Standort-Knopf nicht gefunden");
+        followedAt = now;
+        if (Follow.followNow()) {
+            BlitzerDe.log("drive mode: the map follows you again");
+            if (Trace.on()) Trace.event("Fahrmodus: Karte folgt wieder (Maps-Tracking an)");
         }
-    }
-
-    private static boolean tapMyLocation(Activity a) {
-        try {
-            int id = a.getResources().getIdentifier("mylocation_button", "id", a.getPackageName());
-            if (id == 0) id = a.getResources().getIdentifier("mylocation_button", "id", "com.google.android.apps.maps");
-            View b = id != 0 ? a.findViewById(id) : null;
-            if (b == null || !b.isShown()) b = byDescription(a.getWindow().getDecorView());
-            if (b == null || !b.isShown()) return false;
-            return b.performClick();
-        } catch (Throwable t) {
-            BlitzerDe.log("drive mode: follow: " + t);
-            return false;
-        }
-    }
-
-    /** Maps' location button by what it says to a screen reader (its id renamed in another Maps). */
-    private static View byDescription(View v) {
-        if (v == null || v.getVisibility() != View.VISIBLE) return null;
-        CharSequence d = v.getContentDescription();
-        if (d != null && v.isClickable() && v instanceof android.widget.ImageView) {
-            String s = d.toString().toLowerCase(Locale.ROOT);
-            if (s.equals("mein standort") || s.contains("your location") || s.contains("my location") || s.contains("standort anzeigen")
-                    || s.contains("ma position") || s.contains("votre position") || s.contains("re-center") || s.contains("zentrieren")) return v;
-        }
-        if (v instanceof android.view.ViewGroup) {
-            android.view.ViewGroup g = (android.view.ViewGroup) v;
-            for (int i = g.getChildCount() - 1; i >= 0; i--) {
-                View f = byDescription(g.getChildAt(i));
-                if (f != null) return f;
-            }
-        }
-        return null;
     }
 
     // ---- each fix ----------------------------------------------------------------------------------------

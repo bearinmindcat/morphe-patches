@@ -741,6 +741,7 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Schaltet Maps' eigenes Mitführen der Karte ein – beim Einschalten, und beim Fahren wieder 10 s nachdem du die Karte verschoben hast. Kein Knopf wird gedrückt", "Active le suivi de carte propre à Maps – à l’activation, et en roulant à nouveau 10 s après que tu as déplacé la carte. Aucun bouton n’est pressé");
         M.put("Benachrichtigungen für Maps sind aus", "Les notifications de Maps sont désactivées");
         M.put("Warnungen im Hintergrund und der Wächter bleiben unsichtbar – tippen: Android-Einstellungen", "Les avertissements en arrière-plan et le gardien restent invisibles – toucher : réglages Android");
         M.put("Straßen nicht ladbar – warnt geradeaus", "Routes non chargeables – avertit tout droit");
