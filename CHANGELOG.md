@@ -1,3 +1,9 @@
+## [2.18.2](https://github.com/tro123N/morphe-patches/compare/v2.18.1...v2.18.2) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* 41 Bugs und Konflikte behoben (Fahrmodus, Gegenrichtung, Waze, Ansage, Kästchen, Abschnittskontrolle, Diagnose) ([bfcd7ee](https://github.com/tro123N/morphe-patches/commit/bfcd7eee1a0dbe82cbb0cb51aef383eaa37169d2))
+
 ## [2.18.1](https://github.com/tro123N/morphe-patches/compare/v2.18.0...v2.18.1) (2026-12-03)
 
 ### 🐛 Bug Fixes

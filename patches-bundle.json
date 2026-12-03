@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T09:19:28",
-  "description": "## [2.18.1](https://github.com/tro123N/morphe-patches/compare/v2.18.0...v2.18.1) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* stabilere Version – Bildschirm bleibt im Fahrmodus auch ohne Knopf/Kästchen an, kein Auto-Start durch springendes GPS, blaue Linie nicht mehr jede Sekunde neu gezeichnet, Gegenrichtungs-Filter endet unter 20 km/h ([84d40a6](https://github.com/tro123N/morphe-patches/commit/84d40a6c3519ee4755327f48cf8cd0e873d2e0ab))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.18.1/patches-2.18.1.mpp",
+  "created_at": "2026-12-03T10:07:28",
+  "description": "## [2.18.2](https://github.com/tro123N/morphe-patches/compare/v2.18.1...v2.18.2) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* 41 Bugs und Konflikte behoben (Fahrmodus, Gegenrichtung, Waze, Ansage, Kästchen, Abschnittskontrolle, Diagnose) ([bfcd7ee](https://github.com/tro123N/morphe-patches/commit/bfcd7eee1a0dbe82cbb0cb51aef383eaa37169d2))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.18.2/patches-2.18.2.mpp",
   "signature_download_url": "",
-  "version": "2.18.1"
+  "version": "2.18.2"
 }
