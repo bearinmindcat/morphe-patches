@@ -1,3 +1,9 @@
+## [2.20.1](https://github.com/tro123N/morphe-patches/compare/v2.20.0...v2.20.1) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Kästchen weicht Maps' halb hochgezogener Liste aus (darüber, sonst kurz ausgeblendet; Warnungen bleiben sichtbar) ([45c6b88](https://github.com/tro123N/morphe-patches/commit/45c6b886b29db7910938b7af1d7bab7862d8ddb5))
+
 ## [2.20.0](https://github.com/tro123N/morphe-patches/compare/v2.19.0...v2.20.0) (2026-12-03)
 
 ### ✨ New Features
