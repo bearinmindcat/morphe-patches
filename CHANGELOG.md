@@ -1,3 +1,14 @@
+## [2.19.0](https://github.com/tro123N/morphe-patches/compare/v2.18.2...v2.19.0) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Follow öffentlich (wird aus Maps aufgerufen) ([82e7331](https://github.com/tro123N/morphe-patches/commit/82e7331852f342acf6464c4152dafc4eefd850ea))
+* FOLLOW-Konstante in Shared.kt ([4c20a04](https://github.com/tro123N/morphe-patches/commit/4c20a045079436322b4e5f31bc54b07b69d65cd8))
+
+### ✨ New Features
+
+* Karte folgt im Fahrmodus über Maps' eigenes Tracking (Hook), kein Knopfdruck mehr ([f31d527](https://github.com/tro123N/morphe-patches/commit/f31d5274f3577cf98ab85c01242cc70a26054922))
+
 ## [2.18.2](https://github.com/tro123N/morphe-patches/compare/v2.18.1...v2.18.2) (2026-12-03)
 
 ### 🐛 Bug Fixes
