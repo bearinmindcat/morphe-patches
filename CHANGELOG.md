@@ -1,3 +1,9 @@
+## [2.16.0](https://github.com/tro123N/morphe-patches/compare/v2.15.0...v2.16.0) (2026-12-03)
+
+### ✨ New Features
+
+* Blitzer der Gegenrichtung weglassen (ab 20 km/h, mit und ohne Route; abschaltbar) ([b611940](https://github.com/tro123N/morphe-patches/commit/b6119402cd3e49f36d6b96ae626c2ca1b5484074))
+
 ## [2.15.0](https://github.com/tro123N/morphe-patches/compare/v2.14.0...v2.15.0) (2026-12-03)
 
 ### ✨ New Features
