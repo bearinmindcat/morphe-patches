@@ -1,3 +1,9 @@
+## [2.18.0](https://github.com/tro123N/morphe-patches/compare/v2.17.0...v2.18.0) (2026-12-03)
+
+### ✨ New Features
+
+* Kästchen zeigt alle Texte ganz (wächst nach unten), 🚗 im Kästchen bei Fahrmodus an; Fahrmodus standardmäßig aus ([9855244](https://github.com/tro123N/morphe-patches/commit/9855244a16dc3b4fab09793cfa3d9a160c15d03e))
+
 ## [2.17.0](https://github.com/tro123N/morphe-patches/compare/v2.16.0...v2.17.0) (2026-12-03)
 
 ### ✨ New Features
