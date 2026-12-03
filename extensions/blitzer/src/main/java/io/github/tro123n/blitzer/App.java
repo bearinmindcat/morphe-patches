@@ -69,7 +69,13 @@ final class App {
      */
     private static void crashes(Context a) {
         try {
-            String last = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_CRASH, null);
+            SharedPreferences prefs = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+            String last = prefs.getString(KEY_CRASH, null);
+            // Kept 3 days: a crash long fixed is no news in every recording after it.
+            if (last != null && System.currentTimeMillis() - prefs.getLong(KEY_CRASH + "_at", 0) > 3 * 86_400_000L) {
+                prefs.edit().remove(KEY_CRASH).remove(KEY_CRASH + "_at").apply();
+                last = null;
+            }
             if (last != null) BlitzerDe.log("last crash: " + last);
             Thread.UncaughtExceptionHandler before = Thread.getDefaultUncaughtExceptionHandler();
             Thread.setDefaultUncaughtExceptionHandler((thread, e) -> {
@@ -80,7 +86,8 @@ final class App {
                     String ours = s.contains("io.github.tro123n.blitzer") ? "Blitzer.de im Spiel" : "ohne Blitzer.de im Stack";
                     String text = new java.text.SimpleDateFormat("dd.MM. HH:mm:ss", java.util.Locale.ROOT).format(new java.util.Date())
                             + " [" + thread.getName() + ", " + ours + "] " + (s.length() > 3000 ? s.substring(0, 3000) : s);
-                    a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CRASH, text).commit();
+                    a.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_CRASH, text)
+                            .putLong(KEY_CRASH + "_at", System.currentTimeMillis()).commit();
                     Trace.event("ABSTURZ " + text);
                 } catch (Throwable ignored) {
                 }
@@ -127,13 +134,23 @@ final class App {
         try {
             ShortcutManager sm = c.getSystemService(ShortcutManager.class);
             if (sm == null) return;
-            for (ShortcutInfo s : sm.getDynamicShortcuts()) if (SHORTCUT_ID.equals(s.getId())) return;
+            String label = BlitzerDe.t("Blitzer.de-Einstellungen", "Blitzer.de settings");
+            for (ShortcutInfo s : sm.getDynamicShortcuts()) {
+                if (!SHORTCUT_ID.equals(s.getId())) continue;
+                // There: only its words, when another language was chosen meanwhile.
+                if (s.getLongLabel() == null || !label.contentEquals(s.getLongLabel())) {
+                    List<ShortcutInfo> renamed = new ArrayList<>();
+                    renamed.add(new ShortcutInfo.Builder(c, SHORTCUT_ID).setShortLabel("Blitzer.de").setLongLabel(label).build());
+                    sm.updateShortcuts(renamed);
+                }
+                return;
+            }
             Intent open = Init.settingsIntent(c);
             if (open.getAction() == null) open.setAction(Intent.ACTION_MAIN);
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             ShortcutInfo info = new ShortcutInfo.Builder(c, SHORTCUT_ID)
                     .setShortLabel("Blitzer.de")
-                    .setLongLabel(BlitzerDe.t("Blitzer.de-Einstellungen", "Blitzer.de settings"))
+                    .setLongLabel(label)
                     .setIcon(Icon.createWithAdaptiveBitmap(icon()))
                     .setIntent(open)
                     .setRank(3)

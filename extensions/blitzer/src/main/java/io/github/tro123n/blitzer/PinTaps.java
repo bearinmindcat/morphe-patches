@@ -103,9 +103,10 @@ final class PinTaps implements Window.Callback {
                     onMapNow = mapAt(e);
                     BlitzerBanner.touchedAt(e.getRawX(), e.getRawY());   // elsewhere than the card: its actions close
                 }
-                // A finger on the map (down, and as it lifts): the drive mode lets the map be a while (Drive.follow).
+                // A finger on the map (down, moving it -- a long drag too --, lifting): the drive mode lets the map be a
+                // while (Drive.follow) and never taps the location button in the middle of a gesture.
                 int act = e.getActionMasked();
-                if (onMapNow && (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_UP)) BlitzerBanner.mapTouched();
+                if (onMapNow && act != MotionEvent.ACTION_CANCEL) BlitzerBanner.mapTouched();
                 faint(e);
                 watch(e);
                 if (held != null || shown || checking || e.getActionMasked() == MotionEvent.ACTION_DOWN) mine = touch(e);

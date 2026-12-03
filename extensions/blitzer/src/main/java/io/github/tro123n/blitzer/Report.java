@@ -331,7 +331,9 @@ final class Report {
     /** From the card: a report where you are (GPS), else at the middle of the map. */
     static void here(Activity a) {
         Location l = Gps.lastLocation();
-        if (l != null && System.currentTimeMillis() - l.getTime() < 3 * 60_000L) {
+        // Fresh (by the phone's own clock since boot: a GPS's time can be off) and precise enough to be "here".
+        boolean fresh = l != null && android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos() < 3 * 60_000_000_000L;
+        if (fresh && (!l.hasAccuracy() || l.getAccuracy() <= 150f)) {
             at(a, l.getLatitude(), l.getLongitude(), true);
             return;
         }

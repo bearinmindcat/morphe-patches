@@ -235,7 +235,7 @@ final class BlitzerText {
     /** [way] (from direction(), German) in the language chosen: French reads "Direction Köln", "les deux sens", ... */
     static String local(String way) {
         if (!Fr.ON || way == null || way.isEmpty()) return way;
-        if (way.startsWith("Richtung ")) return "Direction " + way.substring(9);
+        if (way.startsWith("Richtung ")) return "direction " + way.substring(9);
         switch (way) {
             case "beide Richtungen": return "les deux sens";
             case "stadteinwärts": return "vers le centre-ville";

@@ -469,6 +469,8 @@ public final class BlitzerRoute {
                 double t = len <= 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len));
                 double px = ax + t * dx, py = ay + t * dy;
                 if (px * px + py * py > MATCH_M * MATCH_M) continue;
+                // A camera of the other carriageway (Direction) is not coloured on this route.
+                if (Direction.otherSideKnown(cam, Roads.bearing(p[2 * i], p[2 * i + 1], p[2 * i + 2], p[2 * i + 3]))) continue;
                 int at = (int) Math.round(line.offsets[i] + t * (line.offsets[i + 1] - line.offsets[i]));
                 // Each time the line passes the camera, once (neighbouring segments meet at a point).
                 boolean seen = false;

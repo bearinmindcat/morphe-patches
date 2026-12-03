@@ -591,7 +591,7 @@ final class BlitzerBanner {
         if (paletteIfChanged(a, b)) chipText = null;
         boolean alert = alertOn && BlitzerDe.CARD, ahead = aheadOn && BlitzerDe.BADGE;
         boolean warn = alert || ahead, line = BlitzerDe.CHIP;
-        if (!warn && !line && !avoidOn && !reportOn) {
+        if (!warn && !line && !avoidOn && !reportOn && !drivePillWanted()) {
             show(b, View.GONE);
             return;
         }
@@ -898,6 +898,7 @@ final class BlitzerBanner {
             int st = Drive.state();
             return "🚗 " + (st == Drive.S_LOADING ? BlitzerDe.t("lädt die Straßen …", "loading the roads …")
                     : st == Drive.S_NO_ROAD ? BlitzerDe.t("keine Straße – warnt geradeaus", "no road – warning straight ahead")
+                    : st == Drive.S_OFFLINE ? BlitzerDe.t("Straßen nicht ladbar – warnt geradeaus", "roads not loadable – warning straight ahead")
                     : BlitzerDe.t("sucht deine Straße …", "finding your road …"));
         }
         boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
@@ -2612,6 +2613,10 @@ final class BlitzerBanner {
                 CardView c = new CardView(a, scale);
                 // One width, always: it never creeps across the screen as its texts change.
                 cardWidth = widthFor(a, scale, screenW);
+                // Grown taller (whole texts, a button): never past the screen's bottom -- it moves up as far as needed.
+                c.addOnLayoutChangeListener((v, l, t, r, bottom, ol, ot, or, ob) -> {
+                    if (bottom != ob) BlitzerDe.MAIN.post(() -> keepAboveBottom(c));
+                });
                 paletteIfChanged(a, c);
                 c.refresh.setOnClickListener(v -> {
                     try {
@@ -2784,11 +2789,17 @@ final class BlitzerBanner {
      * route is being chosen, the card big. The card keeps the screen on while the drive mode runs (whether or not the
      * button on the map is there).
      */
+    /** The drive mode's button belongs in the card now (it alone keeps the card up, the line switched off or not). */
+    private static boolean drivePillWanted() {
+        return Drive.ENABLED && Drive.BUTTON_CARD && BlitzerDe.ON && !Gps.navigatingNow() && !covered
+                && !(Steer.canAvoid() && BlitzerDe.routeLive());
+    }
+
     private static void drivePill(CardView b) {
         boolean nav = Gps.navigatingNow();
         boolean on = Drive.on();
-        boolean show = Drive.ENABLED && Drive.BUTTON_CARD && BlitzerDe.ON && !nav && !covered && !mini
-                && !(Steer.canAvoid() && BlitzerDe.routeLive());
+        boolean show = drivePillWanted() && !mini;
+        boolean wasShown = isOpen(b.drive);
         TextView d = b.drive;
         if (show) {
             put(d, on ? "🚗 " + BlitzerDe.t("Fahrmodus an · tippen zum Ausschalten", "Drive mode on · tap to switch off")
@@ -2798,6 +2809,7 @@ final class BlitzerBanner {
             d.setContentDescription(d.getText());
         }
         setOpen(d, show);
+        if (show != wasShown) render();   // the card may be up for the button alone (or go with it)
         awake(on && Drive.AWAKE && !nav);
     }
 
@@ -2806,6 +2818,10 @@ final class BlitzerBanner {
 
     private static void awake(boolean on) {
         View v = awakeView.get();
+        if (v != null && !v.isAttachedToWindow()) {   // went with a screen of Maps built anew: a new one on the new screen
+            awakeView = new WeakReference<>(null);
+            v = null;
+        }
         Activity a = host.get();
         if (on && v == null && a != null) {
             View w = new View(a);
@@ -3070,6 +3086,22 @@ final class BlitzerBanner {
             lp.rightMargin = right;
             lp.topMargin = top;
             view.setLayoutParams(lp);
+        }
+    }
+
+    /** The card's bottom on the screen (it grew): moved up by what reaches past it, not while a finger moves it. */
+    private static void keepAboveBottom(CardView b) {
+        try {
+            if (dragging || !(b.getParent() instanceof View) || !(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+            if ((lp.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM) return;   // grows upwards anyway
+            int ph = ((View) b.getParent()).getHeight();
+            int over = lp.topMargin + b.getHeight() - (ph - dp(b.getContext(), 8));
+            if (ph == 0 || over <= 0 || lp.topMargin == 0) return;
+            lp.topMargin = Math.max(0, lp.topMargin - over);
+            b.setLayoutParams(lp);
+        } catch (Throwable t) {
+            BlitzerDe.log("card bottom: " + t);
         }
     }
 

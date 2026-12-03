@@ -31,7 +31,9 @@ final class BlitzerVoice {
     private static TextToSpeech tts;
     private static boolean ready;
     private static String pending;
-    private static AudioFocusRequest focus;
+    private static volatile AudioFocusRequest focus;
+    /** "No French voice" said once per start. */
+    private static boolean frenchMissingTold;
 
     private static final AudioAttributes GUIDANCE = new AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
@@ -50,6 +52,14 @@ final class BlitzerVoice {
                     ready = status == TextToSpeech.SUCCESS;
                     if (!ready) {
                         BlitzerDe.log("voice: text-to-speech not available (" + status + ")");
+                        // Tried again at the next warning (the engine may be updating, or installed meanwhile).
+                        BlitzerDe.MAIN.post(() -> {
+                            try {
+                                if (tts != null) tts.shutdown();
+                            } catch (Throwable ignored) {
+                            }
+                            tts = null;
+                        });
                         return;
                     }
                     language();
@@ -58,6 +68,8 @@ final class BlitzerVoice {
                         @Override public void onStart(String id) {}
                         @Override public void onDone(String id) { release(); }
                         @Override public void onError(String id) { release(); }
+                        // Cut off by the next one (QUEUE_FLUSH): its focus goes too, or music would stay low.
+                        @Override public void onStop(String id, boolean interrupted) { release(); }
                     });
                     String p = pending;
                     pending = null;
@@ -80,7 +92,15 @@ final class BlitzerVoice {
     private static void language() {
         if (Fr.ON) {
             int r = tts.setLanguage(Locale.FRANCE);
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) BlitzerDe.log("voice: no French voice installed");
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
+                BlitzerDe.log("voice: no French voice installed");
+                if (!frenchMissingTold) {
+                    frenchMissingTold = true;
+                    Context c = App.context();
+                    if (c != null) BlitzerDe.MAIN.post(() -> android.widget.Toast.makeText(c,
+                            "Aucune voix française installée – Réglages Android › Synthèse vocale", android.widget.Toast.LENGTH_LONG).show());
+                }
+            }
             return;
         }
         tts.setLanguage(BlitzerDe.GERMAN ? Locale.GERMANY : Locale.UK);
@@ -91,6 +111,8 @@ final class BlitzerVoice {
         if (c == null || tts == null) return;
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         if (am != null) {
+            AudioFocusRequest old = focus;
+            if (old != null) am.abandonAudioFocusRequest(old);   // one request at a time: the last one is let go
             focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(GUIDANCE).build();
             am.requestAudioFocus(focus);
         }
@@ -131,15 +153,21 @@ final class BlitzerVoice {
     static void channels(Context c) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
-        if (nm.getNotificationChannel(CHANNEL_WARN) == null) {
-            NotificationChannel warn = new NotificationChannel(CHANNEL_WARN, "Blitzer.de " + BlitzerDe.t("Warnungen", "warnings"), NotificationManager.IMPORTANCE_HIGH);
+        String warnName = "Blitzer.de " + BlitzerDe.t("Warnungen", "warnings"), backName = "Blitzer.de " + BlitzerDe.t("im Hintergrund", "in the background");
+        NotificationChannel had = nm.getNotificationChannel(CHANNEL_WARN);
+        if (had == null) {
+            NotificationChannel warn = new NotificationChannel(CHANNEL_WARN, warnName, NotificationManager.IMPORTANCE_HIGH);
             warn.setSound(null, null);   // the chime and the voice are ours
             warn.enableVibration(false);
             nm.createNotificationChannel(warn);
+        } else if (!warnName.contentEquals(had.getName())) {
+            // Another language chosen: the name follows (creating it again changes only the name; the user's choices stay).
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL_WARN, warnName, had.getImportance()));
         }
-        if (nm.getNotificationChannel(CHANNEL_BACKGROUND) == null) {
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL_BACKGROUND, "Blitzer.de " + BlitzerDe.t("im Hintergrund", "in the background"),
-                    NotificationManager.IMPORTANCE_LOW));
+        NotificationChannel back = nm.getNotificationChannel(CHANNEL_BACKGROUND);
+        if (back == null || !backName.contentEquals(back.getName())) {
+            nm.createNotificationChannel(new NotificationChannel(CHANNEL_BACKGROUND, backName,
+                    back != null ? back.getImportance() : NotificationManager.IMPORTANCE_LOW));
         }
     }
 

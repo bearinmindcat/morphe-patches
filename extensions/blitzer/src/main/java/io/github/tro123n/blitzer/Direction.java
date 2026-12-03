@@ -30,7 +30,8 @@ final class Direction {
 
     /** Main thread, each fix (BlitzerWarn): fast enough or not; the roads around (and ahead of) you wanted. */
     static void fix(Location l, float speed, float heading) {
-        fast = ENABLED && BlitzerDe.ON && speed >= MIN_SPEED;
+        // Only while warnings can come (not off, not muted): else no roads are worth loading.
+        fast = ENABLED && BlitzerDe.ON && BlitzerDe.ALERT && BlitzerDe.MUTED_UNTIL <= System.currentTimeMillis() && speed >= MIN_SPEED;
         if (!fast || Drive.active()) return;   // the drive mode loads its own roads
         long now = SystemClock.elapsedRealtime();
         if (now - askedAt < 5000) return;
@@ -69,6 +70,23 @@ final class Direction {
         Roads.Graph g = Roads.graph();
         if (g == null) return false;
         return otherSide(g, cam.lat, cam.lng, travel);
+    }
+
+    /**
+     * For Maps' route colour (BlitzerRoute, worked out once per line, not per fix): the test whatever your speed, where
+     * the roads are loaded -- the route is the direction there.
+     */
+    static boolean otherSideKnown(BlitzerDe.Cam cam, double travel) {
+        if (!ENABLED || !BlitzerDe.ON || Double.isNaN(travel) || "closure".equals(cam.code)) return false;
+        Roads.Graph g = Roads.graph();
+        return g != null && otherSide(g, cam.lat, cam.lng, travel);
+    }
+
+    /** For a spot without a camera (Waze's alerts): see otherSide(Cam, double). */
+    static boolean otherSide(double lat, double lng, double travel) {
+        if (!fast || Double.isNaN(travel)) return false;
+        Roads.Graph g = Roads.graph();
+        return g != null && otherSide(g, lat, lng, travel);
     }
 
     /** The test itself, on graph [g]: see otherSide(Cam, double). */

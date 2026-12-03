@@ -40,6 +40,7 @@ final class Drive {
     private static int fastFixes;
     /** Switched off by hand while automatic: not on again by itself until you stood 5 minutes (the next drive). */
     private static boolean heldOff;
+    private static long heldOffAt;
     private static final long HELD_OFF_MS = 5 * 60_000L;
     private static volatile boolean on;
     private static volatile long onAt;
@@ -71,7 +72,7 @@ final class Drive {
     private static volatile double[] ahead;
     private static volatile long madeAt;
     private static volatile String roads = "";
-    static final int S_OFF = 0, S_LOADING = 1, S_SEARCHING = 2, S_ON_WAY = 3, S_NO_ROAD = 4;
+    static final int S_OFF = 0, S_LOADING = 1, S_SEARCHING = 2, S_ON_WAY = 3, S_NO_ROAD = 4, S_OFFLINE = 5;
     private static volatile int state = S_OFF;
 
     // ---- on and off ---------------------------------------------------------------------------------
@@ -81,15 +82,30 @@ final class Drive {
         return on && ENABLED && BlitzerDe.ON;
     }
 
-    /** On and at work: not while Maps navigates (its route is the way then). */
+    /** On and at work: not while Maps navigates or a route is being chosen (Maps' route is the way then). */
     static boolean active() {
-        return on() && !Gps.navigatingNow();
+        return on() && !Gps.navigatingNow() && !choosing;
+    }
+
+    /** A directions screen open (looked at every 5 s and at each change of the drive mode: a lookup through Maps' objects). */
+    private static volatile boolean choosing;
+
+    private static void lookChoosing() {
+        boolean now = Hooks.has("directions") && Steer.directionsOpen();
+        if (now == choosing) return;
+        choosing = now;
+        BlitzerDe.log(now ? "drive mode: resting while a route is chosen" : "drive mode: on again (no route chosen)");
+        changed();
+        BlitzerDe.MAIN.post(BlitzerWarn::driveChanged);
     }
 
     /** The button: on, or off again. Main thread. */
     static void toggle(Activity a) {
         if (on) {
-            if (AUTO) heldOff = true;
+            if (AUTO) {
+                heldOff = true;
+                heldOffAt = SystemClock.elapsedRealtime();
+            }
             stop(AUTO ? BlitzerDe.t("Fahrmodus aus – bis zur nächsten Fahrt", "Drive mode off – until the next drive")
                     : BlitzerDe.t("Fahrmodus aus", "Drive mode off"), "button");
         } else {
@@ -103,14 +119,22 @@ final class Drive {
      * row, a GPS jump is none); held off by hand, again only after 5 minutes standing.
      */
     static void speed(float mps) {
-        if (heldOff && SystemClock.elapsedRealtime() - BlitzerWarn.movedAt() > HELD_OFF_MS) heldOff = false;
-        if (!AUTO || !ENABLED || !BlitzerDe.ON || on || heldOff || Gps.navigatingNow()) {
+        // Held off by hand: free again once you stood 5 minutes since then (the next drive).
+        if (heldOff && SystemClock.elapsedRealtime() - Math.max(BlitzerWarn.movedAt(), heldOffAt) > HELD_OFF_MS) heldOff = false;
+        // Not by itself where it could warn about nothing: warnings off, muted for an hour, or in a country chosen to be quiet.
+        boolean quiet = !BlitzerDe.ALERT || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis() || BlitzerWarn.countryMuted();
+        if (!AUTO || !ENABLED || !BlitzerDe.ON || on || heldOff || quiet || Gps.navigatingNow()) {
             fastFixes = 0;
             return;
         }
         fastFixes = mps >= AUTO_SPEED ? fastFixes + 1 : 0;
         if (fastFixes < 3) return;
         fastFixes = 0;
+        // Looked at now (the 5-second look runs only while it is on): a route being chosen is the way then.
+        try {
+            if (Hooks.has("directions") && Steer.directionsOpen()) return;
+        } catch (Throwable ignored) {
+        }
         BlitzerDe.log("drive mode: on by itself (" + Math.round(mps * 3.6f) + " km/h)");
         start(BlitzerBanner.mapsNow(), BlitzerDe.t("🚗 Fahrmodus an (ab 20 km/h)", "🚗 Drive mode on (from 20 km/h)"));
     }
@@ -121,13 +145,23 @@ final class Drive {
 
     private static void start(Activity a, String say) {
         if (on || !ENABLED || !BlitzerDe.ON) return;
-        if (a != null && a.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            toast(a, BlitzerDe.t("Der Fahrmodus braucht deinen genauen Standort", "The drive mode needs your precise location"));
+        heldOff = false;
+        // Precise location: checked also when it starts by itself (no screen at hand) -- with the rough one only it
+        // would wait for GPS that never comes.
+        Context pc = a != null ? a : App.context();
+        if (pc != null && pc.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            if (a != null) toast(a, BlitzerDe.t("Der Fahrmodus braucht deinen genauen Standort", "The drive mode needs your precise location"));
+            else BlitzerDe.log("drive mode: not on by itself, no precise location");
             return;
         }
         on = true;
         onAt = SystemClock.elapsedRealtime();
         state = S_LOADING;
+        try {
+            choosing = Hooks.has("directions") && Steer.directionsOpen();
+        } catch (Throwable t) {
+            choosing = false;
+        }
         BlitzerDe.log("drive mode on");
         Trace.event("FAHRMODUS AN");
         Context tc = a != null ? a : App.context();
@@ -137,7 +171,8 @@ final class Drive {
         BlitzerDe.MAIN.removeCallbacks(TICK);
         BlitzerDe.MAIN.postDelayed(TICK, 5000);
         Location l = Gps.lastLocation();
-        if (l != null && android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())) fix(l);
+        if (l != null && android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())
+                && SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos() < 30_000_000_000L) fix(l);   // a fresh one only
         changed();
     }
 
@@ -193,6 +228,7 @@ final class Drive {
                     stop(BlitzerDe.t("Fahrmodus aus – 20 Minuten ohne Bewegung", "Drive mode off – 20 minutes without moving"), "standing");
                     return;
                 }
+                lookChoosing();
                 follow();
             } catch (Throwable t) {
                 BlitzerDe.log("drive mode: " + t);
@@ -234,7 +270,7 @@ final class Drive {
      * tap while it already follows would turn the map by the compass, so never while it shows you.
      */
     private static void follow() {
-        if (!FOLLOW || !active()) return;
+        if (!FOLLOW || !active() || BlitzerBanner.coveredNow()) return;   // a page over the map: its own buttons there
         Activity a = BlitzerBanner.mapsNow();
         Location l = Gps.lastLocation();
         if (a == null || l == null) return;
@@ -348,10 +384,12 @@ final class Drive {
             lastFixLng = lng;
         }
         double accuracy = l.hasAccuracy() ? l.getAccuracy() : 15;
+        if (!active()) return;   // switched off while this fix waited: no roads asked for, no way made
         Roads.need(wanted(lat, lng, heading, speed), lat, lng);
         Roads.Graph g = Roads.graph();
         if (g == null || !g.covers(lat, lng, Roads.MAJOR)) {
-            state = S_LOADING;
+            // Not loaded here yet: loading -- or the roads cannot be had now (no connection, Overpass failing).
+            state = Roads.failingNow() ? S_OFFLINE : S_LOADING;
             if (g == null) {
                 publish(null, null, g);
                 return;
@@ -514,6 +552,7 @@ final class Drive {
     }
 
     private static void publish(BlitzerDe.Route r, double[] aheadLine, Roads.Graph g) {
+        if (!on) return;   // switched off meanwhile (stop() let everything go)
         boolean was = route != null;
         route = r;
         madeAt = SystemClock.elapsedRealtime();
@@ -622,6 +661,7 @@ final class Drive {
         switch (state) {
             case S_LOADING: return BlitzerDe.t("lädt die Straßen …", "loading the roads …");
             case S_NO_ROAD: return BlitzerDe.t("keine Straße erkannt – warnt geradeaus", "no road found – warning straight ahead");
+            case S_OFFLINE: return BlitzerDe.t("Straßen gerade nicht ladbar – warnt geradeaus", "roads cannot be loaded now – warning straight ahead");
             case S_ON_WAY: {
                 BlitzerDe.Route r = route();
                 if (r == null) return BlitzerDe.t("sucht deine Straße …", "finding your road …");

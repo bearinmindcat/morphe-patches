@@ -314,6 +314,18 @@ public class HorizonTest {
         // The automatic mode: on from 20 km/h (three fixes), off by hand it stays off for this drive.
         Drive.ENABLED = true;
         Drive.AUTO = true;
+        DownloadTest.set("ALERT", false);
+        for (int i = 0; i < 5; i++) Drive.speed(9f);
+        DownloadTest.check("automatic: not on with the warnings off", !Drive.on());
+        android.location.Location fast = new android.location.Location(lat(-1000), lng(2));
+        Direction.ENABLED = true;
+        Direction.fix(fast, 25f, 0f);
+        DownloadTest.check("direction: no roads loaded, nothing left out, with the warnings off", !Direction.active());
+        DownloadTest.set("ALERT", true);
+        Direction.fix(fast, 25f, 0f);
+        DownloadTest.check("direction: at work from 20 km/h with the warnings on", Direction.active());
+        Direction.fix(fast, 3f, 0f);
+        DownloadTest.check("direction: below 20 km/h it stops", !Direction.active());
         Drive.speed(7f);
         Drive.speed(7f);
         DownloadTest.check("automatic: not on after two fast fixes", !Drive.on());

@@ -159,7 +159,8 @@ final class BlitzerWarn {
         boolean measured = l.hasSpeed() && android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())
                 && (!l.hasAccuracy() || l.getAccuracy() <= 30f);
         Drive.speed(measured ? l.getSpeed() : 0f);
-        Direction.fix(l, speed, heading);   // every fix, also slow or muted: below 20 km/h it stops leaving cameras out
+        // Every fix, also slow or muted: below 20 km/h it stops leaving cameras out (a jumping position is no speed).
+        Direction.fix(l, measured ? l.getSpeed() : 0f, heading);
         if (speed >= 3f) {
             moving = true;
             movedAt = SystemClock.elapsedRealtime();
@@ -399,6 +400,29 @@ final class BlitzerWarn {
         return current;
     }
 
+    /**
+     * For Waze's alerts: metres along Maps' route you are on to [lat],[lng] (40 m beside it at most), -1 when it is not
+     * on the route ahead, NaN without a route you are on (they go by the drive mode's way or the heading then).
+     */
+    static double aheadOnRoute(double lat, double lng) {
+        BlitzerDe.Route r = current;
+        if (r == null || !BlitzerDe.ROUTES.contains(r) || !BlitzerDe.routeLive()) return Double.NaN;
+        double here = progressOn(r);
+        if (here < 0) return Double.NaN;
+        double best = Double.MAX_VALUE, along = -1;
+        List<Integer> near = r.segments.get(BlitzerDe.tile(lat, lng));
+        if (near == null) return -1;
+        for (int i : near) {
+            double[] p = BlitzerDe.onSegment(lat, lng, r.line, r.cum, i);
+            if (p[1] - here < 5) continue;
+            if (p[0] < best) {
+                best = p[0];
+                along = p[1];
+            }
+        }
+        return best > 40 ? -1 : along - here;
+    }
+
     /** Where on [r] you are (metres from its start), within 60 m of it; -1 off it. [last]: where you were. */
     private static double position(BlitzerDe.Route r, Location l, double last) {
         List<Integer> near = r.segments.get(BlitzerDe.tile(l.getLatitude(), l.getLongitude()));
@@ -497,8 +521,8 @@ final class BlitzerWarn {
     /** The direction of route [r] at [metres] from its start (degrees), NaN when not known. */
     static double bearingAt(BlitzerDe.Route r, double metres) {
         double[] line = r.line, cum = r.cum;
-        int n = cum.length;
-        if (n < 2 || line.length < 4) return Double.NaN;
+        int n = Math.min(cum.length, line.length / 2);
+        if (n < 2) return Double.NaN;
         int lo = 0, hi = n - 1;
         while (hi - lo > 1) {
             int mid = (lo + hi) >>> 1;
@@ -512,12 +536,12 @@ final class BlitzerWarn {
         return Roads.bearing(line[2 * a], line[2 * a + 1], line[2 * b], line[2 * b + 1]);
     }
 
-    /** Last camera left out for the other direction (logged once each). */
-    private static long otherSideId;
+    /** Cameras left out for the other direction (logged and counted once each, however often they come up). */
+    private static final Set<Long> otherSideIds = new HashSet<>();
 
     private static void otherSide(BlitzerDe.Cam cam) {
-        if (cam.id == otherSideId) return;
-        otherSideId = cam.id;
+        if (otherSideIds.size() > 500) otherSideIds.clear();
+        if (!otherSideIds.add(cam.id)) return;
         Direction.counted();
         BlitzerDe.log("direction: " + cam.code + " " + cam.id + " on the other carriageway, left out");
         if (Trace.on()) Trace.event("Gegenrichtung: " + cam.code + " " + cam.id + " weggelassen");
@@ -623,8 +647,18 @@ final class BlitzerWarn {
 
     private static void section(Location l) {
         if (!sectionOn) return;
-        if (sectionLast != null) sectionDone += sectionLast.distanceTo(l);
-        sectionLast = l;
+        // Standing in a jam the position wanders a few metres each fix: not driven. Counted once it moved clearly
+        // (beyond the fix's accuracy) or the fix itself says it moves.
+        if (sectionLast == null) {
+            sectionLast = l;
+        } else {
+            float d = sectionLast.distanceTo(l);
+            float noise = Math.max(8f, l.hasAccuracy() ? Math.min(30f, l.getAccuracy()) : 10f);
+            if ((l.hasSpeed() && l.getSpeed() >= 1.5f) || d >= noise) {
+                sectionDone += d;
+                sectionLast = l;
+            }
+        }
         long ms = SystemClock.elapsedRealtime() - sectionStart;
         boolean done = sectionLength > 0 ? sectionDone >= sectionLength + 50 : sectionDone > 15_000 || ms > 20 * 60_000L;
         if (done) {
@@ -817,15 +851,32 @@ final class BlitzerWarn {
         return String.format(Locale.ROOT, "%.4f,%.4f", lat, lng);
     }
 
+    /** The muted spots read from BlitzerDe.MUTED once per set (it was parsed anew for every camera at every fix). */
+    private static volatile Object mutedFor;
+    private static volatile double[] mutedSpots = new double[0];
+
     static boolean muted(BlitzerDe.Cam cam) {
-        for (String k : BlitzerDe.MUTED) {
-            int comma = k.indexOf(',');
-            if (comma < 0) continue;
-            try {
-                double lat = Double.parseDouble(k.substring(0, comma)), lng = Double.parseDouble(k.substring(comma + 1));
-                if (Math.abs(lat - cam.lat) < 0.001 && BlitzerDe.metres(lat, lng, cam.lat, cam.lng) <= 60) return true;
-            } catch (NumberFormatException ignored) {
+        java.util.Set<String> set = BlitzerDe.MUTED;
+        double[] spots = mutedSpots;
+        if (mutedFor != set) {
+            double[] parsed = new double[set.size() * 2];
+            int n = 0;
+            for (String k : set) {
+                int comma = k.indexOf(',');
+                if (comma < 0) continue;
+                try {
+                    parsed[n] = Double.parseDouble(k.substring(0, comma));
+                    parsed[n + 1] = Double.parseDouble(k.substring(comma + 1));
+                    n += 2;
+                } catch (NumberFormatException ignored) {
+                }
             }
+            spots = java.util.Arrays.copyOf(parsed, n);
+            mutedSpots = spots;
+            mutedFor = set;
+        }
+        for (int i = 0; i + 1 < spots.length; i += 2) {
+            if (Math.abs(spots[i] - cam.lat) < 0.001 && BlitzerDe.metres(spots[i], spots[i + 1], cam.lat, cam.lng) <= 60) return true;
         }
         return false;
     }

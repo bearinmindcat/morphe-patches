@@ -139,7 +139,7 @@ public class TextTest {
         DownloadTest.check("French chosen: French", BlitzerDe.t("Sprache", "Language").equals("Langue"));
         DownloadTest.check("French: the voice says metres and 'Noch' in French", BlitzerDe.f("%s Metern", "%s metres", 400).equals("400 mètres")
                 && BlitzerDe.t("Noch ", "").equals("Encore "));
-        DownloadTest.check("French: the way a camera measures", BlitzerText.local("Richtung Köln").equals("Direction Köln")
+        DownloadTest.check("French: the way a camera measures", BlitzerText.local("Richtung Köln").equals("direction Köln")
                 && BlitzerText.local("beide Richtungen").equals("les deux sens") && BlitzerText.local("stadteinwärts").startsWith("vers "));
         DownloadTest.check("French: a jam's delay in minutes", BlitzerText.delay(762, true).equals("+12 min"));
         Fr.ON = false;

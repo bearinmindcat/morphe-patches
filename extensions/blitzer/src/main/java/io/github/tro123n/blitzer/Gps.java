@@ -193,8 +193,11 @@ final class Gps {
                     if (k != null && (known == null || k.getElapsedRealtimeNanos() > known.getElapsedRealtimeNanos())) known = k;
                 }
                 if (known != null) {
-                    if (LocationManager.GPS_PROVIDER.equals(known.getProvider())) located(known);
-                    else roughly(known);
+                    // A GPS fix of the last minute or so is where you are; an older one only roughly (downloads, the
+                    // map) -- its speed and heading are from back then and would warn or start the drive mode.
+                    long age = android.os.SystemClock.elapsedRealtimeNanos() - known.getElapsedRealtimeNanos();
+                    if (LocationManager.GPS_PROVIDER.equals(known.getProvider()) && age < 90_000_000_000L) located(known);
+                    else moved(known);
                 }
                 BlitzerDe.log("location: listening");
             } else {

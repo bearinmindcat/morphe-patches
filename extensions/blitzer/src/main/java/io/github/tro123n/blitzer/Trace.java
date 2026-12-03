@@ -71,6 +71,15 @@ public final class Trace {
             }
         } catch (Throwable ignored) {
         }
+        try {
+            add("Fahrmodus: " + new String[]{"aus", "per Knopf", "automatisch ab 20 km/h"}[Drive.ENABLED ? (Drive.AUTO ? 2 : 1) : 0]
+                    + ", Knopf " + (Drive.BUTTON_MAP ? "Karte " : "") + (Drive.BUTTON_CARD ? "Kästchen" : "") + ", Linie " + onOff(Drive.LINE)
+                    + ", Karte folgt " + onOff(Drive.FOLLOW) + ", Bildschirm an " + onOff(Drive.AWAKE) + ", jetzt " + Drive.stateText()
+                    + " · Gegenrichtung " + onOff(Direction.ENABLED) + " (" + Direction.dropped() + " weggelassen)"
+                    + " · Straßen " + Drive.roadsText()
+                    + " · Sprache " + (Fr.ON ? "Französisch" : BlitzerDe.GERMAN ? "Deutsch" : "Englisch"));
+        } catch (Throwable ignored) {
+        }
         BlitzerDe.MAIN.post(Trace::frames);
         BlitzerDe.MAIN.postDelayed(TICK, 1000);
     }
@@ -137,8 +146,8 @@ public final class Trace {
             try {
                 BlitzerDe.View v = BlitzerDe.currentView();
                 int labelled = BlitzerDe.labelled();
-                add(String.format(Locale.ROOT, "tick nav=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s lines=%s waze=%s fps=%s",
-                        Gps.navigatingNow(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
+                add(String.format(Locale.ROOT, "tick nav=%s drive=%s dir=%s zoom=%s tilt=%s bearing=%s pins=%d mapsLabelled+%d filterKept+%d generator=%s route=%s card=%s navPins=%s lines=%s waze=%s fps=%s",
+                        Gps.navigatingNow(), Drive.state(), Direction.active(), v == null ? "?" : String.format(Locale.ROOT, "%.2f", v.zoom),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.tilt),
                         v == null ? "?" : String.format(Locale.ROOT, "%.0f", v.bearing),
                         Pins.drawn(), labelled - lastLabelled, Pins.keptFromFilter - lastKept, Pins.seen() ? "ja" : "nein",

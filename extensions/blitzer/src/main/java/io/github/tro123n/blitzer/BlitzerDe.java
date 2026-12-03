@@ -3221,6 +3221,8 @@ public final class BlitzerDe {
             if (cam == null) continue;
             double d = e.getValue() - Math.max(0, from);
             if (d < 0) continue;
+            // The other carriageway (Direction) as in the list: the count and the list agree.
+            if (Direction.active() && d < 8000 && Direction.otherSide(cam, BlitzerWarn.bearingAt(r, e.getValue()))) continue;
             if (!cam.hazard()) {
                 if (shown(cam)) n[0]++;
                 continue;

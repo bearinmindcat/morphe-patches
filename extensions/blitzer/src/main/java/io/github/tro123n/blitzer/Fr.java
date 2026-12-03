@@ -3,9 +3,8 @@ package io.github.tro123n.blitzer;
 import java.util.HashMap;
 
 /**
- * The settings menu in French (the option "Français" under Sprache): every text of Blitzer.de's, by its German
- * words. Only the settings page shows them (BlitzerDe.t); the warnings, the voice, the card and the buttons on the
- * map stay German. Generated from the German texts and checked by TextTest: every text has its French.
+ * French (the option "Français" under Sprache): every text of Blitzer.de's, by its German words -- the settings, the
+ * card, the buttons, the warnings and the voice (BlitzerDe.t). Checked by TextTest: every text has its French.
  */
 final class Fr {
     private Fr() {}
@@ -742,6 +741,10 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Benachrichtigungen für Maps sind aus", "Les notifications de Maps sont désactivées");
+        M.put("Warnungen im Hintergrund und der Wächter bleiben unsichtbar – tippen: Android-Einstellungen", "Les avertissements en arrière-plan et le gardien restent invisibles – toucher : réglages Android");
+        M.put("Straßen nicht ladbar – warnt geradeaus", "Routes non chargeables – avertit tout droit");
+        M.put("Straßen gerade nicht ladbar – warnt geradeaus", "Routes actuellement non chargeables – avertit tout droit");
         M.put("Oder im Kästchen: Aktionen → 🚗 Fahrmodus", "Ou dans l’encadré : actions → 🚗 Mode conduite");
         M.put("Per Knopf", "Par le bouton");
         M.put("Automatisch ab 20 km/h", "Automatiquement dès 20 km/h");

@@ -613,6 +613,8 @@ public final class WazeAlerts {
      */
     private static void alert(Location l) {
         if (!CHIME) return;
+        // Blitzer.de's warnings muted (an hour, a country chosen, or off): Waze's chime keeps quiet with them.
+        if (blitzerOn() && (!BlitzerDe.ALERT || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis() || BlitzerWarn.countryMuted())) return;
         List<Alert> list = alerts, still = kept;
         if (list.isEmpty() && still.isEmpty()) {
             return;
@@ -650,8 +652,9 @@ public final class WazeAlerts {
             // Within the distance Waze itself warns at (kept to 300 m .. 1.5 km), else 20 seconds away.
             double reach = a.trigger > 0 ? Math.max(300.0, Math.min(1500.0, a.trigger)) : Math.max(300.0, Math.min(1000.0, speed * 20.0));
             if (d > reach) continue;
-            // The drive mode's way ahead (Drive): on it, measured along it; beside it, not ahead.
-            double onWay = Drive.aheadOnWay(a.lat, a.lng);
+            // Maps' route you are on, else the drive mode's way ahead (Drive): on it, measured along it; beside it, not ahead.
+            double onWay = BlitzerWarn.aheadOnRoute(a.lat, a.lng);
+            if (Double.isNaN(onWay)) onWay = Drive.aheadOnWay(a.lat, a.lng);
             if (!Double.isNaN(onWay)) {
                 if (onWay < 0 || onWay > reach) continue;
                 d = onWay;
@@ -660,6 +663,8 @@ public final class WazeAlerts {
                 if (off > 80) continue;                                  // behind, or off to the side
                 if (d * Math.sin(Math.toRadians(off)) > 80) continue;    // not on the line we are driving
             }
+            // On the other carriageway of a motorway or dual carriageway (Direction): not for you.
+            if (Direction.active() && Direction.otherSide(a.lat, a.lng, heading)) continue;
             if (d < shownDistance) {
                 shown = a;
                 shownDistance = d;

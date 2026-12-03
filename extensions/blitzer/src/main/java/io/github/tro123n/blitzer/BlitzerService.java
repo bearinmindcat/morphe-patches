@@ -112,6 +112,11 @@ public final class BlitzerService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && STOP.equals(intent.getAction())) {
             BlitzerDe.log("background: stopped from its notification");
+            // "Beenden" means it: the drive mode, which brought the background warnings back at each leaving of Maps, ends too.
+            try {
+                if (Drive.on()) Drive.stop(null, "notification");
+            } catch (Throwable ignored) {
+            }
             stopSelf();
             return START_NOT_STICKY;
         }

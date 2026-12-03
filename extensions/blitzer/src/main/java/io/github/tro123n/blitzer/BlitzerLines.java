@@ -333,7 +333,7 @@ public final class BlitzerLines {
     /** The part of [line] (with its running metres [cum]) from [from] to [to] metres, cut where those fall. */
     static double[] piece(double[] line, double[] cum, double from, double to) {
         List<Double> p = new ArrayList<>();
-        int n = cum.length;
+        int n = Math.min(cum.length, line.length / 2);
         for (int i = 0; i + 1 < n; i++) {
             double a = cum[i], b = cum[i + 1];
             if (b < from || a > to || b <= a) continue;

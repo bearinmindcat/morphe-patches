@@ -478,6 +478,13 @@ final class Roads {
         }
     }
 
+    /** The square you are in failed to load lately (no connection, Overpass failing): not just loading. */
+    static boolean failingNow() {
+        if (Double.isNaN(hereLat)) return false;
+        Long at = FAILED.get(key(MAJOR, hereLat, hereLng));
+        return at != null && System.currentTimeMillis() - at < 120_000;
+    }
+
     /** Drive mode off: nothing more is loaded; what is loaded stays a while (driving on soon costs nothing). */
     static void stop() {
         wanted = Collections.emptyList();

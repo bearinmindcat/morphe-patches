@@ -42,9 +42,19 @@ public final class BlitzerSettings extends Activity {
     }
 
     private int bg() { return dark ? BG_D : BG; }
+    /** This page is in front (its live lines update only then). */
+    private boolean front;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        front = true;
+    }
+
     @Override
     protected void onPause() {
         super.onPause();
+        front = false;
         // Back to Maps: the card and the buttons are written anew (a language or setting may have changed).
         BlitzerBanner.settingsChanged();
     }
@@ -676,6 +686,23 @@ public final class BlitzerSettings extends Activity {
         }
         buildGuard(body);
         heading(body, BlitzerDe.t("Im Hintergrund", "In the background"));
+        // Android 13 on: without the notification permission for Maps, warnings in the background are never seen.
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null && !nm.areNotificationsEnabled()) {
+                blitzerAction(body, "⚠️ " + BlitzerDe.t("Benachrichtigungen für Maps sind aus", "Notifications for Maps are off"),
+                        BlitzerDe.t("Warnungen im Hintergrund und der Wächter bleiben unsichtbar – tippen: Android-Einstellungen",
+                                "Warnings in the background and the guard stay invisible – tap: Android settings"), () -> {
+                            try {
+                                startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName()));
+                            } catch (Throwable t) {
+                                android.widget.Toast.makeText(this, t.toString(), android.widget.Toast.LENGTH_SHORT).show();
+                            }
+                        });
+            }
+        } catch (Throwable ignored) {
+        }
         blitzerSwitch(body, BlitzerDe.KEY_BACKGROUND, BlitzerDe.t("Benachrichtigung im Hintergrund", "Notification in the background"),
                 BlitzerDe.t("Wenn du in der Navigation eine andere App öffnest", "When you open another app while navigating"));
         blitzerSwitch(body, BlitzerDe.KEY_SERVICE, BlitzerDe.t("Im Hintergrund weiter warnen", "Keep warning in the background"),
@@ -1122,6 +1149,10 @@ public final class BlitzerSettings extends Activity {
             @Override
             public void run() {
                 if (isFinishing() || isDestroyed()) return;
+                if (!front) {   // in the background: nothing to show, checked again in a second
+                    h.postDelayed(this, 1000L);
+                    return;
+                }
                 try {
                     update.run();
                 } catch (Throwable t) {
