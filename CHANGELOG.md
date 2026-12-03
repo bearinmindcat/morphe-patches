@@ -1,3 +1,9 @@
+## [2.15.0](https://github.com/tro123N/morphe-patches/compare/v2.14.0...v2.15.0) (2026-12-03)
+
+### ✨ New Features
+
+* Hinweis beim Sprachwechsel – Maps neu starten ([1c33e4e](https://github.com/tro123N/morphe-patches/commit/1c33e4e4ffee0e5e030fe3d8282795178c308f9d))
+
 ## [2.14.0](https://github.com/tro123N/morphe-patches/compare/v2.13.0...v2.14.0) (2026-12-03)
 
 ### ✨ New Features
