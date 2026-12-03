@@ -1,0 +1,102 @@
+syntax = "proto3";
+option java_package = "io.github.tro123n.blitzer.bff";
+option java_multiple_files = true;
+package graphmasters.bff.blitzerde.v1;
+
+message Coordinate  { double lat = 1; double lng = 2; }
+message Heading     { double degrees = 1; }
+
+message Location {
+  Coordinate position = 1;
+  Heading    heading  = 2;
+  double     speed    = 3;
+  double     altitude = 4;
+  double     accuracy = 5;
+  string     street_name = 7;
+}
+
+message AppInfo {
+  string session_id            = 1;
+  string instance_id           = 2;
+  string version_name          = 3;
+  string application_id        = 4;
+  int32  version_code          = 5;
+  string os                    = 6;
+  bool   debug_settings_active = 7;
+  bool   in_background         = 8;
+  int32  session_duration_seconds = 9;
+  int32  reconnect_count       = 10;
+  int32  warning_count         = 11;
+  string active_warning_id     = 12;
+  bool   is_test_flight        = 13;
+  bool   premium_active        = 15;
+  string locale                = 16;
+  string network_operator      = 17;
+  bool   car_display_connected = 18;
+  bool   side_loaded           = 19;
+}
+
+message DeviceInfo {
+  string os_version           = 1;
+  string device_model         = 2;
+  bool   charging             = 3;
+  int32  battery_charge_percent = 4;
+  int32  thermal_state        = 5;
+}
+
+message ConnectionInfo {
+  int64 first_connection_attempt_timestamp_utc_seconds = 1;
+  int32 connection_attempts                            = 2;
+}
+
+message Partition   { string id = 1; string properties = 2; }
+
+message ConnectRequest {
+  string          key              = 1;
+  string          last_news_info   = 2;
+  AppInfo         app_info         = 3;
+  string          settings         = 4;
+  bool            first_app_start  = 5;
+  DeviceInfo      device_info      = 6;
+  Location        current_location = 7;
+  ConnectionInfo  connection_info  = 8;
+}
+
+message ConnectResponse {
+  int64  server_time_utc_ms = 1;
+  string news               = 2;
+}
+
+message UpdateClientRequest {
+  string    key                 = 8;
+  AppInfo   app_info            = 11;
+  Location  location            = 1;
+  repeated  Partition known_partitions = 12;
+  DeviceInfo device_info        = 13;
+  int64     timestamp_utc_seconds = 3;
+  string    session_id          = 6;
+  string    instance_id         = 7;
+}
+
+message PointAlert {
+  Coordinate center             = 1;
+  int32      alert_level        = 2;
+  int32      radius             = 3;
+  Heading    direction          = 4;
+  Heading    max_direction_diff = 5;
+  int32      min_speed          = 6;
+  int32      alert_type         = 7;
+}
+
+message ServerUpdate {
+  repeated Partition partitions    = 1;
+  int64  timestamp_utc_seconds     = 2;
+  repeated PointAlert point_alerts = 3;
+  int32  client_location_publish_interval = 5;
+  string news                      = 7;
+}
+
+service BlitzerdeBff {
+  rpc Connect(ConnectRequest) returns (ConnectResponse);
+  rpc Update(stream UpdateClientRequest) returns (stream ServerUpdate);
+}
