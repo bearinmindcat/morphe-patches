@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-02T22:35:56",
-  "description": "## [2.13.0](https://github.com/tro123N/morphe-patches/compare/v2.12.0...v2.13.0) (2026-12-02)\n\n### ✨ New Features\n\n* Fahrmodus ohne Route – warnt auf dem Weg, den du wahrscheinlich fährst; Französisch vollständig; README neu ([bbbcc19](https://github.com/tro123N/morphe-patches/commit/bbbcc198d18ec26192c75ae1f4ed20d405dcc7ca))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.13.0/patches-2.13.0.mpp",
+  "created_at": "2026-12-03T04:09:43",
+  "description": "## [2.14.0](https://github.com/tro123N/morphe-patches/compare/v2.13.0...v2.14.0) (2026-12-03)\n\n### ✨ New Features\n\n* Französisch überall (Kästchen, Warnungen, Ansage mit französischer Stimme); Fahrmodus-Knopf standardmäßig aus ([59bf51d](https://github.com/tro123N/morphe-patches/commit/59bf51d0ce9834fdcb6e6ce1dbadefd71ac8ebe6))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.14.0/patches-2.14.0.mpp",
   "signature_download_url": "",
-  "version": "2.13.0"
+  "version": "2.14.0"
 }

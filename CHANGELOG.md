@@ -1,3 +1,9 @@
+## [2.14.0](https://github.com/tro123N/morphe-patches/compare/v2.13.0...v2.14.0) (2026-12-03)
+
+### ✨ New Features
+
+* Französisch überall (Kästchen, Warnungen, Ansage mit französischer Stimme); Fahrmodus-Knopf standardmäßig aus ([59bf51d](https://github.com/tro123N/morphe-patches/commit/59bf51d0ce9834fdcb6e6ce1dbadefd71ac8ebe6))
+
 ## [2.13.0](https://github.com/tro123N/morphe-patches/compare/v2.12.0...v2.13.0) (2026-12-02)
 
 ### ✨ New Features
