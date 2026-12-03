@@ -595,7 +595,7 @@ final class BlitzerBanner {
             show(b, View.GONE);
             return;
         }
-        show(b, View.VISIBLE);
+        show(b, tucked ? View.INVISIBLE : View.VISIBLE);
         // A warning at once in its full width; else as wide as it now needs, shortly.
         if (warn && !mini && !wide && cardWidth > 0 && b.getWidth() > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);
         snugSoon();
@@ -1484,7 +1484,7 @@ final class BlitzerBanner {
         }
         // Not while it is moved, spread, its actions are open (they may reach over Maps' buttons for a moment), or a
         // finger moves the map (Maps' buttons come and go with it).
-        if (dragging || wide || panelOpen || covered || faded || b.getVisibility() != View.VISIBLE || !(b.getParent() instanceof View)
+        if (dragging || wide || panelOpen || covered || faded || (b.getVisibility() != View.VISIBLE && !tucked) || !(b.getParent() instanceof View)
                 || !(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
             evadeSeen = 0;
             return;
@@ -1516,6 +1516,40 @@ final class BlitzerBanner {
                 break;
             }
         }
+        // Maps' sheet pulled half up (search results, a place): the whole card stays above its top edge -- moved up, and
+        // left of Maps' buttons there; no room above it at all: out of sight until the sheet goes down again.
+        int full = b.getHeight(), sheet = sheetTop(a, pw, ph);
+        boolean tuck = false;
+        if (sheet > 0 && at.top + full > sheet - gap) {
+            at.offsetTo(at.left, sheet - gap - full);
+            for (int round = 0; round < 3; round++) {
+                android.graphics.Rect whole = new android.graphics.Rect(at.left, at.top, at.right, at.top + full);
+                int leftmost = Integer.MAX_VALUE;
+                for (android.graphics.Rect r : things) {
+                    if (r.top >= sheet - gap) continue;   // inside the sheet itself
+                    if (android.graphics.Rect.intersects(r, whole)) leftmost = Math.min(leftmost, r.left);
+                }
+                if (leftmost == Integer.MAX_VALUE) break;
+                if (leftmost - gap - w >= gap) at.offsetTo(leftmost - gap - w, at.top);
+                else {
+                    tuck = true;
+                    break;
+                }
+            }
+            if (at.top < dp(a, 56)) tuck = true;   // up under the search bar: no room
+            // A warning is never put out of sight: then it stays where it was, over the sheet.
+            if (tuck && (alertOn || aheadOn)) {
+                tuck = false;
+                at.set(home);
+            }
+        }
+        if (tuck != tucked) {
+            tucked = tuck;
+            Trace.event(tuck ? "card: no room above Maps' sheet, out of sight" : "card: room again");
+            render();
+            if (tuck) return;
+        }
+        if (tuck) return;
         dx = at.left - home.left;
         dy = at.top - home.top;
         // A few pixels are no reason to move.
@@ -1536,6 +1570,50 @@ final class BlitzerBanner {
         if (evadeSeen < (back ? 3 : 2)) return;
         evadeSeen = 0;
         moveAside(b, dx, dy);
+    }
+
+    /** No room for the card above Maps' sheet: it is out of sight (rendered invisible) until there is again. */
+    private static boolean tucked;
+
+    /**
+     * The top edge of Maps' sheet pulled part way up (search results, a place's card), in the window: a view drawn over
+     * the map, nearly as wide as it, reaching its bottom, with something painted, its top below the map's top part.
+     * 0: none. The sheet pulled all the way up is "covered" instead.
+     */
+    private static int sheetTop(Activity a, int pw, int ph) {
+        View s = NavPins.mapSurface(a);
+        if (s == null) return 0;
+        int[] best = {0};
+        View child = s;
+        android.view.ViewParent p = s.getParent();
+        while (p instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) p;
+            int at = g.indexOfChild(child);
+            for (int i = at + 1; i < g.getChildCount(); i++) sheetIn(g.getChildAt(i), pw, ph, best, 0);
+            child = g;
+            p = g.getParent();
+        }
+        return best[0];
+    }
+
+    private static void sheetIn(View v, int pw, int ph, int[] best, int depth) {
+        if (v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.5f || depth > 14) return;
+        if (v == box.get() || v == searchButton.get() || v == edge.get() || v == driveButton.get()) return;
+        int w = v.getWidth(), h = v.getHeight();
+        if (w < pw * 0.85f || h <= 0) return;
+        v.getLocationInWindow(XY);
+        int top = XY[1], bottom = top + h;
+        android.graphics.drawable.Drawable bg = v.getBackground();
+        boolean painted = bg != null && bg.getAlpha() >= 200
+                && !(bg instanceof android.graphics.drawable.ColorDrawable && android.graphics.Color.alpha(((android.graphics.drawable.ColorDrawable) bg).getColor()) < 200);
+        if (painted && bottom >= ph - 4 && top > ph * 0.12f && top < ph - dp(v.getContext(), 40)) {
+            if (best[0] == 0 || top < best[0]) best[0] = top;
+            return;
+        }
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) sheetIn(g.getChildAt(i), pw, ph, best, depth + 1);
+        }
     }
 
     /** The card moved [dx], [dy] from its own place, smoothly. */
