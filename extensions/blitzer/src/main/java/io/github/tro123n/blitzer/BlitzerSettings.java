@@ -1029,6 +1029,11 @@ public final class BlitzerSettings extends Activity {
             BlitzerDe.prefs(this).edit().putBoolean(BlitzerDe.KEY_MENU_FR, which == 2).apply();
             Fr.ON = which == 2;
             BlitzerDe.setNow(this, BlitzerDe.KEY_GERMAN, which != 1);
+            // Pins, the card and the voice take the language when Maps starts anew; say so at the bottom, in the language chosen.
+            android.widget.Toast.makeText(this, which == 2 ? "Langue modifiée – fermez complètement Maps puis rouvrez-le pour que tout soit en français."
+                    : which == 1 ? "Language changed – close Maps completely and open it again so everything follows."
+                    : "Sprache geändert – Maps ganz schließen und neu öffnen, damit überall die neue Sprache gilt.",
+                    android.widget.Toast.LENGTH_LONG).show();
             recreate();
         }));
         body.addView(languageRow);
