@@ -5,7 +5,7 @@ package io.github.tro123n.blitzer;
  * tracking controller -- its mode OFF, TRACKING or COMPASS -- handed over by the patch's follow hook as Maps makes it.
  * The drive mode puts it on TRACKING when the map no longer follows you, as the location button itself does.
  */
-final class Follow {
+public final class Follow {
     private Follow() {}
 
     private static volatile java.lang.ref.WeakReference<Object> controller = new java.lang.ref.WeakReference<>(null);
