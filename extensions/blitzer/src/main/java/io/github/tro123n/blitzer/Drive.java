@@ -209,8 +209,15 @@ final class Drive {
         });
     }
 
+    /** A short note -- only while Maps is on the screen: not over another app (music, messages) you are in. */
     private static void toast(Context c, String text) {
-        BlitzerDe.MAIN.post(() -> android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show());
+        BlitzerDe.MAIN.post(() -> {
+            if (Gps.resumedCount() == 0 && !(c instanceof BlitzerSettings)) {
+                BlitzerDe.log("drive mode note (Maps not in front): " + text);
+                return;
+            }
+            android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_SHORT).show();
+        });
     }
 
     /** Every 5 s while on: off after 20 minutes without moving; the map back on you when it was moved away. */
@@ -267,6 +274,7 @@ final class Drive {
      */
     private static void follow() {
         if (!FOLLOW || !active() || BlitzerBanner.coveredNow()) return;   // a page over the map: its own business there
+        if (Gps.resumedCount() == 0) return;   // Maps behind another app or the screen off: its map is not worked from outside
         if (!Hooks.has("follow") || !Follow.ready()) {
             if (followFirst) {
                 followFirst = false;
@@ -281,8 +289,9 @@ final class Drive {
             return;
         }
         long now = SystemClock.uptimeMillis();
-        boolean touched = now - BlitzerBanner.mapTouchedAt() < 10_000;
-        boolean due = followFirst || (!touched && BlitzerWarn.speed() > 10);
+        // A finger on the map lately, or Maps' list half up (search results, a place): you are looking elsewhere.
+        boolean touched = now - BlitzerBanner.mapTouchedAt() < 10_000 || BlitzerBanner.sheetUpNow();
+        boolean due = (followFirst && !BlitzerBanner.sheetUpNow()) || (!touched && BlitzerWarn.speed() > 10);
         if (!due || now - followedAt < 3000) return;
         followFirst = false;
         followedAt = now;

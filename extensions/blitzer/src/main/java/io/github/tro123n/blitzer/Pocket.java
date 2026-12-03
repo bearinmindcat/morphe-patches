@@ -294,6 +294,13 @@ final class Pocket {
             out.add(BlitzerDe.t("Maps darf den genauen Standort nicht nutzen", "Maps may not use the precise location"));
         }
         try {
+            android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
+            if (lm != null && !lm.isLocationEnabled()) {
+                out.add(BlitzerDe.t("Der Standort ist am Handy ausgeschaltet (Schnelleinstellungen)", "Location is switched off on the phone (quick settings)"));
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
             PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
             if (pm != null && !pm.isIgnoringBatteryOptimizations(c.getPackageName())) {
                 out.add(BlitzerDe.t("Akku-Optimierung ist für Maps an: das Handy darf den Wächter beenden. Tippen → Akku → „Nicht einschränken“ bzw. „Uneingeschränkt“",
@@ -303,6 +310,10 @@ final class Pocket {
         }
         try {
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && !nm.areNotificationsEnabled()) {
+                out.add(BlitzerDe.t("Benachrichtigungen für Maps sind aus: der Wächter läuft unsichtbar und Android beendet ihn eher",
+                        "Notifications for Maps are off: the guard runs unseen and Android stops it sooner"));
+            }
             if (nm != null && nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_NONE) {
                 out.add(BlitzerDe.t("„Nicht stören“ steht auf völliger Ruhe: dann vibriert nichts", "Do not disturb is on total silence: nothing vibrates then"));
             }

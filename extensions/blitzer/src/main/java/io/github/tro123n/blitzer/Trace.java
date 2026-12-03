@@ -28,9 +28,17 @@ public final class Trace {
         return on;
     }
 
+    /** The recording's head (versions, settings): kept apart, never pushed out by a long recording. */
+    private static final java.util.List<String> HEAD = new java.util.ArrayList<>();
+    private static boolean inHead;
+    /** One formatter for the clock of each line (under LINES' lock). */
+    private static final SimpleDateFormat CLOCK = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
+
     static void start() {
         synchronized (LINES) {
             LINES.clear();
+            HEAD.clear();
+            inHead = true;
         }
         startedAt = SystemClock.uptimeMillis();
         stutters = 0;
@@ -80,6 +88,9 @@ public final class Trace {
                     + " · Sprache " + (Fr.ON ? "Französisch" : BlitzerDe.GERMAN ? "Deutsch" : "Englisch"));
         } catch (Throwable ignored) {
         }
+        synchronized (LINES) {
+            inHead = false;
+        }
         BlitzerDe.MAIN.post(Trace::frames);
         BlitzerDe.MAIN.postDelayed(TICK, 1000);
     }
@@ -104,6 +115,7 @@ public final class Trace {
     static String text() {
         StringBuilder b = new StringBuilder();
         synchronized (LINES) {
+            for (String l : HEAD) b.append(l).append('\n');
             for (String l : LINES) b.append(l).append('\n');
         }
         b.append("\n---- Protokoll ----\n").append(BlitzerDe.logText());
@@ -127,9 +139,13 @@ public final class Trace {
 
     private static void add(String what) {
         long ms = SystemClock.uptimeMillis() - startedAt;
-        String line = String.format(Locale.ROOT, "+%7.3f %s %s", ms / 1000.0,
-                new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date()), what);
         synchronized (LINES) {
+            CLOCK.setTimeZone(java.util.TimeZone.getDefault());
+            String line = String.format(Locale.ROOT, "+%7.3f %s %s", ms / 1000.0, CLOCK.format(new Date()), what);
+            if (inHead) {
+                HEAD.add(line);
+                return;
+            }
             LINES.addLast(line);
             while (LINES.size() > MAX) LINES.pollFirst();
         }

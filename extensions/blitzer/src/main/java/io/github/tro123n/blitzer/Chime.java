@@ -40,13 +40,36 @@ final class Chime {
         play(new float[]{1319f, 988f, 1319f}, 130, 40);
     }
 
+    /** How long the camera chime plays (ms): the voice starts after it. */
+    static final long CAMERA_MS = 3 * (110 + 50) + 80;
+
+    /** Chimes waiting or playing: a new one while one waits is dropped (it would only come late and stale). */
+    private static final java.util.concurrent.atomic.AtomicInteger busy = new java.util.concurrent.atomic.AtomicInteger();
+    /** The sounds made once (they never change). */
+    private static final java.util.Map<String, short[]> MADE = new java.util.concurrent.ConcurrentHashMap<>();
+
     /** [notes] in Hz, each [noteMs] long with [gapMs] of silence after it; nothing while navigation is Muted. */
     private static void play(float[] notes, int noteMs, int gapMs) {
         if (Mute.muted()) {
             android.util.Log.i("Blitzer", "chime: navigation is muted");
             return;
         }
+        if (busy.get() >= 2) {   // one playing and one waiting already
+            android.util.Log.i("Blitzer", "chime: dropped, two already on their way");
+            return;
+        }
+        busy.incrementAndGet();
         AUDIO.execute(() -> {
+            try {
+                playNow(notes, noteMs, gapMs);
+            } finally {
+                busy.decrementAndGet();
+            }
+        });
+    }
+
+    private static void playNow(float[] notes, int noteMs, int gapMs) {
+        {
             Context c = App.context();
             if (c == null) return;
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
@@ -60,7 +83,7 @@ final class Chime {
             AudioTrack track = null;
             try {
                 if (am != null) am.requestAudioFocus(focus);
-                short[] pcm = synth(notes, noteMs, gapMs);
+                short[] pcm = MADE.computeIfAbsent(java.util.Arrays.toString(notes) + noteMs + "/" + gapMs, k -> synth(notes, noteMs, gapMs));
                 track = new AudioTrack.Builder()
                         .setAudioAttributes(attrs)
                         .setAudioFormat(new AudioFormat.Builder()
@@ -80,7 +103,7 @@ final class Chime {
                 if (track != null) track.release();
                 if (am != null) am.abandonAudioFocusRequest(focus);
             }
-        });
+        }
     }
 
     /** Bell-like notes: a sine with a little of its octave, a 6 ms rise and a fast decay. */

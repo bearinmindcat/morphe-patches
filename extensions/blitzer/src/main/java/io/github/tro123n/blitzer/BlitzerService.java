@@ -58,7 +58,9 @@ public final class BlitzerService extends Service {
             if (still > 20 * 60_000L) {
                 BlitzerDe.log("background: 20 minutes without moving, stopping");
                 stopSelf();
+                return;
             }
+            if (Drive.on()) show();   // the drive mode's line, a minute old at most
             return;
         }
         if (still > Pocket.PAUSE_AFTER_MS && Gps.resumedCount() == 0) {
@@ -76,6 +78,13 @@ public final class BlitzerService extends Service {
     /** From the lifecycle and the settings: running as the guard ([guard]) or as the background warnings. */
     static void start(Context c, boolean guard) {
         if (running && BlitzerService.guard == guard) return;
+        // Without location access the location service cannot go to the foreground -- and a service started for the
+        // foreground that never gets there takes Maps down with it. Not started at all then.
+        if (c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && c.checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            BlitzerDe.log("background: not started, no location access");
+            return;
+        }
         try {
             c.startForegroundService(new Intent(c, BlitzerService.class).putExtra(EXTRA_GUARD, guard));
         } catch (Throwable t) {
@@ -157,6 +166,10 @@ public final class BlitzerService extends Service {
                     .setStyle(new Notification.BigTextStyle().bigText(BlitzerDe.t(
                             "Vibriert bei Blitzern und Polizeikontrollen vor dir – auch mit ausgeschaltetem Bildschirm.\n",
                             "Vibrates for cameras and police checks ahead -- with the screen off too.\n") + line));
+        } else if (Drive.on()) {
+            // The drive mode goes on behind another app: said so, with where it stands.
+            b.setContentTitle("🚗 " + BlitzerDe.t("Fahrmodus – Blitzer.de warnt im Hintergrund", "Drive mode – Blitzer.de warns in the background"))
+                    .setContentText(Drive.stateText());
         } else {
             b.setContentTitle(BlitzerDe.t("Blitzer.de warnt im Hintergrund", "Blitzer.de warns in the background"))
                     .setContentText(BlitzerDe.t("Tippen öffnet Maps", "Tap to open Maps"));
@@ -211,8 +224,12 @@ public final class BlitzerService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        // Maps swiped away: the guard ends with it.
+        // Maps swiped away: the guard ends with it, and the drive mode (you closed Maps: you are done).
         BlitzerDe.log("background: Maps closed, stopping");
+        try {
+            if (Drive.on()) Drive.stop(null, "Maps closed");
+        } catch (Throwable ignored) {
+        }
         stopSelf();
         super.onTaskRemoved(rootIntent);
     }

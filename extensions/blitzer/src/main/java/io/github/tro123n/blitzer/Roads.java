@@ -498,6 +498,10 @@ final class Roads {
         graph = null;
         pauseUntil = 0;
         problem = "";
+        fetched = 0;
+        fromDisk = 0;
+        failures = 0;
+        loadedBytes = 0;
     }
 
     private static void loop() {
@@ -600,7 +604,8 @@ final class Roads {
                 Tile t = parse(key, r);
                 fromDisk++;
                 return t;
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
+                // A broken copy (cut short, a number Overpass never sends): gone, asked again -- not failing for 30 days.
                 f.delete();
             }
         }

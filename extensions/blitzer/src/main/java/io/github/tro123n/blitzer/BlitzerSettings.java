@@ -180,6 +180,7 @@ public final class BlitzerSettings extends Activity {
                 {"directions", BlitzerDe.t("Routen (Warnen auf der Route, Umfahren)", "Routes (warnings on the route, avoiding)")},
                 {"navigation", BlitzerDe.t("Navigation erkennen", "Knowing navigation")},
                 {"mute", BlitzerDe.t("Stumm wie die Navigation", "Muted with navigation")},
+                {"follow", BlitzerDe.t("Karte folgt im Fahrmodus", "Map follows in the drive mode")},
                 {"route", BlitzerDe.t("Route einfärben", "Route colour")},
                 {"lines", BlitzerDe.t("Sperrungen als Linie", "Closures as lines")},
         };
@@ -201,9 +202,13 @@ public final class BlitzerSettings extends Activity {
         live(() -> nowSub.setText(state()));
         buildFrameRate(body);
         blitzerAction(body, BlitzerDe.t("Protokoll teilen", "Share the log"), BlitzerDe.t("Für die Fehlersuche", "For troubleshooting"), () -> {
-            Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(Intent.EXTRA_TEXT, "Hooks: " + Hooks.applied() + "\n" + Hooks.problems() + "\n" + Hooks.patched() + "\n\n" + BlitzerDe.logText());
-            startActivity(Intent.createChooser(send, BlitzerDe.t("Protokoll teilen", "Share the log")));
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "Hooks: " + Hooks.applied() + "\n" + Hooks.problems() + "\n" + Hooks.patched() + "\n\n" + BlitzerDe.logText());
+                startActivity(Intent.createChooser(send, BlitzerDe.t("Protokoll teilen", "Share the log")));
+            } catch (Throwable t) {
+                android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
+            }
         });
     }
 
@@ -254,17 +259,34 @@ public final class BlitzerSettings extends Activity {
             case "navigation": case "mute": return BlitzerDe.t(" (mit der ersten Navigation)", " (with the first navigation)");
             case "route": return BlitzerDe.t(" (sobald eine Route auf der Karte ist)", " (once a route is on the map)");
             case "lines": return BlitzerDe.t(" (sobald Linien auf der Karte sind)", " (once lines are on the map)");
+            case "follow": return BlitzerDe.t(" (sobald die Karte erscheint)", " (once the map shows)");
             default: return "";
         }
     }
 
     private String state() {
         android.location.Location l = Gps.lastLocation();
+        boolean phoneOff = false;
+        try {
+            android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+            phoneOff = lm != null && !lm.isLocationEnabled();
+        } catch (Throwable ignored) {
+        }
+        // How old the fix is, too: a fix of an hour ago is no position now.
+        long age = l == null ? 0 : (android.os.SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos()) / 1_000_000_000L;
         return BlitzerDe.t("Standort: ", "Location: ") + (locationAllowed() ? (l == null ? BlitzerDe.t("noch keiner", "none yet")
-                : l.getProvider() + String.format(java.util.Locale.ROOT, " %.4f, %.4f", l.getLatitude(), l.getLongitude()))
+                : l.getProvider() + String.format(java.util.Locale.ROOT, " %.4f, %.4f", l.getLatitude(), l.getLongitude())
+                        + BlitzerDe.f(" · vor %s s", " · %s s ago", age))
                 : BlitzerDe.t("nicht erlaubt", "not allowed"))
+                + (phoneOff ? " · " + BlitzerDe.t("am Handy ausgeschaltet", "switched off on the phone") : "")
                 + "\n" + BlitzerDe.t("Navigation: ", "Navigation: ") + (Gps.navigatingNow() ? BlitzerDe.t("läuft", "running") : BlitzerDe.t("aus", "off"))
                 + (Pins.seen() ? "" : "\n" + BlitzerDe.t("Pins: Maps' Kartenebene noch nicht gesehen", "Pins: Maps' map layer not seen yet"))
+                + "\n" + BlitzerDe.t("Fahrmodus: ", "Drive mode: ") + Drive.stateText()
+                + (Drive.ENABLED ? " · " + BlitzerDe.t("Mitführen: ", "following: ") + (Follow.ready() ? (Follow.modeNow() == null ? "?" : Follow.modeNow())
+                        : BlitzerDe.t("nicht verfügbar", "not available")) : "")
+                + "\n" + BlitzerDe.t("Gegenrichtung: ", "Other direction: ") + (Direction.ENABLED ? (Direction.active() ? BlitzerDe.t("aktiv", "active")
+                        : BlitzerDe.t("wartet auf 20 km/h", "waiting for 20 km/h")) + " · " + Direction.dropped() + BlitzerDe.t(" weggelassen", " left out")
+                        : BlitzerDe.t("aus", "off"))
                 + "\n" + BlitzerDe.status();
     }
 
@@ -276,7 +298,9 @@ public final class BlitzerSettings extends Activity {
             String text = Trace.text();
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_SUBJECT, "Blitzer.de Aufnahme")
-                    .putExtra(Intent.EXTRA_TEXT, text.length() > 90_000 ? text.substring(text.length() - 90_000) : text);
+                    .putExtra(Intent.EXTRA_TEXT, text.length() > 90_000
+                            // Too long to send whole: its head (versions and settings) and its end (what happened last).
+                            ? text.substring(0, 6_000) + "\n[…]\n" + text.substring(text.length() - 84_000) : text);
             startActivity(Intent.createChooser(send, BlitzerDe.t("Aufnahme teilen", "Share the recording")));
         } catch (Throwable t) {
             android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
@@ -1075,6 +1099,11 @@ public final class BlitzerSettings extends Activity {
             BlitzerDe.prefs(this).edit().putBoolean(BlitzerDe.KEY_MENU_FR, which == 2).apply();
             Fr.ON = which == 2;
             BlitzerDe.setNow(this, BlitzerDe.KEY_GERMAN, which != 1);
+            // The notification channels' names (Android's app settings) follow at once.
+            try {
+                BlitzerVoice.channels(this);
+            } catch (Throwable ignored) {
+            }
             // Pins, the card and the voice take the language when Maps starts anew; say so at the bottom, in the language chosen.
             android.widget.Toast.makeText(this, which == 2 ? "Langue modifiée – fermez complètement Maps puis rouvrez-le pour que tout soit en français."
                     : which == 1 ? "Language changed – close Maps completely and open it again so everything follows."

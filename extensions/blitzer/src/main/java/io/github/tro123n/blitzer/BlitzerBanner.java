@@ -595,7 +595,7 @@ final class BlitzerBanner {
             show(b, View.GONE);
             return;
         }
-        show(b, tucked ? View.INVISIBLE : View.VISIBLE);
+        show(b, tucked && !warn ? View.INVISIBLE : View.VISIBLE);   // a warning shows, room above the sheet or not
         // A warning at once in its full width; else as wide as it now needs, shortly.
         if (warn && !mini && !wide && cardWidth > 0 && b.getWidth() > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);
         snugSoon();
@@ -1163,20 +1163,20 @@ final class BlitzerBanner {
         return TextUtils.join(sep, parts);
     }
 
-    /**
-     * The line under it: muted until when, else how fresh what the card shows is (BlitzerDe.freshness) -- green
-     * "aktuell" only when all of it was downloaded whole within two minutes; yellow with the time of its oldest part,
-     * or where Blitzer.de still groups points; blue while loading; red offline.
-     */
-    /** The freshness line, with a small 🚗 at its end while the drive mode is on. */
+    /** The freshness line, with a small 🚗 at its end while the drive mode is on -- unless the main line already starts with one. */
     private static CharSequence statusLine() {
         CharSequence s = freshLine();
-        if (!Drive.on()) return s;
+        if (!Drive.on() || (mode() == M_DRIVE && BlitzerDe.ON && BlitzerDe.MAP)) return s;
         SpannableStringBuilder t = new SpannableStringBuilder(s);
         if (t.length() > 0) t.append(" · ");
         return t.append("🚗");
     }
 
+    /**
+     * The line under it: muted until when, else how fresh what the card shows is (BlitzerDe.freshness) -- green
+     * "aktuell" only when all of it was downloaded whole within two minutes; yellow with the time of its oldest part,
+     * or where Blitzer.de still groups points; blue while loading; red offline.
+     */
     private static CharSequence freshLine() {
         if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) {
             return dot(0xFFF9AB00, "🔇 " + BlitzerDe.t("stumm bis ", "muted until ") + BlitzerDe.clock(BlitzerDe.MUTED_UNTIL));
@@ -1518,7 +1518,7 @@ final class BlitzerBanner {
         }
         // Maps' sheet pulled half up (search results, a place): the whole card stays above its top edge -- moved up, and
         // left of Maps' buttons there; no room above it at all: out of sight until the sheet goes down again.
-        int full = b.getHeight(), sheet = sheetTop(a, pw, ph);
+        int full = b.getHeight(), sheet = lastSheet;
         boolean tuck = false;
         if (sheet > 0 && at.top + full > sheet - gap) {
             at.offsetTo(at.left, sheet - gap - full);
@@ -1575,45 +1575,15 @@ final class BlitzerBanner {
     /** No room for the card above Maps' sheet: it is out of sight (rendered invisible) until there is again. */
     private static boolean tucked;
 
-    /**
-     * The top edge of Maps' sheet pulled part way up (search results, a place's card), in the window: a view drawn over
-     * the map, nearly as wide as it, reaching its bottom, with something painted, its top below the map's top part.
-     * 0: none. The sheet pulled all the way up is "covered" instead.
-     */
-    private static int sheetTop(Activity a, int pw, int ph) {
-        View s = NavPins.mapSurface(a);
-        if (s == null) return 0;
-        int[] best = {0};
-        View child = s;
-        android.view.ViewParent p = s.getParent();
-        while (p instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) p;
-            int at = g.indexOfChild(child);
-            for (int i = at + 1; i < g.getChildCount(); i++) sheetIn(g.getChildAt(i), pw, ph, best, 0);
-            child = g;
-            p = g.getParent();
-        }
-        return best[0];
-    }
+    /** The top of Maps' sheet pulled part way up, found by the last look at Maps' screen (obstacles); 0: none. */
+    private static int lastSheet;
+    private static long lastSheetAt;
+    /** The screen's size for the look under way (collect). */
+    private static int walkW, walkH;
 
-    private static void sheetIn(View v, int pw, int ph, int[] best, int depth) {
-        if (v == null || v.getVisibility() != View.VISIBLE || v.getAlpha() < 0.5f || depth > 14) return;
-        if (v == box.get() || v == searchButton.get() || v == edge.get() || v == driveButton.get()) return;
-        int w = v.getWidth(), h = v.getHeight();
-        if (w < pw * 0.85f || h <= 0) return;
-        v.getLocationInWindow(XY);
-        int top = XY[1], bottom = top + h;
-        android.graphics.drawable.Drawable bg = v.getBackground();
-        boolean painted = bg != null && bg.getAlpha() >= 200
-                && !(bg instanceof android.graphics.drawable.ColorDrawable && android.graphics.Color.alpha(((android.graphics.drawable.ColorDrawable) bg).getColor()) < 200);
-        if (painted && bottom >= ph - 4 && top > ph * 0.12f && top < ph - dp(v.getContext(), 40)) {
-            if (best[0] == 0 || top < best[0]) best[0] = top;
-            return;
-        }
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) sheetIn(g.getChildAt(i), pw, ph, best, depth + 1);
-        }
+    /** For the drive mode: Maps' sheet (search results, a place) is half up now -- the map is not pulled back to you. */
+    static boolean sheetUpNow() {
+        return lastSheet > 0 && SystemClock.uptimeMillis() - lastSheetAt < 2000 && box.get() != null;
     }
 
     /** The card moved [dx], [dy] from its own place, smoothly. */
@@ -1644,6 +1614,10 @@ final class BlitzerBanner {
      */
     private static List<android.graphics.Rect> obstacles(Activity a, int pw, int ph) {
         List<android.graphics.Rect> out = new ArrayList<>();
+        lastSheet = 0;
+        lastSheetAt = SystemClock.uptimeMillis();
+        walkW = pw;
+        walkH = ph;
         View s = NavPins.mapSurface(a);
         if (s == null) return out;
         long screen = (long) pw * ph;
@@ -1671,6 +1645,17 @@ final class BlitzerBanner {
         android.graphics.drawable.Drawable bg = v.getBackground();
         boolean painted = bg != null && bg.getOpacity() != android.graphics.PixelFormat.TRANSPARENT
                 && !(bg instanceof android.graphics.drawable.ColorDrawable && android.graphics.Color.alpha(((android.graphics.drawable.ColorDrawable) bg).getColor()) < 16);
+        // Maps' sheet pulled part way up (as wide as the screen, from the bottom up, painted): its top is noted, and
+        // what is in it is no obstacle of its own -- the card keeps above the whole sheet (evade). In the same look.
+        if (w >= walkW * 0.85f && bg != null && bg.getAlpha() >= 200
+                && !(bg instanceof android.graphics.drawable.ColorDrawable && android.graphics.Color.alpha(((android.graphics.drawable.ColorDrawable) bg).getColor()) < 200)) {
+            v.getLocationInWindow(XY);
+            int top = XY[1];
+            if (top + h >= walkH - 4 && top > walkH * 0.12f && top < walkH - dp(v.getContext(), 40)) {
+                if (lastSheet == 0 || top < lastSheet) lastSheet = top;
+                return;
+            }
+        }
         boolean takes = v.isClickable() && area <= screen / 12;
         if ((painted && area <= screen / 5) || takes) {
             // Where it is, only for what counts (not for every layer on the way to it).
@@ -2100,6 +2085,8 @@ final class BlitzerBanner {
     // ---- the buttons -------------------------------------------------------------------------------
 
     private static android.animation.ObjectAnimator spin;
+    /** The refresh tapped how often: only the newest tap's check goes on. */
+    private static int refreshRound, avoidRound;
 
     /**
      * The refresh button: everything on the screen (at any zoom) and around you downloaded again now; it turns until
@@ -2126,12 +2113,13 @@ final class BlitzerBanner {
         setStatus(b, dot(0xFF4285F4, BlitzerDe.t("aktualisiere, was du siehst …", "refreshing what you see …")));
         statusHold = SystemClock.uptimeMillis() + 25_000;
         long started = SystemClock.uptimeMillis();
+        final int mine = ++refreshRound;   // tapped again: the older check stops, one line of news only
         Runnable check = new Runnable() {
             /** When the last answer came, and when it was seen to come: progress keeps the refresh waiting. */
             long answerAt = BlitzerDe.lastAnswerAt(), progressAt = started;
 
             @Override public void run() {
-                if (box.get() != b) return;
+                if (box.get() != b || mine != refreshRound) return;
                 // Done once every part of what the screen shows (the part the tap asked for) was answered after the tap.
                 // A dead spot or Blitzer.de's limit on the way is waited out: the downloads try again by themselves
                 // (in 5 s, or at once when the network is back) -- up to 90 s while answers keep coming, 30 s without.
@@ -2189,8 +2177,10 @@ final class BlitzerBanner {
                 android.widget.Toast.LENGTH_SHORT).show();
         // The button follows the work: once a second until it is done (at most two minutes).
         long started = SystemClock.uptimeMillis();
+        final int mine = ++avoidRound;
         Runnable follow = new Runnable() {
             @Override public void run() {
+                if (mine != avoidRound) return;   // tapped again: that one follows the work now
                 updateAvoid();
                 if (Steer.avoidBusy() && SystemClock.uptimeMillis() - started < 120_000) BlitzerDe.MAIN.postDelayed(this, 1000);
                 else BlitzerDe.MAIN.postDelayed(BlitzerBanner::updateAvoid, 3000);
@@ -2774,6 +2764,7 @@ final class BlitzerBanner {
                 });
                 paletteIfChanged(a, c);
                 c.refresh.setOnClickListener(v -> {
+                    tick(v);
                     try {
                         refreshTapped(a);
                     } catch (Throwable t) {
@@ -2781,6 +2772,7 @@ final class BlitzerBanner {
                     }
                 });
                 c.avoid.setOnClickListener(v -> {
+                    tick(v);
                     try {
                         avoidTapped(a);
                     } catch (Throwable t) {
@@ -2788,6 +2780,7 @@ final class BlitzerBanner {
                     }
                 });
                 c.drive.setOnClickListener(v -> {
+                    tick(v);
                     try {
                         Drive.toggle(a);
                         driveChanged();
@@ -2896,6 +2889,7 @@ final class BlitzerBanner {
                 db.setElevation(dp(a, 6));
                 db.setPadding(dp(a, 14), dp(a, 10), dp(a, 16), dp(a, 10));
                 db.setOnClickListener(v -> {
+                    tick(v);
                     Drive.toggle(a);
                     driveChanged();
                 });
@@ -3257,6 +3251,14 @@ final class BlitzerBanner {
             b.setLayoutParams(lp);
         } catch (Throwable t) {
             BlitzerDe.log("card bottom: " + t);
+        }
+    }
+
+    /** A light tick under the finger for the card's and the map's buttons (felt in a moving car, without looking). */
+    private static void tick(View v) {
+        try {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+        } catch (Throwable ignored) {
         }
     }
 

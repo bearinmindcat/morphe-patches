@@ -13,6 +13,7 @@ public final class Follow {
     /** From the patch: a tracking controller made (right after its super constructor). */
     public static void onController(Object c) {
         controller = new java.lang.ref.WeakReference<>(c);
+        Hooks.used(Hooks.FOLLOW);   // the diagnosis shows it as in use
     }
 
     /** Rewritten by the patch: the controller's mode now, by name (OFF, TRACKING, COMPASS). */

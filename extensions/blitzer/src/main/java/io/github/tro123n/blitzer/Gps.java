@@ -36,6 +36,8 @@ final class Gps {
     /** GPS every 10 s instead of every second: the screen-off guard after 10 minutes standing still. */
     private static volatile boolean slow;
     private static boolean listeningSlow;
+    /** Whether GPS itself is asked (not only the rough sources: "approximate location" only, at first). */
+    private static boolean listeningGps;
     private static volatile int resumed;
 
     /** At start, at every screen of Maps and after a change in the settings: re-reads them and listens as needed. */
@@ -141,13 +143,17 @@ final class Gps {
         boolean want = active() && (resumed > 0 || navigating || BlitzerService.running);
         // Slower only while nothing else needs it fast: Maps not in front, not navigating.
         boolean slowNow = slow && resumed == 0 && !navigating;
-        if (want && listening && slowNow != listeningSlow) {
+        // Listening already: GPS at the other pace -- or GPS at all, once precise location was allowed afterwards
+        // (it was "approximate" only; until now that waited for Maps to be closed completely).
+        boolean fine = c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        if (want && listening && (slowNow != listeningSlow || (!listeningGps && fine))) {
             LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
             try {
-                if (lm != null && lm.getAllProviders().contains(LocationManager.GPS_PROVIDER)
-                        && c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (lm != null && lm.getAllProviders().contains(LocationManager.GPS_PROVIDER) && fine) {
                     lm.removeUpdates(GPS);
                     lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, slowNow ? 10_000L : 1000L, 0f, GPS, Looper.getMainLooper());
+                    if (!listeningGps) BlitzerDe.log("location: GPS too now (precise location allowed)");
+                    listeningGps = true;
                 }
                 listeningSlow = slowNow;
             } catch (Throwable t) {
@@ -165,9 +171,10 @@ final class Gps {
                     return;
                 }
                 List<String> providers = lm.getAllProviders();
-                if (providers.contains(LocationManager.GPS_PROVIDER)
-                        && c.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                listeningGps = false;
+                if (providers.contains(LocationManager.GPS_PROVIDER) && fine) {
                     lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, slowNow ? 10_000L : 1000L, 0f, GPS, Looper.getMainLooper());
+                    listeningGps = true;
                 }
                 listeningSlow = slowNow;
                 List<String> rough = new ArrayList<>();
@@ -203,6 +210,7 @@ final class Gps {
             } else {
                 lm.removeUpdates(GPS);
                 lm.removeUpdates(ROUGH);
+                listeningGps = false;
                 BlitzerDe.log("location: off");
             }
             listening = want;

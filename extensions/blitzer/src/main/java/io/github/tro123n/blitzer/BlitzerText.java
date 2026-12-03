@@ -121,7 +121,7 @@ final class BlitzerText {
         if (!s.matches("\\d{4}-\\d{2}-\\d{2}.*")) return 0;
         long d = day(Integer.parseInt(s.substring(0, 4)), Integer.parseInt(s.substring(5, 7)), Integer.parseInt(s.substring(8, 10)));
         if (d < 0) return 0;
-        Matcher t = Pattern.compile("[T ](\\d{2}):(\\d{2})").matcher(s);
+        Matcher t = CLOCK.matcher(s);
         if (t.find()) {
             int min = Integer.parseInt(t.group(1)) * 60 + Integer.parseInt(t.group(2));
             if (min > 0 || !end) return d + min * 60_000L;
@@ -186,6 +186,7 @@ final class BlitzerText {
 
     /** "+12 Min." for a jam's delay in seconds (whole minutes, as Blitzer.de's app shows it); "" under a minute. */
     /** "Richtung Zentrum", "Fahrtrichtung Köln", "stadteinwärts", "in beide Richtungen" in a camera's description. */
+    private static final Pattern CLOCK = Pattern.compile("[T ](\\d{2}):(\\d{2})");
     private static final Pattern DIRECTION = Pattern.compile(
             "(?<![\\p{L}])(?:fahrt)?richtung:?\\s+([^,;.()\\n]{2,40})"
             + "|(?<![\\p{L}])(stadt|orts|land)(ein|aus)w(?:ä|ae)rts(?![\\p{L}])"

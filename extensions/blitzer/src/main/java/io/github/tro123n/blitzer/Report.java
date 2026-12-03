@@ -158,7 +158,7 @@ final class Report {
                 double lng = Integer.parseInt(m.group(5)) + Integer.parseInt(m.group(6)) / 60.0 + Double.parseDouble(m.group(7).replace(',', '.')) / 3600.0;
                 if ("S".equals(m.group(4))) lat = -lat;
                 if ("W".equals(m.group(8))) lng = -lng;
-                out.add(new double[]{lat, lng});
+                if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) out.add(new double[]{lat, lng});
             } catch (NumberFormatException ignored) {
                 // Not a place after all.
             }

@@ -1052,10 +1052,19 @@ public final class Steer {
     // ---- BRouter -----------------------------------------------------------------------------
 
     /** BRouter's car-fast path between two points with [nogos] blocked, or null when it does not answer. */
+    /** At most this many points to avoid in one BRouter request (about 30 characters each in its address). */
+    private static final int MAX_NOGOS = 220;
+
     private static Path brouter(double lat1, double lng1, double lat2, double lng2, List<Camera> nogos) {
         StringBuilder url = new StringBuilder(BROUTER).append(String.format(Locale.ROOT,
                 "?lonlats=%.6f,%.6f|%.6f,%.6f&profile=car-fast&alternativeidx=0&format=geojson", lng1, lat1, lng2, lat2));
         if (!nogos.isEmpty()) {
+            // A long trip can pass hundreds: the address would grow past what a server takes (HTTP 414). The first
+            // ones in the list are those on Google's route; beyond MAX_NOGOS the rest is left to the next round.
+            if (nogos.size() > MAX_NOGOS) {
+                android.util.Log.i("Blitzer", "steer: " + nogos.size() + " points to avoid, the first " + MAX_NOGOS + " asked for");
+                nogos = nogos.subList(0, MAX_NOGOS);
+            }
             url.append("&nogos=");
             for (int i = 0; i < nogos.size(); i++) {
                 Camera c = nogos.get(i);

@@ -243,7 +243,7 @@ final class BlitzerWarn {
         if (BlitzerDe.CARD) BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color);
         else if (!showSection()) BlitzerBanner.hide();
         String distance = BlitzerDe.distance(hit.metres);
-        if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(icon + " " + what, distance + " · " + more);
+        if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(cam.id, icon + " " + what, distance + " · " + more);
         long now = SystemClock.elapsedRealtime();
         Long at = warned.get(cam.id);
         if (at == null || now - at > 5 * 60_000L) {
@@ -252,7 +252,8 @@ final class BlitzerWarn {
             if (warned.size() > 200) warned.values().removeIf(t -> now - t > 10 * 60_000L);
             BlitzerDe.log("ahead: " + what + ", " + Math.round(hit.metres) + " m" + (hit.onRoute ? " on the route" : ""));
             if (BlitzerDe.CHIME) Chime.camera();
-            if (BlitzerDe.VOICE) BlitzerVoice.say(announcement(cam, hit.metres));
+            // The voice after the chime, not over it.
+            if (BlitzerDe.VOICE) BlitzerVoice.sayAfter(announcement(cam, hit.metres), BlitzerDe.CHIME && !Mute.muted() ? Chime.CAMERA_MS : 0);
             // The screen-off guard's own pattern (cameras and police checks only); else the plain buzz, as chosen.
             boolean guard = Pocket.warn(cam, false);
             if (!guard && BlitzerDe.VIBRATE && !cam.hazard()) BlitzerVoice.vibrate(false);   // cameras only, never jams or roadworks
@@ -263,7 +264,8 @@ final class BlitzerWarn {
         } else if (!cam.hazard() && secondDue(cam.id, hit.metres) && secondDone.add(cam.id)) {
             boolean second = BlitzerDe.SECOND > 0 && hit.metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND];
             if (second && BlitzerDe.CHIME) Chime.camera();
-            if (second && BlitzerDe.VOICE) BlitzerVoice.say(BlitzerDe.t("Noch ", "") + spoken(hit.metres) + BlitzerDe.t("", " to go"));
+            if (second && BlitzerDe.VOICE) BlitzerVoice.sayAfter(BlitzerDe.t("Noch ", "") + spoken(hit.metres) + BlitzerDe.t("", " to go"),
+                    BlitzerDe.CHIME && !Mute.muted() ? Chime.CAMERA_MS : 0);
             boolean guard = Pocket.warn(cam, true);
             if (second && !guard && BlitzerDe.VIBRATE) BlitzerVoice.vibrate(true);
         }
@@ -761,7 +763,9 @@ final class BlitzerWarn {
         return BlitzerDe.t("Heute: ", "Today: ") + w + BlitzerDe.t(" Warnungen, ", " warnings, ") + ps + BlitzerDe.t(" Blitzer passiert", " cameras passed")
                 + (f > 0 ? BlitzerDe.f(", %s× zu schnell", ", %s× too fast", f) : "")
                 + BlitzerDe.t("\nInsgesamt: ", "\nAll time: ") + p.getInt("blitzer_stats_warn_total", 0) + BlitzerDe.t(" Warnungen, ", " warnings, ")
-                + p.getInt("blitzer_stats_pass_total", 0) + BlitzerDe.t(" passiert", " passed");
+                + p.getInt("blitzer_stats_pass_total", 0) + BlitzerDe.t(" passiert", " passed")
+                + (p.getInt("blitzer_stats_fast_total", 0) > 0
+                        ? BlitzerDe.f(", %s× zu schnell", ", %s× too fast", p.getInt("blitzer_stats_fast_total", 0)) : "");
     }
 
     static void resetStats(Context c) {

@@ -316,6 +316,8 @@ public final class BlitzerLines {
         for (Map.Entry<Long, Double> e : r.along.entrySet()) {
             BlitzerDe.Cam cam = r.cams.get(e.getKey());
             if (cam == null || cam.hazard() || !BlitzerDe.warnable(cam) || BlitzerWarn.muted(cam) || BlitzerWarn.dismissed(cam)) continue;
+            // A camera of the other carriageway (Direction): not warned about, so no colour before it either.
+            if (Direction.active() && Direction.otherSide(cam, BlitzerWarn.bearingAt(r, e.getValue()))) continue;
             at.add(e.getValue());
         }
         java.util.Collections.sort(at);

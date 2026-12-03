@@ -41,6 +41,24 @@ final class BlitzerVoice {
             .build();
 
     /** Main thread: says [text], replacing anything still being said. */
+    /** [text] spoken after [delayMs] (the chime before it plays out first: they would talk over each other). */
+    static void sayAfter(String text, long delayMs) {
+        if (delayMs <= 0) {
+            say(text);
+            return;
+        }
+        BlitzerDe.MAIN.removeCallbacks(LATER);
+        later = text;
+        BlitzerDe.MAIN.postDelayed(LATER, delayMs);
+    }
+
+    private static volatile String later;
+    private static final Runnable LATER = () -> {
+        String t = later;
+        later = null;
+        if (t != null) say(t);
+    };
+
     static void say(String text) {
         if (Mute.muted()) return;
         Context c = App.context();
@@ -94,6 +112,8 @@ final class BlitzerVoice {
             int r = tts.setLanguage(Locale.FRANCE);
             if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) {
                 BlitzerDe.log("voice: no French voice installed");
+                // As said above: the German voice then (whatever the engine had last could be any language).
+                tts.setLanguage(Locale.GERMANY);
                 if (!frenchMissingTold) {
                     frenchMissingTold = true;
                     Context c = App.context();
@@ -179,12 +199,22 @@ final class BlitzerVoice {
         return PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
-    /** A warning while Maps is not on the screen. */
-    static void notify(String title, String text) {
+    /** What the warning notification is about now (a camera's id), 0: none. */
+    private static long notified;
+
+    /** A warning ([key]: the camera's id) while Maps is not on the screen. */
+    static void notify(long key, String title, String text) {
         Context c = App.context();
         if (c == null) return;
         try {
             channels(c);
+            // The same warning comes again with each fix (the metres): quietly. Another camera straight after it: the
+            // old one goes first, so the new one pops up and sounds as its own (alert-once would keep it silent).
+            if (key != notified) {
+                NotificationManager old = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (notified != 0 && old != null) old.cancel(NOTIFY_WARN);
+                notified = key;
+            }
             Notification n = new Notification.Builder(c, CHANNEL_WARN)
                     .setSmallIcon(android.R.drawable.ic_dialog_alert)
                     .setContentTitle(title)
@@ -202,6 +232,7 @@ final class BlitzerVoice {
     }
 
     static void cancel() {
+        notified = 0;
         Context c = App.context();
         if (c == null) return;
         try {

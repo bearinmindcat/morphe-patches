@@ -605,6 +605,9 @@ public final class BlitzerDe {
             if (files != null) for (File f : files) f.delete();
             old.delete();
             restoreOffline(c);
+            // Squares never come back to: their files would stay for ever (they go only when read again).
+            Context app = c.getApplicationContext();
+            NET.execute(() -> sweep(app));
         }
         foreground();
     }
@@ -784,10 +787,14 @@ public final class BlitzerDe {
     static void log(String line) {
         android.util.Log.i("Blitzer", "blitzer.de: " + line);
         synchronized (LOG) {
-            LOG.addLast(new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date()) + " " + line);
+            LOG_TIME.setTimeZone(java.util.TimeZone.getDefault());   // after a trip into another time zone: its clock
+            LOG.addLast(LOG_TIME.format(new Date()) + " " + line);
             while (LOG.size() > 300) LOG.pollFirst();
         }
     }
+
+    /** One formatter for the log's times (used under LOG's lock only). */
+    private static final SimpleDateFormat LOG_TIME = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
 
     static String logText() {
         StringBuilder b = new StringBuilder("Blitzer.de\n").append(status()).append("\n\n");
@@ -1988,7 +1995,11 @@ public final class BlitzerDe {
         try (InputStream is = in) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[16384];
-            for (int n; (n = is.read(buf)) > 0; ) out.write(buf, 0, n);
+            for (int n; (n = is.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+                // A broken or hijacked answer (a hotel's login page streaming on) must not fill Maps' memory.
+                if (out.size() > (16 << 20)) throw new IOException("answer too big");
+            }
             return new String(out.toByteArray(), StandardCharsets.UTF_8);
         }
     }
@@ -2157,6 +2168,21 @@ public final class BlitzerDe {
         return new File(dir, (key >>> 32) + "_" + (key & 0xffffffffL) + ".json");
     }
 
+    /** The live squares' files older than a week (nothing in them is shown any more): deleted, once per start. */
+    private static void sweep(Context c) {
+        long now = System.currentTimeMillis();
+        int gone = 0;
+        for (int kind : new int[]{CAMS, HAZ}) {
+            File[] files = dir(c, kind).listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                if (now - f.lastModified() > 7 * 24 * 3600_000L && f.delete()) gone++;
+                else if (f.getName().endsWith(".tmp") && now - f.lastModified() > 3600_000L && f.delete()) gone++;
+            }
+        }
+        if (gone > 0) log("kept squares: " + gone + " old files deleted");
+    }
+
     private static void save(File dir, long key, List<Cam> cams) {
         try {
             JSONArray a = new JSONArray();
@@ -2166,8 +2192,14 @@ public final class BlitzerDe {
                         .put(cam.delay).put(cam.km).put(cam.from).put(cam.until).put(cam.dayFrom).put(cam.dayUntil)
                         .put(cam.confirmedAt).put(cam.confirmations).put(cam.desc));
             }
-            try (OutputStream out = new FileOutputStream(file(dir, key))) {
+            // Written aside and then put in place: killed half way, the old file stays whole.
+            File target = file(dir, key), tmp = new File(dir, target.getName() + ".tmp");
+            try (OutputStream out = new FileOutputStream(tmp)) {
                 out.write(a.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            if (!tmp.renameTo(target)) {
+                target.delete();
+                if (!tmp.renameTo(target)) tmp.delete();
             }
         } catch (Throwable t) {
             log("save: " + t);
