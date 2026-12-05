@@ -1267,7 +1267,7 @@ public final class BlitzerSettings extends Activity {
                 "Ohne Route warnt Blitzer.de auf dem Weg, den du wahrscheinlich fährst – wie auf einer Route, mit Vorschau, eingefärbter Linie vor dem Blitzer und Karte, die dir folgt. „Per Knopf“: nur wenn du „🚗 Fahrmodus“ antippst. „Automatisch“: an, sobald du schneller als 20 km/h fährst; schaltest du ihn per Knopf aus, bleibt er bis zur nächsten Fahrt aus. Er geht nach 20 Minuten ohne Bewegung von selbst aus und ruht, solange Maps navigiert.",
                 "Without a route Blitzer.de warns on the way you most likely drive – as on a route, with the preview, the coloured line before a camera and the map following you. \"By the button\": only when you tap \"🚗 Drive mode\". \"By itself\": on as soon as you drive faster than 20 km/h; switched off by the button, it stays off until the next drive. It goes off by itself after 20 minutes without moving and rests while Maps navigates.")));
         if (howNow == 0) return;
-        blitzerChoice(body, BlitzerDe.KEY_DRIVE_BUTTON_AT, BlitzerDe.t("Knopf", "Button"), BlitzerDe.driveButtonLabels(), 0);
+        blitzerChoice(body, BlitzerDe.KEY_DRIVE_BUTTON_AT, BlitzerDe.t("Knopf", "Button"), BlitzerDe.driveButtonLabels(), 3);
         LinearLayout now = rowBase(BlitzerDe.t("Jetzt", "Now"), Drive.stateText());
         TextView nowSub = (TextView) ((LinearLayout) now.getChildAt(0)).getChildAt(1);
         body.addView(now);

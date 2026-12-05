@@ -92,7 +92,7 @@ public final class BlitzerDe {
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
             KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
-            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
+            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at2", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
             KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
@@ -180,7 +180,7 @@ public final class BlitzerDe {
 
     static String[] driveButtonLabels() {
         return new String[]{t("Auf der Karte und im Kästchen", "On the map and in the card"), t("Nur im Kästchen", "In the card only"),
-                t("Nur auf der Karte", "On the map only"), t("Kein Knopf", "No button")};
+                t("Nur auf der Karte", "On the map only"), t("Kein extra Knopf – nur im Kästchen unter Aktionen (Standard)", "No extra button -- only in the card's actions (default)")};
     }
 
     /** For a hazard: how far ahead it comes up by the settings, 0 when it goes by the camera warning's distance. */
@@ -646,7 +646,8 @@ public final class BlitzerDe {
         int how = choice(c, KEY_DRIVE_HOW, 3, 0);   // off unless chosen (the old button switch no longer counts)
         Drive.ENABLED = ON && how != 0;
         Drive.AUTO = how == 2;
-        int at = choice(c, KEY_DRIVE_BUTTON_AT, 4, 0);
+        // No extra button unless chosen: the drive mode is in the card's actions (a new key: the old default had both).
+        int at = choice(c, KEY_DRIVE_BUTTON_AT, 4, 3);
         Drive.BUTTON_MAP = at == 0 || at == 2;
         Drive.BUTTON_CARD = at == 0 || at == 1;
         Drive.LINE = pref(c, KEY_DRIVE_LINE);

@@ -741,6 +741,7 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Kein extra Knopf – nur im Kästchen unter Aktionen (Standard)", "Pas de bouton en plus – seulement dans les actions de l'encadré (par défaut)");
         M.put(" (Auf-/Abfahrt)", " (bretelle)");
         M.put(", Höhe ", ", à hauteur de ");
         M.put("Angetippte Route erkennen", "Reconnaître l'itinéraire touché");

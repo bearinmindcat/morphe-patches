@@ -34,7 +34,7 @@ final class Drive {
     /** The settings: the mode offered (its button), the way as a line, the map following you, the screen kept on. */
     static volatile boolean ENABLED = true, LINE = true, FOLLOW = true, AWAKE = true;
     /** On by itself from 20 km/h; its button on the map, in the card. */
-    static volatile boolean AUTO, BUTTON_MAP = true, BUTTON_CARD = true;
+    static volatile boolean AUTO, BUTTON_MAP, BUTTON_CARD;
     /** From this speed (m/s) the automatic mode switches on: 20 km/h, three fixes in a row. */
     static final float AUTO_SPEED = 20f / 3.6f;
     private static int fastFixes;
