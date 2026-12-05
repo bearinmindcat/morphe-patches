@@ -87,7 +87,7 @@ public final class BlitzerDe {
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
             KEY_BADGE_X = "blitzer_badge_x", KEY_BADGE_Y = "blitzer_badge_y", KEY_CHIP_X = "blitzer_card_right", KEY_CHIP_Y = "blitzer_card_top",
             KEY_BADGE_VERTICAL = "blitzer_badge_vertical", KEY_CHIP_VERTICAL = "blitzer_chip_vertical",
-            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look",
+            KEY_PIN_ZOOM = "blitzer_pin_zoom3", KEY_LIVE = "blitzer_live", KEY_PERF = "blitzer_performance", KEY_ONLY = "blitzer_only", KEY_AVOID_CLOSURES = "blitzer_avoid_closures", KEY_CLOSURE_LINES = "blitzer_closure_lines", KEY_SEARCH_BUTTON = "blitzer_search_button", KEY_SEARCH_X = "blitzer_search_x", KEY_SEARCH_Y = "blitzer_search_y", KEY_NAV_PINS = "blitzer_nav_pins", KEY_AVOID_BUTTON = "blitzer_avoid_button", KEY_CARD_BURST = "blitzer_card_burst", KEY_CARD_LOOK = "blitzer_card_look",
             KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel",
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
@@ -346,6 +346,9 @@ public final class BlitzerDe {
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
             BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES, CLOSURE_LINES = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
+    /** "Höchstleistung": Maps as smooth as the phone allows (FrameRate.performance), fewer pins far out. */
+    static volatile boolean PERF;
+
     /** In the card (CARD_*), warned about (WARN_*): see KEY_CARD_KINDS. */
     static volatile int CARD_KINDS = SHOW_ALL, CARD_HAZARDS = H_ALL, WARN_HAZARDS = 0;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
@@ -628,6 +631,7 @@ public final class BlitzerDe {
         }
         CLOSURE_LINES = pref(c, KEY_CLOSURE_LINES);
         LIVE = pref(c, KEY_LIVE);
+        PERF = prefs(c).getBoolean(KEY_PERF, false);
         DRAG = pref(c, KEY_DRAG);
         BADGE_VERTICAL = choice(c, KEY_BADGE_VERTICAL, 2, 0) == 1;
         CHIP_VERTICAL = choice(c, KEY_CHIP_VERTICAL, 2, 0) == 1;
@@ -3427,8 +3431,12 @@ public final class BlitzerDe {
         Map<Long, Object[]> was = ITEMS, keep = new HashMap<>();
         Set<Object> keys = Collections.newSetFromMap(new IdentityHashMap<>());
         int n = 0, hazards = 0;
+        // Höchstleistung: far out (the whole region in view) the hundreds of hazards' pins stay off -- Maps draws
+        // every one of them on each frame; cameras and police stay, and so does every pin on the route.
+        View pv = currentView();
+        boolean light = PERF && pv != null && pv.zoom < 10.5f && !Gps.navigatingNow();
         for (Cam cam : picked) {
-            if (cam.hazard() && ++hazards > MAX_HAZARD_PINS) continue;
+            if (cam.hazard() && (++hazards > MAX_HAZARD_PINS || (light && !onRoute.contains(cam.id)))) continue;
             int key = listKey(cam);
             String emoji = pinSymbol(cam);
             boolean both = !waze.isEmpty() && wazeHas(cam, waze);

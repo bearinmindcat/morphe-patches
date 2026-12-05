@@ -2804,6 +2804,7 @@ final class BlitzerBanner {
     private static void attachMapViews(Activity a) {
         if (!isMaps(a)) return;
         BlitzerSettings.maybeSetup(a);   // the first start with the patch: the setup, once
+        FrameRate.performance(a);        // Höchstleistung (or its window mode given back)
         if (!BlitzerDe.ON) return;
         try {
             ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();

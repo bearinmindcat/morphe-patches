@@ -1435,6 +1435,26 @@ public final class BlitzerSettings extends Activity {
 
     /** Loading: following the map, the search button, live, reloading, data saver; offline; language. */
     private void buildData(LinearLayout body) {
+        heading(body, "⚡ " + BlitzerDe.t("Leistung", "Performance"));
+        int hz = FrameRate.fastestHz(this);
+        Switch perf = blitzerSwitch(body, BlitzerDe.KEY_PERF, BlitzerDe.t("Höchstleistung: Maps so flüssig wie möglich", "Top performance: Maps as smooth as possible"),
+                BlitzerDe.f("Hält bearinminds „120 refresh rate“ immer an (Karte und Navigation mit voller Bildrate statt 30/60), lässt den Bildschirm durchgehend mit %s Hz laufen und blendet weit herausgezoomt die Hunderte Gefahren-Pins aus (Blitzer, Polizei und alles auf der Route bleiben). Braucht mehr Akku. Bremst trotzdem: Energiesparmodus (Maps dann nur 10 Bilder/s) und ein heißes Handy",
+                        "Keeps bearinmind's \"120 refresh rate\" on (map and navigation at the full frame rate instead of 30/60), runs the screen at %s Hz throughout and hides the hundreds of hazard pins when zoomed far out (cameras, police and everything on the route stay). Uses more battery. Still holds it back: battery saver (Maps then 10 fps) and a hot phone",
+                        hz > 0 ? hz : 120));
+        perf.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
+            BlitzerDe.set(this, BlitzerDe.KEY_PERF, on);
+            Activity maps = BlitzerBanner.mapsNow();
+            boolean restart = maps != null && FrameRate.performance(maps);
+            if (on) android.widget.Toast.makeText(this, restart || FrameRate.bearinmind() == FrameRate.BEARINMIND_ON
+                    ? BlitzerDe.t("Ganz wirksam nach einem Neustart von Maps", "Fully in effect after Maps restarts")
+                    : FrameRate.bearinmind() == FrameRate.BEARINMIND_MISSING || FrameRate.bearinmind() == FrameRate.BEARINMIND_NOT_PATCHED
+                    ? BlitzerDe.t("bearinminds „120 refresh rate“ ist in diesem Maps nicht gepatcht – nur Bildschirm und Pins", "bearinmind's \"120 refresh rate\" is not patched into this Maps -- screen and pins only")
+                    : BlitzerDe.t("An", "On"), android.widget.Toast.LENGTH_LONG).show();
+        });
+        if (BlitzerDe.PERF && FrameRate.batterySaver(this)) {
+            blitzerAction(body, "🔋 " + BlitzerDe.t("Energiesparmodus ist an", "Battery saver is on"),
+                    FrameRate.limitText(FrameRate.LIMIT_SAVER), () -> FrameRate.openFix(this));
+        }
         heading(body, BlitzerDe.t("Automatisch neu laden", "Reload by itself"));
         blitzerChoice(body, BlitzerDe.KEY_INTERVAL, BlitzerDe.t("Alles neu laden (auch feste Blitzer und Baustellen)", "Reload everything (fixed cameras and roadworks too)"),
                 BlitzerDe.intervalLabels(), 2);
