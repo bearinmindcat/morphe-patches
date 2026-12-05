@@ -741,6 +741,8 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put(" (Auf-/Abfahrt)", " (bretelle)");
+        M.put(", Höhe ", ", à hauteur de ");
         M.put("Angetippte Route erkennen", "Reconnaître l'itinéraire touché");
         M.put(" (mit der ersten Routenwahl)", " (au premier choix d'itinéraire)");
         M.put("🧭 Einrichtung", "🧭 Configuration");

@@ -449,7 +449,7 @@ final class Report {
         void lookUpAddress() {
             final Context c = a.getApplicationContext();
             Thread t = new Thread(() -> {
-                final String found = address(c, lat, lng);
+                final String found = describe(address(c, lat, lng), Roads.roadAt(lat, lng));
                 if (found.isEmpty()) return;
                 BlitzerDe.MAIN.post(() -> {
                     address = found;
@@ -752,6 +752,24 @@ final class Report {
         } catch (Throwable t) {
             BlitzerDe.log("report copy: " + t);
         }
+    }
+
+    /**
+     * Where the spot is, for the traffic desk: on a motorway or a trunk road its number -- "A 59, Höhe Wolframstraße,
+     * 47167 Duisburg" (the geocoder alone named the house beside the motorway, as if the camera stood in that street);
+     * else the address, or the road's name where the geocoder knew none.
+     */
+    static String describe(String address, String[] road) {
+        if (road == null) return address;
+        String kind = road[0], ref = road[1].replace(";", " / ").trim(), name = road[2].trim();
+        boolean fast = kind.startsWith("motorway") || kind.startsWith("trunk");
+        if (!fast) return address.isEmpty() ? name : address;
+        String road1 = !ref.isEmpty() ? ref : name;
+        if (road1.isEmpty()) return address;
+        if (kind.endsWith("_link")) road1 = road1 + BlitzerDe.t(" (Auf-/Abfahrt)", " (slip road)");
+        // Beside it: the street and town, without the house number (it is not at that house).
+        String near = address.replaceFirst("^([^,\\d]+?)\\s+\\d+[a-zA-Z]?\\s*,", "$1,").trim();
+        return near.isEmpty() ? road1 : road1 + BlitzerDe.t(", Höhe ", ", near ") + near;
     }
 
     /** The address nearest [lat], [lng] by Android's geocoder ("Marienplatz 1, 80331 München"); "" when none. */

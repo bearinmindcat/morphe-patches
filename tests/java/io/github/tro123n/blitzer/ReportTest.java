@@ -85,6 +85,12 @@ public class ReportTest {
         DownloadTest.check("point under the finger: above the horizon, none (and no hang)",
                 Report.invert(tilted, 540, -40_000, 48.137, 11.575, 1e-5) == null);
 
+        // A spot on the motorway: its number, the street beside it without a house number.
+        String mw = Report.describe("Wolframstraße 36, 47167 Duisburg", new String[]{"motorway", "A 59", ""});
+        DownloadTest.check("motorway named: " + mw, mw.equals("A 59, Höhe Wolframstraße, 47167 Duisburg"));
+        String town = Report.describe("Hauptstraße 5, 47167 Duisburg", new String[]{"residential", "", "Hauptstraße"});
+        DownloadTest.check("a town street: the address as it was: " + town, town.equals("Hauptstraße 5, 47167 Duisburg"));
+        DownloadTest.check("no road known: the address", Report.describe("X 1, Y", null).equals("X 1, Y"));
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);
     }

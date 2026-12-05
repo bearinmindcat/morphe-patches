@@ -633,6 +633,52 @@ final class Roads {
         return t;
     }
 
+    /**
+     * The road right at [lat], [lng] by OpenStreetMap (within 40 m, the nearest; a motorway or a trunk road first when
+     * it is about as near): {kind, ref, name} -- "motorway", "A 59", "" -- or null. For a report: Android's geocoder
+     * only knows addresses, so on a motorway it names the nearest house beside it. Not on the main thread.
+     */
+    static String[] roadAt(double lat, double lng) {
+        try {
+            String q = String.format(Locale.ROOT, "[out:json][timeout:10];way(around:40,%.6f,%.6f)[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service)(_link)?$\"];out tags geom;", lat, lng);
+            org.json.JSONArray els = new org.json.JSONObject(new String(FETCH.get(q), StandardCharsets.UTF_8)).optJSONArray("elements");
+            if (els == null) return null;
+            String[] best = null;
+            double bestD = Double.MAX_VALUE;
+            for (int i = 0; i < els.length(); i++) {
+                org.json.JSONObject w = els.getJSONObject(i);
+                org.json.JSONObject tags = w.optJSONObject("tags");
+                org.json.JSONArray g = w.optJSONArray("geometry");
+                if (tags == null || g == null || g.length() < 1) continue;
+                String hw = tags.optString("highway", "");
+                double d = Double.MAX_VALUE;
+                for (int k = 0; k < g.length(); k++) {
+                    org.json.JSONObject a = g.getJSONObject(k), b = g.getJSONObject(Math.min(k + 1, g.length() - 1));
+                    d = Math.min(d, segment(lat, lng, a.getDouble("lat"), a.getDouble("lon"), b.getDouble("lat"), b.getDouble("lon")));
+                }
+                // A motorway's two carriageways and the road under its bridge lie close: within 12 m more it wins.
+                if (hw.startsWith("motorway") || hw.startsWith("trunk")) d -= 12;
+                if (d < bestD) {
+                    bestD = d;
+                    best = new String[]{hw, tags.optString("ref", ""), tags.optString("name", "")};
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            BlitzerDe.log("report: road " + t);
+            return null;
+        }
+    }
+
+    /** Metres from [lat], [lng] to the segment a-b (flat, fine within a few hundred metres). */
+    private static double segment(double lat, double lng, double aLat, double aLng, double bLat, double bLng) {
+        double k = Math.cos(Math.toRadians(lat)) * 111_320, m = 110_540;
+        double px = (lng - aLng) * k, py = (lat - aLat) * m, bx = (bLng - aLng) * k, by = (bLat - aLat) * m;
+        double len = bx * bx + by * by, t = len == 0 ? 0 : Math.max(0, Math.min(1, (px * bx + py * by) / len));
+        double dx = px - t * bx, dy = py - t * by;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+
     /** The phone's copy of square [key] (null without Maps' files, in the tests). */
     private static File file(long key) {
         Context c = App.context();
