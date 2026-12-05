@@ -513,8 +513,13 @@ final class PinTaps implements Window.Callback {
         boolean painted = bg != null && bg.getOpacity() != PixelFormat.TRANSPARENT
                 && !(bg instanceof ColorDrawable && Color.alpha(((ColorDrawable) bg).getColor()) < 16);
         if (painted) return true;
-        boolean wholeMap = (long) v.getWidth() * v.getHeight() >= mapArea * 85 / 100;
+        long area = (long) v.getWidth() * v.getHeight();
+        boolean wholeMap = area >= mapArea * 85 / 100;
         if ((v.isClickable() || v.isLongClickable()) && !wholeMap) return true;
+        // Maps' newer buttons (my location, layers, the compass) are drawn by Compose: one view, neither clickable nor
+        // painted for Android, its buttons inside. Small, it is a button -- far out, with pins under it, a tap on "my
+        // location" opened a pin's details. Large ones (a layer over the map) still let taps through.
+        if (!wholeMap && area <= mapArea * 30 / 100 && v.getClass().getName().contains("Compose")) return true;
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = g.getChildCount() - 1; i >= 0; i--) if (takes(g.getChildAt(i), x, y, mapArea, depth + 1)) return true;
