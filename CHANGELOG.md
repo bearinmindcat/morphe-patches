@@ -1,3 +1,9 @@
+## [2.22.1](https://github.com/tro123N/morphe-patches/compare/v2.22.0...v2.22.1) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Melden auf der Autobahn nennt die Autobahn statt des nächsten Hauses ([1cae315](https://github.com/tro123N/morphe-patches/commit/1cae3151317ea22ba59a596ace1a6e91b6887753))
+
 ## [2.22.0](https://github.com/tro123N/morphe-patches/compare/v2.21.0...v2.22.0) (2026-12-05)
 
 ### ✨ New Features
