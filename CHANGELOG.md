@@ -1,3 +1,9 @@
+## [2.22.3](https://github.com/tro123N/morphe-patches/compare/v2.22.2...v2.22.3) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Tipp auf "Mein Standort" öffnet weit herausgezoomt keine Pin-Infos mehr ([8af3bd7](https://github.com/tro123N/morphe-patches/commit/8af3bd7bb37a6202c3cc0244a69ba5d51dc1105a))
+
 ## [2.22.2](https://github.com/tro123N/morphe-patches/compare/v2.22.1...v2.22.2) (2026-12-05)
 
 ### 🐛 Bug Fixes
