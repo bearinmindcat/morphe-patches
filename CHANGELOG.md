@@ -1,3 +1,9 @@
+## [2.23.1](https://github.com/tro123N/morphe-patches/compare/v2.23.0...v2.23.1) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Pin-Infos öffnen die Blitzer.de-App an der Stelle, wenn sie Ortslinks annimmt ([d2f0ae4](https://github.com/tro123N/morphe-patches/commit/d2f0ae417ab3720511c666ac39aa59906ef6d659))
+
 ## [2.23.0](https://github.com/tro123N/morphe-patches/compare/v2.22.4...v2.23.0) (2026-12-05)
 
 ### ✨ New Features
