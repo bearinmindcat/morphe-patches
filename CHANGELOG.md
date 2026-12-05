@@ -1,3 +1,9 @@
+## [2.21.0](https://github.com/tro123N/morphe-patches/compare/v2.20.2...v2.21.0) (2026-12-05)
+
+### ✨ New Features
+
+* Karte/Kästchen/Warnen je Art, Gefahren auf einer Seite, echtes Neuladen, Fahrmodus-Linie und Mitführen robuster ([26e86dc](https://github.com/tro123N/morphe-patches/commit/26e86dc3bb974821b7ce487f6f670042095e3094))
+
 ## [2.20.2](https://github.com/tro123N/morphe-patches/compare/v2.20.1...v2.20.2) (2026-12-03)
 
 ### 🐛 Bug Fixes
