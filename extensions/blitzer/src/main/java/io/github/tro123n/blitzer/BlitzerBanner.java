@@ -2802,7 +2802,9 @@ final class BlitzerBanner {
     }
 
     private static void attachMapViews(Activity a) {
-        if (!isMaps(a) || !BlitzerDe.ON) return;
+        if (!isMaps(a)) return;
+        BlitzerSettings.maybeSetup(a);   // the first start with the patch: the setup, once
+        if (!BlitzerDe.ON) return;
         try {
             ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
             DisplayMetrics dm = a.getResources().getDisplayMetrics();

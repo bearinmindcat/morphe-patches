@@ -96,6 +96,9 @@ public final class BlitzerSettings extends Activity {
         title.setTextColor(text());
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         title.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        headerTitle = title;
+        // The setup comes once: shown is enough (skipped or finished); it can be started again on the main page.
+        if (PAGE_BLITZER_SETUP.equals(page)) BlitzerDe.prefs(this).edit().putBoolean(KEY_SETUP_DONE, true).apply();
         header.addView(title, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL));
         ImageView close = new ImageView(this);
         int closeRes = getResources().getIdentifier("gs_close_vd_theme_24", "drawable", getPackageName());
@@ -126,7 +129,8 @@ public final class BlitzerSettings extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         Gps.relisten();
-        recreate();
+        if (setupBody != null) setupGo(setupBody, setupStep);   // the setup stays on its step
+        else recreate();
     }
 
     private boolean locationAllowed() {
@@ -181,6 +185,7 @@ public final class BlitzerSettings extends Activity {
                 {"navigation", BlitzerDe.t("Navigation erkennen", "Knowing navigation")},
                 {"mute", BlitzerDe.t("Stumm wie die Navigation", "Muted with navigation")},
                 {"follow", BlitzerDe.t("Karte folgt im Fahrmodus", "Map follows in the drive mode")},
+                {"trip", BlitzerDe.t("Angetippte Route erkennen", "Knowing the route you tapped")},
                 {"route", BlitzerDe.t("Route einfärben", "Route colour")},
                 {"lines", BlitzerDe.t("Sperrungen als Linie", "Closures as lines")},
         };
@@ -260,6 +265,7 @@ public final class BlitzerSettings extends Activity {
             case "route": return BlitzerDe.t(" (sobald eine Route auf der Karte ist)", " (once a route is on the map)");
             case "lines": return BlitzerDe.t(" (sobald Linien auf der Karte sind)", " (once lines are on the map)");
             case "follow": return BlitzerDe.t(" (sobald die Karte erscheint)", " (once the map shows)");
+            case "trip": return BlitzerDe.t(" (mit der ersten Routenwahl)", " (with the first route choice)");
             default: return "";
         }
     }
@@ -409,7 +415,7 @@ public final class BlitzerSettings extends Activity {
             PAGE_BLITZER_DIAG = "blitzer_diag", PAGE_BLITZER_FREE = "blitzer_free",
             // Pages of earlier versions, still opened by old shortcuts and links.
             PAGE_BLITZER_MAP = "blitzer_map", PAGE_BLITZER_DRIVE = "blitzer_drive", PAGE_BLITZER_OFFLINE = "blitzer_offline",
-            PAGE_BLITZER_MORE = "blitzer_more";
+            PAGE_BLITZER_MORE = "blitzer_more", PAGE_BLITZER_SETUP = "blitzer_setup";
     /** Every page, in the order of the main page (and of a search's results). */
     private static final String[] PAGES = {PAGE_BLITZER_CAMS, PAGE_BLITZER_HAZARDS, PAGE_BLITZER_WARN,
             PAGE_BLITZER_CARD, PAGE_BLITZER_ROUTE, PAGE_BLITZER_FREE, PAGE_BLITZER_WAZE, PAGE_BLITZER_DATA, PAGE_BLITZER_DIAG};
@@ -426,6 +432,7 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_WAZE: return BlitzerDe.t("🔵 Waze", "🔵 Waze");
             case PAGE_BLITZER_DATA: return BlitzerDe.t("🔄 Laden, offline und Sprache", "🔄 Loading, offline and language");
             case PAGE_BLITZER_DIAG: return BlitzerDe.t("🩺 Diagnose und Hilfe", "🩺 Diagnostics and help");
+            case PAGE_BLITZER_SETUP: return BlitzerDe.t("🧭 Einrichtung", "🧭 Setup");
             default: return "Blitzer.de";
         }
     }
@@ -465,7 +472,7 @@ public final class BlitzerSettings extends Activity {
      * that belongs to it (on the map, warning, distance, avoiding). All read live.
      */
     private void buildBlitzerPage(LinearLayout body, String page) {
-        if (!PAGE_BLITZER.equals(page) && !BlitzerDe.enabled(this)) page = PAGE_BLITZER;
+        if (!PAGE_BLITZER.equals(page) && !PAGE_BLITZER_SETUP.equals(page) && !BlitzerDe.enabled(this)) page = PAGE_BLITZER;
         switch (page) {
             case PAGE_BLITZER_MAP: case PAGE_BLITZER_CAMS: buildCams(body); return;
             case PAGE_BLITZER_CLOSURES: case PAGE_BLITZER_HAZARDS: buildHazards(body); return;
@@ -476,6 +483,7 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_WAZE: buildWaze(body); return;
             case PAGE_BLITZER_OFFLINE: case PAGE_BLITZER_MORE: case PAGE_BLITZER_DATA: buildData(body); return;
             case PAGE_BLITZER_DIAG: buildDiagnose(body); buildHelp(body); return;
+            case PAGE_BLITZER_SETUP: buildSetup(body); return;
             default: break;
         }
         Switch on = new Switch(this);
@@ -501,6 +509,9 @@ public final class BlitzerSettings extends Activity {
             statusSub.setText(BlitzerDe.status());
         });
         body.addView(statusRow);
+        blitzerAction(body, BlitzerDe.t("🧭 Einrichtung", "🧭 Setup"),
+                BlitzerDe.t("Die wichtigsten Einstellungen Schritt für Schritt: wovor warnen, wie, Fahrmodus, Hintergrund",
+                        "The main settings step by step: what to warn about, how, drive mode, background"), () -> open(this, PAGE_BLITZER_SETUP));
         live(() -> statusSub.setText(BlitzerDe.status()));
 
 
@@ -652,6 +663,281 @@ public final class BlitzerSettings extends Activity {
                     sync();
                     android.widget.Toast.makeText(this, BlitzerDe.t("Empfohlene Auswahl gesetzt", "Recommended choice set"), android.widget.Toast.LENGTH_SHORT).show();
                 });
+    }
+
+    // ---- the first-start setup ---------------------------------------------------------------------------
+
+    /** Kept once the setup was shown (it comes once, the first time Maps opens with the patch). */
+    static final String KEY_SETUP_DONE = "blitzer_setup_done";
+    private static boolean setupAskedThisRun;
+    private int setupStep;
+    private LinearLayout setupBody;
+    private TextView headerTitle;
+    private static final int SETUP_STEPS = 7;
+
+    /** From the card being put on Maps: the setup, once, a moment after Maps first shows its map with the patch. */
+    static void maybeSetup(Activity a) {
+        if (setupAskedThisRun || a == null) return;
+        setupAskedThisRun = true;
+        if (BlitzerDe.prefs(a).getBoolean(KEY_SETUP_DONE, false)) return;
+        BlitzerDe.MAIN.postDelayed(() -> {
+            if (a.isFinishing() || a.isDestroyed() || Gps.resumedCount() == 0) {
+                setupAskedThisRun = false;   // next time Maps shows
+                return;
+            }
+            try {
+                open(a, PAGE_BLITZER_SETUP);
+            } catch (Throwable t) {
+                BlitzerDe.log("setup: " + t);
+            }
+        }, 1500);
+    }
+
+    private int accent() { return dark ? 0xFF8AB4F8 : 0xFF1A73E8; }
+
+    /** The setup's current step drawn anew into [body], scrolled to its top. */
+    private void setupGo(LinearLayout body, int step) {
+        setupStep = Math.max(0, Math.min(SETUP_STEPS - 1, step));
+        body.removeAllViews();
+        buildSetup(body);
+        if (headerTitle != null) headerTitle.setText(blitzerTitle(PAGE_BLITZER_SETUP));
+        if (body.getParent() instanceof ScrollView) ((ScrollView) body.getParent()).scrollTo(0, 0);
+    }
+
+    private TextView setupText(String s, int sp, boolean bold, int colour) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(colour);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(24), dp(6), dp(24), dp(6));
+        return t;
+    }
+
+    /** A choice as a large card: [selected] outlined in blue. */
+    private View setupCard(String title, String sub, boolean selected, Runnable onTap) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(18), dp(14), dp(18), dp(14));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(selected ? 2 : 1), selected ? accent() : (dark ? 0xFF444746 : 0xFFDADCE0));
+        bg.setColor(selected ? (dark ? 0x338AB4F8 : 0x141A73E8) : 0);
+        c.setBackground(bg);
+        TextView t = new TextView(this);
+        t.setText((selected ? "✓ " : "") + title);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        t.setTextColor(text());
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        c.addView(t);
+        if (sub != null) {
+            TextView s = new TextView(this);
+            s.setText(sub);
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            s.setTextColor(summary());
+            s.setPadding(0, dp(4), 0, 0);
+            c.addView(s);
+        }
+        c.setOnClickListener(v -> onTap.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(dp(20), dp(6), dp(20), dp(6));
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    /** The three levels of cameras or hazards set at once (consistent, see BlitzerDe.norm). */
+    private void setLevels(boolean hazards, int map, int card, int warn) {
+        BlitzerDe.setLevel(this, hazards, 0, map);
+        BlitzerDe.setLevel(this, hazards, 1, card);
+        BlitzerDe.setLevel(this, hazards, 2, warn);
+    }
+
+    private boolean levelsAre(boolean hazards, int map, int card, int warn) {
+        int[] m = BlitzerDe.levels(this, hazards), n = BlitzerDe.norm(new int[]{map, card, warn});
+        return java.util.Arrays.equals(m, n);
+    }
+
+    /**
+     * The setup, a step a page, as apps do on their first start: language, what to be warned about, the hazards, how,
+     * the drive mode, in the background, done. Each choice counts at once; everything stays changeable in the settings.
+     */
+    private void buildSetup(LinearLayout body) {
+        setupBody = body;
+        int step = setupStep;
+        // Progress: a bar of steps.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setPadding(dp(24), dp(4), dp(24), dp(10));
+        for (int i = 0; i < SETUP_STEPS; i++) {
+            View seg = new View(this);
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setCornerRadius(dp(2));
+            g.setColor(i <= step ? accent() : (dark ? 0xFF444746 : 0xFFDADCE0));
+            seg.setBackground(g);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(4), 1f);
+            lp.setMargins(dp(2), 0, dp(2), 0);
+            bar.addView(seg, lp);
+        }
+        body.addView(bar);
+        body.addView(setupText(BlitzerDe.f("Schritt %1$s von %2$s", "Step %1$s of %2$s", step + 1, SETUP_STEPS), 13, false, summary()));
+        int pick = dark ? 0xFF8AB4F8 : 0xFF1A73E8;
+        int H = BlitzerDe.H_DEFAULT, C = BlitzerDe.SHOW_ALL, POLICE = 1 << BlitzerDe.G_POLICE;
+        switch (step) {
+            case 0: {
+                body.addView(setupText("👋 " + BlitzerDe.t("Willkommen bei Blitzer.de in Maps", "Welcome to Blitzer.de in Maps"), 24, true, text()));
+                body.addView(setupText(BlitzerDe.t("Blitzer, Polizeikontrollen, Staus, Baustellen und Sperrungen direkt auf Maps' Karte – mit Warnungen auf deiner Route oder im Fahrmodus. Ein paar kurze Fragen, dann geht's los.",
+                        "Cameras, police checks, jams, roadworks and closures right on Maps' map -- with warnings on your route or in the drive mode. A few quick questions, then off you go."), 15, false, summary()));
+                body.addView(setupText("Sprache · Language · Langue", 16, true, text()));
+                int language = !BlitzerDe.pref(this, BlitzerDe.KEY_GERMAN) ? 1 : BlitzerDe.pref(this, BlitzerDe.KEY_MENU_FR) ? 2 : 0;
+                String[] names = {"🇩🇪 Deutsch", "🇬🇧 English", "🇫🇷 Français"};
+                for (int i = 0; i < 3; i++) {
+                    final int which = i;
+                    body.addView(setupCard(names[i], null, language == i, () -> {
+                        BlitzerDe.prefs(this).edit().putBoolean(BlitzerDe.KEY_MENU_FR, which == 2).commit();
+                        Fr.ON = which == 2;
+                        BlitzerDe.setNow(this, BlitzerDe.KEY_GERMAN, which != 1);
+                        try {
+                            BlitzerVoice.channels(this);
+                        } catch (Throwable ignored) {
+                        }
+                        setupGo(body, 0);
+                    }));
+                }
+                break;
+            }
+            case 1: {
+                body.addView(setupText("📷 " + BlitzerDe.t("Wovor möchtest du gewarnt werden?", "What do you want to be warned about?"), 22, true, text()));
+                body.addView(setupText(BlitzerDe.t("Gewarnt heißt: Ton, Ansage, Blinken und Vibration. Auf der Karte siehst du immer alle Blitzer.",
+                        "Warned means: chime, voice, flashing and vibration. The map always shows every camera."), 15, false, summary()));
+                body.addView(setupCard(BlitzerDe.t("Blitzer aller Art und Polizei", "Cameras of all kinds and police") + BlitzerDe.t(" (empfohlen)", " (recommended)"),
+                        BlitzerDe.t("Mobile und feste Blitzer, Rotlicht, Abschnittskontrollen, Polizei- und Alkoholkontrollen",
+                                "Mobile and fixed cameras, red light, section controls, police and alcohol checks"),
+                        levelsAre(false, C, C, C), () -> { setLevels(false, C, C, C); setupGo(body, 1); }));
+                body.addView(setupCard(BlitzerDe.t("Nur Blitzer, keine Polizei", "Cameras only, no police"),
+                        BlitzerDe.t("Polizeikontrollen erscheinen still im Kästchen", "Police checks show silently in the card"),
+                        levelsAre(false, C, C, C & ~POLICE), () -> { setLevels(false, C, C, C & ~POLICE); setupGo(body, 1); }));
+                body.addView(setupCard(BlitzerDe.t("Nicht warnen – nur anzeigen", "No warnings -- just show them"),
+                        BlitzerDe.t("Was vor dir liegt, steht still im Kästchen; kein Ton, keine Ansage", "What lies ahead shows silently in the card; no chime, no voice"),
+                        levelsAre(false, C, C, 0), () -> { setLevels(false, C, C, 0); setupGo(body, 1); }));
+                break;
+            }
+            case 2: {
+                body.addView(setupText("⚠️ " + BlitzerDe.t("Und Staus, Unfälle, Baustellen, Sperrungen?", "And jams, accidents, roadworks, closures?"), 22, true, text()));
+                body.addView(setupText(BlitzerDe.t("Diese Gefahren kommen auch von Blitzer.de.", "These hazards come from Blitzer.de too."), 15, false, summary()));
+                body.addView(setupCard(BlitzerDe.t("Still im Kästchen zeigen", "Show silently in the card") + BlitzerDe.t(" (empfohlen)", " (recommended)"),
+                        BlitzerDe.t("Auf der Karte und im Kästchen, wenn sie vor dir liegen – ohne Warnung", "On the map and in the card when ahead of you -- without a warning"),
+                        levelsAre(true, H, H, 0), () -> { setLevels(true, H, H, 0); setupGo(body, 2); }));
+                body.addView(setupCard(BlitzerDe.t("Auch davor warnen", "Warn about them too"),
+                        BlitzerDe.t("Mit Ton und Ansage, wie bei Blitzern", "With chime and voice, like cameras"),
+                        levelsAre(true, H, H, H), () -> { setLevels(true, H, H, H); setupGo(body, 2); }));
+                body.addView(setupCard(BlitzerDe.t("Nur auf der Karte", "Only on the map"), BlitzerDe.t("Nicht im Kästchen, keine Warnung", "Not in the card, no warning"),
+                        levelsAre(true, H, 0, 0), () -> { setLevels(true, H, 0, 0); setupGo(body, 2); }));
+                body.addView(setupCard(BlitzerDe.t("Gar nicht", "Not at all"), BlitzerDe.t("Keine Gefahren auf der Karte", "No hazards on the map"),
+                        levelsAre(true, 0, 0, 0), () -> { setLevels(true, 0, 0, 0); setupGo(body, 2); }));
+                break;
+            }
+            case 3: {
+                body.addView(setupText("🔔 " + BlitzerDe.t("Wie soll gewarnt werden?", "How should it warn you?"), 22, true, text()));
+                body.addView(setupText(BlitzerDe.t("Tippe an, was du möchtest – mehreres geht.", "Tap what you want -- several are fine."), 15, false, summary()));
+                String[][] ways = {
+                        {BlitzerDe.KEY_CHIME, "🔔 " + BlitzerDe.t("Ton", "Chime"), BlitzerDe.t("Ein kurzer Warnton", "A short warning sound")},
+                        {BlitzerDe.KEY_VOICE, "🗣️ " + BlitzerDe.t("Sprachansage", "Voice"), BlitzerDe.t("„Mobiler Blitzer in 500 Metern, 50“", "\"Mobile camera in 500 metres, 50\"")},
+                        {BlitzerDe.KEY_VIBRATE, "📳 " + BlitzerDe.t("Vibration", "Vibration"), BlitzerDe.t("Auch wenn der Ton aus ist", "Also with the sound off")},
+                        {BlitzerDe.KEY_FLASH, "✨ " + BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"), BlitzerDe.t("Ein farbiger Rahmen blinkt kurz", "A coloured frame blinks briefly")},
+                };
+                for (String[] w : ways) {
+                    boolean on = BlitzerDe.pref(this, w[0]);
+                    body.addView(setupCard(w[1], w[2], on, () -> { BlitzerDe.setNow(this, w[0], !on); setupGo(body, 3); }));
+                }
+                break;
+            }
+            case 4: {
+                body.addView(setupText("🚗 " + BlitzerDe.t("Warnen ohne Route?", "Warnings without a route?"), 22, true, text()));
+                body.addView(setupText(BlitzerDe.t("Mit Route warnt Blitzer.de immer. Der Fahrmodus warnt auch ohne Route – auf dem Weg, den du wahrscheinlich fährst, mit blauer Linie, und die Karte folgt dir.",
+                        "With a route Blitzer.de always warns. The drive mode warns without one too -- on the way you most likely drive, with a blue line, the map following you."), 15, false, summary()));
+                int how = BlitzerDe.choice(this, BlitzerDe.KEY_DRIVE_HOW, 3, 0);
+                String[] subs = {BlitzerDe.t("Ohne Route nur Warnungen auf der Straße, auf der du gerade fährst", "Without a route only warnings on the road you are on"),
+                        BlitzerDe.t("Du startest ihn mit „🚗 Fahrmodus“ im Kästchen oder auf der Karte", "You start it with \"🚗 Drive mode\" on the card or the map"),
+                        BlitzerDe.t("Startet von selbst, sobald du schneller als 20 km/h fährst", "Starts by itself once you drive faster than 20 km/h")};
+                String[] labels = BlitzerDe.driveHowLabels();
+                for (int i = 0; i < 3; i++) {
+                    final int which = i;
+                    body.addView(setupCard(labels[i], subs[i], how == i, () -> {
+                        BlitzerDe.prefs(this).edit().putInt(BlitzerDe.KEY_DRIVE_HOW, which).commit();
+                        BlitzerDe.settingsChanged(this);
+                        setupGo(body, 4);
+                    }));
+                }
+                break;
+            }
+            case 5: {
+                body.addView(setupText("📱 " + BlitzerDe.t("Auch warnen, wenn Maps nicht zu sehen ist?", "Warn when Maps is not on the screen?"), 22, true, text()));
+                boolean bg = BlitzerDe.pref(this, BlitzerDe.KEY_BACKGROUND), svc = BlitzerDe.pref(this, BlitzerDe.KEY_SERVICE);
+                body.addView(setupCard(BlitzerDe.t("Nur solange Maps offen ist", "Only while Maps is open"), BlitzerDe.t("Spart Akku", "Saves battery"),
+                        !bg && !svc, () -> { setBackground(false, false); setupGo(body, 5); }));
+                body.addView(setupCard(BlitzerDe.t("In der Navigation auch im Hintergrund", "While navigating, in the background too") + BlitzerDe.t(" (empfohlen)", " (recommended)"),
+                        BlitzerDe.t("Öffnest du unterwegs eine andere App, kommt die Warnung als Benachrichtigung", "Open another app on the way and the warning comes as a notification"),
+                        bg && !svc, () -> { setBackground(true, false); setupGo(body, 5); }));
+                body.addView(setupCard(BlitzerDe.t("Immer im Hintergrund weiter warnen", "Always keep warning in the background"),
+                        BlitzerDe.t("Auch ohne Navigation, nachdem du Maps verlassen hast. Braucht mehr Akku", "Also without navigation, after leaving Maps. Uses more battery"),
+                        bg && svc, () -> { setBackground(true, true); setupGo(body, 5); }));
+                break;
+            }
+            default: {
+                body.addView(setupText("✅ " + BlitzerDe.t("Fertig!", "All set!"), 24, true, text()));
+                body.addView(setupText(BlitzerDe.t("Alles lässt sich jederzeit ändern: Maps → Einstellungen → Blitzer.de, oder im Kästchen auf der Karte antippen.",
+                        "Everything can be changed any time: Maps → Settings → Blitzer.de, or tap the card on the map."), 15, false, summary()));
+                body.addView(setupText(levelOverview(false), 14, false, text()));
+                body.addView(setupText(levelOverview(true), 14, false, text()));
+                if (!locationAllowed()) {
+                    body.addView(setupCard("📍 " + BlitzerDe.t("Standort erlauben", "Allow location"),
+                            BlitzerDe.t("Ohne Standort kann Blitzer.de nicht warnen", "Without location Blitzer.de cannot warn"), false,
+                            () -> requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                    android.Manifest.permission.ACCESS_COARSE_LOCATION}, 1)));
+                }
+                if (BlitzerDe.pref(this, BlitzerDe.KEY_MENU_FR) || !BlitzerDe.pref(this, BlitzerDe.KEY_GERMAN)) {
+                    body.addView(setupText(BlitzerDe.t("Die Sprache gilt überall, sobald Maps einmal ganz geschlossen und neu geöffnet wurde.",
+                            "The language applies everywhere once Maps was closed completely and opened again."), 13, false, summary()));
+                }
+                body.addView(setupText("⚖️ " + BlitzerDe.t("In Deutschland dürfen Fahrer Blitzer-Warner während der Fahrt nicht benutzen (§ 23 Abs. 1c StVO). Die Nutzung liegt in deiner Verantwortung.",
+                        "In Germany drivers may not use camera warners while driving (§ 23 (1c) StVO). Using it is your own responsibility."), 13, false, summary()));
+                break;
+            }
+        }
+        // Back and next.
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setPadding(dp(20), dp(18), dp(20), dp(8));
+        TextView back = new TextView(this);
+        back.setText(step == 0 ? BlitzerDe.t("Überspringen", "Skip") : BlitzerDe.t("Zurück", "Back"));
+        back.setTextColor(pick);
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        back.setPadding(dp(8), dp(12), dp(8), dp(12));
+        back.setOnClickListener(v -> { if (step == 0) finish(); else setupGo(body, step - 1); });
+        nav.addView(back, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView next = new TextView(this);
+        boolean last = step == SETUP_STEPS - 1;
+        next.setText(last ? BlitzerDe.t("Los geht's", "Let's go") : BlitzerDe.t("Weiter", "Next"));
+        next.setTextColor(dark ? 0xFF062E6F : 0xFFFFFFFF);
+        next.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        next.setTypeface(Typeface.DEFAULT_BOLD);
+        next.setPadding(dp(28), dp(12), dp(28), dp(12));
+        android.graphics.drawable.GradientDrawable nb = new android.graphics.drawable.GradientDrawable();
+        nb.setCornerRadius(dp(24));
+        nb.setColor(pick);
+        next.setBackground(nb);
+        next.setOnClickListener(v -> { if (last) finish(); else setupGo(body, step + 1); });
+        nav.addView(next);
+        body.addView(nav);
+    }
+
+    /** In the background: the notification while navigating ([notify]), warnings after leaving Maps too ([keep]). */
+    private void setBackground(boolean notify, boolean keep) {
+        BlitzerDe.prefs(this).edit().putBoolean(BlitzerDe.KEY_BACKGROUND, notify).putBoolean(BlitzerDe.KEY_SERVICE, keep).commit();
+        BlitzerDe.settingsChanged(this);
+        if (notify && android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 2);
+        }
     }
 
     /** Cameras and police: what shows where; on the map; the warning's distance and when; steering around; muted ones. */

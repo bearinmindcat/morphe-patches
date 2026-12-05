@@ -50,6 +50,17 @@ public class LevelTest {
         DownloadTest.set("WARN_HAZARDS", 1);   // the tailback end warned, but not in the card: no warning either
         DownloadTest.set("CARD_HAZARDS", BlitzerDe.H_ALL & ~1);
         check("a warning bit without the card: no warning", !BlitzerDe.warnable(jam) && !BlitzerDe.carded(jam));
+        // The route you tapped on the directions screen comes first (the card's "this route" and its counts go by it).
+        java.lang.reflect.Field primary = Steer.class.getDeclaredField("primary");
+        primary.setAccessible(true);
+        double[] a = {1, 1, 2, 2}, b = {3, 3, 4, 4}, c = {5, 5, 6, 6};
+        primary.set(null, 2);
+        java.util.List<double[]> p = Steer.picked(Arrays.asList(a, b, c), new int[]{0, 1, 2});
+        check("route 3 tapped: it is first, the others after it", p.get(0) == c && p.get(1) == a && p.get(2) == b);
+        primary.set(null, 1);
+        p = Steer.picked(Arrays.asList(a, c), new int[]{0, 2});   // trip 1 no driving route: nothing changes
+        check("a tapped trip that is no driving route: order unchanged", p.get(0) == a && p.get(1) == c);
+        primary.set(null, 0);
         if (failed > 0) {
             System.out.println(failed + " FAILED");
             System.exit(1);

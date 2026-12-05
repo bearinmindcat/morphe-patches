@@ -481,9 +481,60 @@ public final class Steer {
         return out.isEmpty() ? null : out;
     }
 
+    // ---- the route you picked ---------------------------------------------------------------------------
+
+    /** The last answer's driving routes, and the trip index of each in it (BlitzerDe gets the picked one first). */
+    private static volatile List<double[]> lastDrives;
+    private static volatile int[] driveTrips = new int[0];
+    /** The trip Maps shows as the chosen one (its index in the answer): the route you tapped; 0 at first. */
+    private static volatile int primary;
+
+    /** Rewritten by the patch: the primary trip's index of Maps' trips state [state]. */
+    static int primaryOf(Object state) {
+        return -1;
+    }
+
+    /**
+     * From the patch: Maps made a state of the directions screen's trips. Another route tapped, the warnings, the
+     * card's counts and "this route has the fewest cameras" go by that one -- not by Google's first.
+     */
+    public static void trips(Object state) {
+        Hooks.used(Hooks.TRIP);
+        int p;
+        try {
+            p = primaryOf(state);
+        } catch (Throwable t) {
+            return;
+        }
+        if (p < 0 || p == primary) return;
+        primary = p;
+        WORK.execute(() -> {
+            try {
+                List<double[]> drives = lastDrives;
+                if (drives == null || Gps.navigatingNow() || !BlitzerDe.ON) return;
+                BlitzerDe.log("route: route " + (p + 1) + " picked");
+                BlitzerDe.routes(picked(drives, driveTrips));
+            } catch (Throwable t) {
+                BlitzerDe.log("route picked: " + t);
+            }
+        });
+    }
+
+    /** [drives] with the picked one ([primary], by its trip index [trips]) first, the others in their order after it. */
+    static List<double[]> picked(List<double[]> drives, int[] trips) {
+        int k = -1;
+        for (int i = 0; i < trips.length && i < drives.size(); i++) if (trips[i] == primary) k = i;
+        if (k <= 0) return drives;
+        List<double[]> out = new ArrayList<>(drives.size());
+        out.add(drives.get(k));
+        for (int i = 0; i < drives.size(); i++) if (i != k) out.add(drives.get(i));
+        return out;
+    }
+
     /** From the directions screen, as it starts its request session [s] (prefetched directions too). */
     public static void session(Object s) {
         session = new java.lang.ref.WeakReference<>(s);
+        primary = 0;   // a new directions screen: Google's first route until you tap another
         usePrefetched();
         final double[] route = waiting;
         waiting = null;
@@ -536,15 +587,23 @@ public final class Steer {
             if (BlitzerDe.ON) {
                 // Blitzer.de's cameras along every driving route of the answer (the first is the one shown).
                 List<double[]> drives = new ArrayList<>();
+                List<Integer> tripOf = new ArrayList<>();
                 for (int i = 0; i < trips && drives.size() < 4; i++) {
                     if (tripMode(response, i) != 0) continue;
                     double[] d = polyline(response, i);
-                    if (d != null && d.length >= 4) drives.add(d);
+                    if (d != null && d.length >= 4) {
+                        drives.add(d);
+                        tripOf.add(i);
+                    }
                 }
                 if (!drives.isEmpty()) {
                     if (Gps.navigatingNow() || sessionOpen()) {
                         prefetched = null;
-                        BlitzerDe.routes(drives);
+                        int[] t = new int[tripOf.size()];
+                        for (int i = 0; i < t.length; i++) t[i] = tripOf.get(i);
+                        lastDrives = drives;
+                        driveTrips = t;
+                        BlitzerDe.routes(Gps.navigatingNow() ? drives : picked(drives, t));
                     } else {
                         prefetched = drives;
                         prefetchedAt = System.currentTimeMillis();
