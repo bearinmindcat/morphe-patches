@@ -1,3 +1,9 @@
+## [2.23.0](https://github.com/tro123N/morphe-patches/compare/v2.22.4...v2.23.0) (2026-12-05)
+
+### ✨ New Features
+
+* Höchstleistung – 120 Hz immer an, Bildschirm auf höchster Rate, weniger Pins weit draußen ([09f53be](https://github.com/tro123N/morphe-patches/commit/09f53bef02cc8d7ed3432c62a454826345ac56f9))
+
 ## [2.22.4](https://github.com/tro123N/morphe-patches/compare/v2.22.3...v2.22.4) (2026-12-05)
 
 ### 🐛 Bug Fixes
