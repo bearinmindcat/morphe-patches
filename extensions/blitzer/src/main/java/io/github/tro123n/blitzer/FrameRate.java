@@ -144,7 +144,7 @@ final class FrameRate {
 
     /** What holds Maps' navigation picture back: the battery saver, bearinmind's 120 Hz switched off, heat, or nothing. */
     static int limit(Context c) {
-        if (batterySaver(c)) return LIMIT_SAVER;
+        if (batterySaver(c) && !(BlitzerDe.PERF && Hooks.has("powersave"))) return LIMIT_SAVER;
         if (bearinmind() == BEARINMIND_OFF) return LIMIT_120_OFF;
         if (heat(c) >= 3) return LIMIT_HOT;
         return LIMIT_NONE;
@@ -207,6 +207,11 @@ final class FrameRate {
      */
     static boolean performance(Activity a) {
         boolean switched = false;
+        try {
+            Perf.check(a);   // the threads, the CPU hint (or given back)
+        } catch (Throwable t) {
+            BlitzerDe.log("performance: " + t);
+        }
         try {
             android.view.Window w = a.getWindow();
             android.view.WindowManager.LayoutParams lp = w.getAttributes();

@@ -741,6 +741,14 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Höchstleistung trotz Energiesparmodus", "Performances maximales malgré l'économiseur de batterie");
+        M.put(" (sobald Maps nach dem Energiesparmodus fragt)", " (dès que Maps consulte l'économiseur de batterie)");
+        M.put("Alles, was eine App darf: bearinminds „120 refresh rate“ immer an (Karte und Navigation mit voller Bildrate statt 30/60), Bildschirm durchgehend mit %s Hz, Maps ignoriert den Energiesparmodus (sonst nur 10 Bilder/s), Maps' meistbeschäftigte Threads (Karten-Renderer, Oberfläche) mit der Priorität der Bildschirm-Threads, ab Android 12 ein Leistungshinweis an die CPU, der bei verspäteten Bildern hochtaktet, und weit herausgezoomt keine Hunderte Gefahren-Pins (Blitzer, Polizei und alles auf der Route bleiben). Braucht deutlich mehr Akku und wird wärmer. Nur Android selbst bremst noch: bei Hitze", "Tout ce qu'une appli peut faire : « 120 refresh rate » de bearinmind toujours activé (carte et navigation à pleine fréquence au lieu de 30/60), l'écran en continu à %s Hz, Maps ignore l'économiseur de batterie (sinon 10 images/s seulement), les threads les plus occupés de Maps (rendu de la carte, interface) à la priorité des threads d'affichage, à partir d'Android 12 une indication de performances qui accélère le CPU quand des images arrivent en retard, et plus de centaines de repères de dangers très dézoomé (radars, police et tout ce qui est sur l'itinéraire restent). Consomme nettement plus de batterie et chauffe davantage. Seul Android freine encore : en cas de chaleur");
+        M.put("%s Threads vorn", "%s threads prioritaires");
+        M.put("wartet auf Maps", "attend Maps");
+        M.put(" · CPU-Hinweis aktiv", " · indication CPU active");
+        M.put(" · Energiesparmodus übergangen", " · économiseur de batterie ignoré");
+        M.put("Höchstleistung", "Performances maximales");
         M.put("In der Blitzer.de-App", "Dans l'appli Blitzer.de");
         M.put("Blitzer.de-Karte", "Carte Blitzer.de");
         M.put("Leistung", "Performances");

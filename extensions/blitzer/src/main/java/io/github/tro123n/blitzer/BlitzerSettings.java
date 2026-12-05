@@ -186,6 +186,7 @@ public final class BlitzerSettings extends Activity {
                 {"mute", BlitzerDe.t("Stumm wie die Navigation", "Muted with navigation")},
                 {"follow", BlitzerDe.t("Karte folgt im Fahrmodus", "Map follows in the drive mode")},
                 {"trip", BlitzerDe.t("Angetippte Route erkennen", "Knowing the route you tapped")},
+                {"powersave", BlitzerDe.t("Höchstleistung trotz Energiesparmodus", "Top performance despite battery saver")},
                 {"route", BlitzerDe.t("Route einfärben", "Route colour")},
                 {"lines", BlitzerDe.t("Sperrungen als Linie", "Closures as lines")},
         };
@@ -227,6 +228,7 @@ public final class BlitzerSettings extends Activity {
         body.addView(rowBase(BlitzerDe.t("Zuletzt gemessen", "Last measured"), drive != null ? drive
                 : BlitzerDe.t("Noch nichts – gemessen wird beim Fahren, solange Blitzer über die Navigationskarte gezeichnet werden",
                 "Nothing yet – measured while driving, as long as cameras are drawn over the navigation map")));
+        body.addView(rowBase("⚡ " + BlitzerDe.t("Höchstleistung", "Top performance"), Perf.state()));
         LinearLayout now = rowBase(BlitzerDe.t("Jetzt", "Now"), FrameRate.line(this));
         TextView nowSub = (TextView) ((LinearLayout) now.getChildAt(0)).getChildAt(1);
         body.addView(now);
@@ -266,6 +268,7 @@ public final class BlitzerSettings extends Activity {
             case "lines": return BlitzerDe.t(" (sobald Linien auf der Karte sind)", " (once lines are on the map)");
             case "follow": return BlitzerDe.t(" (sobald die Karte erscheint)", " (once the map shows)");
             case "trip": return BlitzerDe.t(" (mit der ersten Routenwahl)", " (with the first route choice)");
+            case "powersave": return BlitzerDe.t(" (sobald Maps nach dem Energiesparmodus fragt)", " (once Maps asks about the battery saver)");
             default: return "";
         }
     }
@@ -1438,8 +1441,8 @@ public final class BlitzerSettings extends Activity {
         heading(body, "⚡ " + BlitzerDe.t("Leistung", "Performance"));
         int hz = FrameRate.fastestHz(this);
         Switch perf = blitzerSwitch(body, BlitzerDe.KEY_PERF, BlitzerDe.t("Höchstleistung: Maps so flüssig wie möglich", "Top performance: Maps as smooth as possible"),
-                BlitzerDe.f("Hält bearinminds „120 refresh rate“ immer an (Karte und Navigation mit voller Bildrate statt 30/60), lässt den Bildschirm durchgehend mit %s Hz laufen und blendet weit herausgezoomt die Hunderte Gefahren-Pins aus (Blitzer, Polizei und alles auf der Route bleiben). Braucht mehr Akku. Bremst trotzdem: Energiesparmodus (Maps dann nur 10 Bilder/s) und ein heißes Handy",
-                        "Keeps bearinmind's \"120 refresh rate\" on (map and navigation at the full frame rate instead of 30/60), runs the screen at %s Hz throughout and hides the hundreds of hazard pins when zoomed far out (cameras, police and everything on the route stay). Uses more battery. Still holds it back: battery saver (Maps then 10 fps) and a hot phone",
+                BlitzerDe.f("Alles, was eine App darf: bearinminds „120 refresh rate“ immer an (Karte und Navigation mit voller Bildrate statt 30/60), Bildschirm durchgehend mit %s Hz, Maps ignoriert den Energiesparmodus (sonst nur 10 Bilder/s), Maps' meistbeschäftigte Threads (Karten-Renderer, Oberfläche) mit der Priorität der Bildschirm-Threads, ab Android 12 ein Leistungshinweis an die CPU, der bei verspäteten Bildern hochtaktet, und weit herausgezoomt keine Hunderte Gefahren-Pins (Blitzer, Polizei und alles auf der Route bleiben). Braucht deutlich mehr Akku und wird wärmer. Nur Android selbst bremst noch: bei Hitze",
+                        "Everything an app may do: bearinmind's \"120 refresh rate\" always on (map and navigation at the full frame rate instead of 30/60), the screen at %s Hz throughout, Maps ignores the battery saver (else 10 fps only), Maps' busiest threads (map renderer, UI) at the display threads' priority, from Android 12 a performance hint that clocks the CPU up when frames come late, and no hundreds of hazard pins when zoomed far out (cameras, police and everything on the route stay). Uses clearly more battery and runs warmer. Only Android itself still holds back: when hot",
                         hz > 0 ? hz : 120));
         perf.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
             BlitzerDe.set(this, BlitzerDe.KEY_PERF, on);
@@ -1451,10 +1454,7 @@ public final class BlitzerSettings extends Activity {
                     ? BlitzerDe.t("bearinminds „120 refresh rate“ ist in diesem Maps nicht gepatcht – nur Bildschirm und Pins", "bearinmind's \"120 refresh rate\" is not patched into this Maps -- screen and pins only")
                     : BlitzerDe.t("An", "On"), android.widget.Toast.LENGTH_LONG).show();
         });
-        if (BlitzerDe.PERF && FrameRate.batterySaver(this)) {
-            blitzerAction(body, "🔋 " + BlitzerDe.t("Energiesparmodus ist an", "Battery saver is on"),
-                    FrameRate.limitText(FrameRate.LIMIT_SAVER), () -> FrameRate.openFix(this));
-        }
+        if (BlitzerDe.PERF) body.addView(rowBase(BlitzerDe.t("Jetzt", "Now"), Perf.state()));
         heading(body, BlitzerDe.t("Automatisch neu laden", "Reload by itself"));
         blitzerChoice(body, BlitzerDe.KEY_INTERVAL, BlitzerDe.t("Alles neu laden (auch feste Blitzer und Baustellen)", "Reload everything (fixed cameras and roadworks too)"),
                 BlitzerDe.intervalLabels(), 2);

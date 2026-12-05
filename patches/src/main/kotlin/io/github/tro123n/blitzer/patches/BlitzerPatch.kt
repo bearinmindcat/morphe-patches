@@ -240,6 +240,7 @@ val blitzerPatch = bytecodePatch(
         hook("mute") { hookMute() }
         hook("follow") { hookFollow() }
         hook("trip") { hookPrimaryTrip() }
+        hook("powersave") { hookPowerSave() }
         hook("route") {
             val segments = try {
                 hookRouteColour()
