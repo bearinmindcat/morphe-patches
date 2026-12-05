@@ -284,6 +284,7 @@ final class PinTaps implements Window.Callback {
         if (!BlitzerDe.ON || !BlitzerDe.PIN_DETAILS || (!BlitzerDe.MAP && !WazeAlerts.MAP)) return false;
         if (!onMapNow) return false;   // not on the map itself (mapAt, for this gesture)
         final float x = e.getX(), y = e.getY();
+        if (buttonColumn(x, y, surfaceAt[0], surfaceAt[1], surfaceAt[2], surfaceAt[3], density)) return false;
         downX = e.getRawX();
         downY = e.getRawY();
         if (NavPins.drawing()) {
@@ -525,6 +526,17 @@ final class PinTaps implements Window.Callback {
             for (int i = g.getChildCount() - 1; i >= 0; i--) if (takes(g.getChildAt(i), x, y, mapArea, depth + 1)) return true;
         }
         return false;
+    }
+
+    /**
+     * Where Maps' own round buttons sit -- the right edge: layers and compass at the top, my location in the lower
+     * half. Drawn in one Compose layer over the whole map, Android cannot tell them from the map: a tap there goes to
+     * Maps, never to a pin under it (far out, a tap on "my location" opened the details of a pin beneath it).
+     */
+    private static boolean buttonColumn(float x, float y, int left, int top, int w, int h, float density) {
+        if (x < left + w - 88 * density) return false;
+        // Layers and compass at the top, my location (and in navigation: re-centre, sound) in the lower half.
+        return y < top + h * 0.38f || y > top + h * 0.5f;
     }
 
     // ---- everything else, as it was -----------------------------------------------------------
