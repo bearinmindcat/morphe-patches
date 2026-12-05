@@ -3082,6 +3082,45 @@ final class BlitzerBanner {
      * Reporting and confirming need Blitzer.de's own app (its server takes reports only from it): opens the app
      * when installed, else blitzer.de.
      */
+    /** Blitzer.de's app when installed (Plus first), else null. */
+    static String blitzerApp(Activity a) {
+        for (String pkg : new String[]{"de.blitzer.plus", "de.blitzer"}) {
+            try {
+                Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg);
+                if (i.resolveActivity(a.getPackageManager()) != null) return pkg;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A pin's spot in Blitzer.de: its app at that place where it takes a place link (geo:), else the app as it opens;
+     * without the app, Blitzer.de's map -- its website has no link to a single report or a place.
+     */
+    static void openAt(Activity a, double lat, double lng) {
+        String pkg = blitzerApp(a);
+        if (pkg != null) {
+            try {
+                Intent geo = new Intent(Intent.ACTION_VIEW, Uri.parse(String.format(java.util.Locale.ROOT, "geo:%.6f,%.6f?q=%.6f,%.6f", lat, lng, lat, lng)))
+                        .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                if (geo.resolveActivity(a.getPackageManager()) != null) {
+                    a.startActivity(geo);
+                    BlitzerDe.log("details: opened " + pkg + " at the spot");
+                    return;
+                }
+            } catch (Throwable ignored) {
+            }
+            report(a);
+            return;
+        }
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.blitzer.de/karte/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Throwable t) {
+            BlitzerDe.log("details: " + t);
+        }
+    }
+
     static void report(Activity a) {
         for (String pkg : new String[]{"de.blitzer.plus", "de.blitzer"}) {
             try {

@@ -106,10 +106,12 @@ final class Details {
 
             LinearLayout buttons = new LinearLayout(a);
             buttons.setOrientation(LinearLayout.HORIZONTAL);
-            TextView app = button(a, BlitzerDe.t("In Blitzer.de öffnen", "Open in Blitzer.de"), accent(cam), true);
+            boolean hasApp = BlitzerBanner.blitzerApp(a) != null;
+            TextView app = button(a, hasApp ? BlitzerDe.t("In der Blitzer.de-App", "In the Blitzer.de app")
+                    : BlitzerDe.t("Blitzer.de-Karte", "Blitzer.de map"), accent(cam), true);
             app.setOnClickListener(v -> {
                 d.dismiss();
-                BlitzerBanner.report(a);
+                BlitzerBanner.openAt(a, cam.lat, cam.lng);
             });
             TextView close = button(a, BlitzerDe.t("Schließen", "Close"), 0xFF3C4043, false);
             close.setOnClickListener(v -> d.dismiss());

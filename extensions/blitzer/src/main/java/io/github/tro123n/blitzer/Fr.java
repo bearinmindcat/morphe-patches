@@ -741,6 +741,8 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("In der Blitzer.de-App", "Dans l'appli Blitzer.de");
+        M.put("Blitzer.de-Karte", "Carte Blitzer.de");
         M.put("Leistung", "Performances");
         M.put("Höchstleistung: Maps so flüssig wie möglich", "Performances maximales : Maps aussi fluide que possible");
         M.put("Hält bearinminds „120 refresh rate“ immer an (Karte und Navigation mit voller Bildrate statt 30/60), lässt den Bildschirm durchgehend mit %s Hz laufen und blendet weit herausgezoomt die Hunderte Gefahren-Pins aus (Blitzer, Polizei und alles auf der Route bleiben). Braucht mehr Akku. Bremst trotzdem: Energiesparmodus (Maps dann nur 10 Bilder/s) und ein heißes Handy", "Garde « 120 refresh rate » de bearinmind toujours activé (carte et navigation à pleine fréquence au lieu de 30/60), fait tourner l'écran en continu à %s Hz et masque, très dézoomé, les centaines de repères de dangers (radars, police et tout ce qui est sur l'itinéraire restent). Consomme plus de batterie. Freinent quand même : l'économiseur de batterie (Maps alors 10 images/s) et un téléphone chaud");
