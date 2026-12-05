@@ -1,3 +1,9 @@
+## [2.24.0](https://github.com/tro123N/morphe-patches/compare/v2.23.1...v2.24.0) (2026-12-05)
+
+### ✨ New Features
+
+* Höchstleistung holt mehr heraus – Energiesparmodus übergangen, Threads vorn, CPU-Hinweis ([dcaf87b](https://github.com/tro123N/morphe-patches/commit/dcaf87be9fcf2b5f616ef1dbcd8cf4d9278697f2))
+
 ## [2.23.1](https://github.com/tro123N/morphe-patches/compare/v2.23.0...v2.23.1) (2026-12-05)
 
 ### 🐛 Bug Fixes
