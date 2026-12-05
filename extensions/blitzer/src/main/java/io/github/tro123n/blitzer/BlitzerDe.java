@@ -111,6 +111,12 @@ public final class BlitzerDe {
     /** How far ahead closures and roadworks, and other hazards (jams, accidents, ...), come up: 0 as before. */
     static final int[] HAZARD_METRES = {0, 100, 200, 300, 500, 800, 1000, 2000};
     static final String KEY_CLOSURE_REACH = "blitzer_closure_reach", KEY_HAZARD_REACH = "blitzer_hazard_reach";
+    /**
+     * What shows where, per kind (bits as KEY_SHOW / KEY_HAZARDS): in the card (silently, when it is ahead) and warned
+     * about (chime, voice, flashing, vibration, the notification). Always map ⊇ card ⊇ warning -- one setting cannot
+     * contradict another (norm). Default: cameras and police all three, hazards on the map and in the card only.
+     */
+    static final String KEY_CARD_KINDS = "blitzer_card_kinds", KEY_CARD_HAZARDS = "blitzer_card_hazards", KEY_WARN_HAZARDS = "blitzer_warn_hazards";
     static int CLOSURE_REACH, HAZARD_REACH;
     static final int[] SPEEDING_TOLERANCE = {-1, 0, 5, 10, 15, 20};
     static final int[] SECOND_METRES = {0, 100, 200, 300};
@@ -340,6 +346,8 @@ public final class BlitzerDe {
             SECTION, BACKGROUND, SERVICE, CHIP, NEW, MERGE, ALTERNATIVES, AVOID, AVOID_ALL, SAVER, BY_KIND, DRAG = true,
             BADGE_VERTICAL, CHIP_VERTICAL, SEARCH_BUTTON = true, LIVE = true, SPEED_PINS = true, AVOID_CLOSURES, CLOSURE_LINES = true;
     static volatile boolean BADGE = true, BADGE_LIMIT = true, BADGE_FREE = true, GLOW = true, CARD = true;
+    /** In the card (CARD_*), warned about (WARN_*): see KEY_CARD_KINDS. */
+    static volatile int CARD_KINDS = SHOW_ALL, CARD_HAZARDS = H_ALL, WARN_HAZARDS = 0;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
             CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
             ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 4;
@@ -413,6 +421,55 @@ public final class BlitzerDe {
 
     static int mask(Context c, String key, int all, int fallback) {
         return prefs(c).getInt(key, fallback) & all;
+    }
+
+    /** The keys of the three levels -- map, card, warning -- for cameras (incl. police) or hazards. */
+    static String[] levelKeys(boolean hazards) {
+        return hazards ? new String[]{KEY_HAZARDS, KEY_CARD_HAZARDS, KEY_WARN_HAZARDS} : new String[]{KEY_SHOW, KEY_CARD_KINDS, KEY_WARN_KINDS};
+    }
+
+    /** The defaults of the three levels: cameras and police everywhere; hazards on the map and in the card, not warned. */
+    static int[] levelDefaults(boolean hazards) {
+        return hazards ? new int[]{H_DEFAULT, H_ALL, 0} : new int[]{SHOW_ALL, SHOW_ALL, SHOW_ALL};
+    }
+
+    /** map ⊇ card ⊇ warning: what is not on the map is not in the card, what is not in the card is not warned about. */
+    static int[] norm(int[] m) {
+        int map = m[0], card = m[1] & map, warn = m[2] & card;
+        return new int[]{map, card, warn};
+    }
+
+    /** [m] with [level] set to [mask], the other levels following it (see setLevel). */
+    static int[] cascade(int[] levels, int level, int mask) {
+        int[] m = levels.clone();
+        int added = mask & ~m[level], removed = m[level] & ~mask;
+        m[level] = mask;
+        for (int i = 0; i < level; i++) m[i] |= added;        // warned or in the card: on the map (and in the card) too
+        for (int i = level + 1; i < 3; i++) m[i] &= ~removed;  // off the map or the card: no card, no warning
+        return norm(m);
+    }
+
+    /** The three levels as kept, made consistent (and kept so, when they were not). */
+    static int[] levels(Context c, boolean hazards) {
+        String[] k = levelKeys(hazards);
+        int[] d = levelDefaults(hazards);
+        int all = hazards ? H_ALL : SHOW_ALL;
+        int[] m = {mask(c, k[0], all, d[0]), mask(c, k[1], all, d[1]), mask(c, k[2], all, d[2])};
+        int[] n = norm(m);
+        if (n[1] != m[1] || n[2] != m[2]) prefs(c).edit().putInt(k[1], n[1]).putInt(k[2], n[2]).apply();
+        return n;
+    }
+
+    /**
+     * One level changed to [mask] ([level] 0 map, 1 card, 2 warning): the others follow so nothing contradicts --
+     * switched on for a warning puts it in the card and on the map; off the map takes it out of card and warning.
+     */
+    static int[] setLevel(Context c, boolean hazards, int level, int mask) {
+        int[] m = cascade(levels(c, hazards), level, mask);
+        String[] k = levelKeys(hazards);
+        prefs(c).edit().putInt(k[0], m[0]).putInt(k[1], m[1]).putInt(k[2], m[2]).commit();
+        settingsChanged(c);
+        return m;
     }
 
     static Set<String> stringSet(Context c, String key) {
@@ -504,7 +561,12 @@ public final class BlitzerDe {
         AVOID_ALL = pref(c, KEY_AVOID_ALL);
         SAVER = pref(c, KEY_SAVER);
         SHOW = mask(c, KEY_SHOW, SHOW_ALL, SHOW_ALL);
-        WARN_KINDS = mask(c, KEY_WARN_KINDS, SHOW_ALL, SHOW_ALL);
+        int[] kinds = levels(c, false);
+        CARD_KINDS = kinds[1];
+        WARN_KINDS = kinds[2];
+        int[] hz = levels(c, true);
+        CARD_HAZARDS = hz[1];
+        WARN_HAZARDS = hz[2];
         int hazards = mask(c, KEY_HAZARDS, H_ALL, H_DEFAULT);
         if (hazards != HAZARDS && cleaned) {
             // Other hazards asked for: what was downloaded lacks them.
@@ -512,6 +574,8 @@ public final class BlitzerDe {
             CELLS.clear();
             WHOLE_ALL.clear();
             WHOLE_LIVE.clear();
+            PART_ALL.clear();
+            PART_LIVE.clear();
         }
         HAZARDS = hazards;
         TTL = INTERVAL_MINUTES[choice(c, KEY_INTERVAL, INTERVAL_MINUTES.length, 2)] * 60_000L;
@@ -533,7 +597,8 @@ public final class BlitzerDe {
         BADGE_LIMIT = pref(c, KEY_BADGE_LIMIT);
         BADGE_FREE = pref(c, KEY_BADGE_FREE);
         GLOW = pref(c, KEY_GLOW);
-        CARD = pref(c, KEY_CARD);
+        // The card's warnings are set per kind now ("Im Kästchen"): the old switch for all of them no longer counts.
+        CARD = true;
         BADGE_RANGE = choice(c, KEY_BADGE_RANGE, BADGE_METRES.length, 1);
         BADGE_POS = choice(c, KEY_BADGE_POS, BADGE_TOP.length, 0);
         STRETCH = choice(c, KEY_STRETCH, STRETCH_METRES.length, 2);
@@ -1180,6 +1245,10 @@ public final class BlitzerDe {
 
     private static boolean fresh(Map<Long, Long> fetched, long key, long now, long ttl) {
         Long at = fetched.get(key);
+        if (at != null && fetched == FETCHED) {
+            Long wanted = TILE_WANTED.get(key);
+            if (wanted != null && at <= wanted) return false;   // the refresh button: wanted again
+        }
         return at != null && now - at < ttl;
     }
 
@@ -1237,6 +1306,17 @@ public final class BlitzerDe {
      * line goes by these alone.
      */
     private static final Map<Long, Long> WHOLE_ALL = new ConcurrentHashMap<>(), WHOLE_LIVE = new ConcurrentHashMap<>();
+    /**
+     * Per cell: when it was last answered with Blitzer.de's groups still in it (a very busy spot, at the deepest level
+     * asked). Newer than its whole download, the cell was refreshed all the same: the freshness line goes by this time
+     * then (counted as "in groups") -- not by a whole download of half an hour ago, as if the refresh had not happened.
+     */
+    private static final Map<Long, Long> PART_ALL = new ConcurrentHashMap<>(), PART_LIVE = new ConcurrentHashMap<>();
+    /**
+     * Per cell / per square: everything there wanted again from this time on (the refresh button): until answered
+     * after it, the cell is not fresh -- not even by its square's download, which may be minutes old.
+     */
+    private static final Map<Long, Long> ALL_WANTED = new ConcurrentHashMap<>(), TILE_WANTED = new ConcurrentHashMap<>();
 
     /** A download done ([j] answered in full): its cells marked whole, but those an answer left groups in. */
     private static void markWhole(Job j) {
@@ -1245,9 +1325,11 @@ public final class BlitzerDe {
         long y0 = (long) Math.floor((r[0] + 90) / CELL + 1e-9), y1 = (long) Math.floor((r[2] + 90) / CELL - 1e-9);
         long x0 = (long) Math.floor((r[1] + 180) / CELL + 1e-9), x1 = (long) Math.floor((r[3] + 180) / CELL - 1e-9);
         if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
-        if (WHOLE_ALL.size() + WHOLE_LIVE.size() > 200_000) {
+        if (WHOLE_ALL.size() + WHOLE_LIVE.size() + PART_ALL.size() + PART_LIVE.size() > 200_000) {
             WHOLE_ALL.clear();
             WHOLE_LIVE.clear();
+            PART_ALL.clear();
+            PART_LIVE.clear();
         }
         long at = j.firstAnswerAt;
         for (long y = y0; y <= y1; y++) {
@@ -1256,7 +1338,11 @@ public final class BlitzerDe {
                 double s = y * CELL - 90, w = x * CELL - 180;
                 if (s < r[0] - 1e-9 || w < r[1] - 1e-9 || s + CELL > r[2] + 1e-9 || w + CELL > r[3] + 1e-9) continue;
                 long key = cellKey(y, x);
-                if (j.partCells.contains(key)) continue;
+                if (j.partCells.contains(key)) {
+                    PART_LIVE.merge(key, at, Math::max);
+                    if (j.family == F_ALL) PART_ALL.merge(key, at, Math::max);
+                    continue;
+                }
                 WHOLE_LIVE.merge(key, at, Math::max);
                 if (j.family == F_ALL) WHOLE_ALL.merge(key, at, Math::max);
             }
@@ -1279,10 +1365,12 @@ public final class BlitzerDe {
     private static boolean cellFresh(long cy, long cx, boolean all, long ms, long now) {
         long[] c = CELLS.get(cellKey(cy, cx));
         Long tileAt = FETCHED.get((cy >> 4) << 32 | (cx >> 4));   // its square downloaded whole
-        long wanted = c == null || all ? 0 : c[4];
+        Long allWanted = ALL_WANTED.get(cellKey(cy, cx));
+        long wantedAll = allWanted == null ? 0 : allWanted;
+        long wanted = Math.max(wantedAll, c == null || all ? 0 : c[4]);
         if (tileAt != null && now - tileAt < ms && tileAt > wanted) return true;
         if (c == null) return false;
-        if (all) return now - c[0] < ms || c[2] > now;
+        if (all) return (now - c[0] < ms && c[0] > wantedAll) || c[2] > now;
         long at = Math.max(c[0], c[1]);
         return (now - at < ms && at > wanted) || c[2] > now || c[3] > now;
     }
@@ -2766,11 +2854,16 @@ public final class BlitzerDe {
         return (SHOW & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
     }
 
-    /** Warned about (muted cameras aside, see BlitzerWarn). */
+    /** In the card when it is ahead -- silently, unless warnable too (muted cameras aside, see BlitzerWarn). */
+    static boolean carded(Cam cam) {
+        if (cam.hazard()) return (CARD_HAZARDS & HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam) && applies(cam);
+        return (CARD_KINDS & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
+    }
+
+    /** Warned about: chime, voice, flashing, vibration, notification (muted cameras aside, see BlitzerWarn). Implies carded. */
     static boolean warnable(Cam cam) {
-        if (cam.hazard()) return HAZARD_WARN && (HAZARDS & (1 << (cam.group - 100))) != 0 && (HAZARD_NOWARN & (1 << (cam.group - 100))) == 0
-                && young(cam) && applies(cam);
-        return (WARN_KINDS & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
+        if (cam.hazard()) return (WARN_HAZARDS & CARD_HAZARDS & HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam) && applies(cam);
+        return (WARN_KINDS & CARD_KINDS & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
     }
 
     /**
@@ -3986,6 +4079,7 @@ public final class BlitzerDe {
         // for what comes and goes in it now, two levels of quarters deep (Blitzer.de's groups left beyond that are added
         // as they come) -- quick enough to be done in half a minute, and what the check below waits for.
         if (v != null && v.zoom < LIVE_ZOOM && !boxes.isEmpty()) {
+            expireSquares(boxes.get(0));   // what the freshness line goes by out there
             long now = System.currentTimeMillis();
             double[] cells = staleCells(boxes.get(0), false, 1, now);
             if (cells != null) {
@@ -4011,14 +4105,29 @@ public final class BlitzerDe {
         long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
         if (y1 < y0 || x1 < x0 || (y1 - y0 + 1) * (x1 - x0 + 1) > 20_000) return;
         long now = System.currentTimeMillis();
+        if (ALL_WANTED.size() > 50_000) ALL_WANTED.clear();
         for (long y = y0; y <= y1; y++) {
             for (long x = x0; x <= x1; x++) {
                 long[] c = CELLS.get(cellKey(y, x));
                 if (c == null) CELLS.put(cellKey(y, x), c = new long[5]);
+                c[2] = 0;
                 c[3] = 0;
                 c[4] = now;
+                // Everything, not only what comes and goes: fixed cameras and roadworks too, so the time the card
+                // shows afterwards is the tap's -- not a whole download of half an hour ago.
+                ALL_WANTED.put(cellKey(y, x), now);
             }
         }
+    }
+
+    /** Far out (the map goes by whole squares there): the squares of [box] wanted again, everything (the refresh button). */
+    private static void expireSquares(double[] box) {
+        long a = tile(box[0], box[1]), b = tile(box[2] - 1e-9, box[3] - 1e-9);
+        long ty0 = a >>> 32, ty1 = b >>> 32, tx0 = a & 0xffffffffL, tx1 = b & 0xffffffffL;
+        if ((ty1 - ty0 + 1) * (tx1 - tx0 + 1) > 64) return;
+        long now = System.currentTimeMillis();
+        if (TILE_WANTED.size() > 5_000) TILE_WANTED.clear();
+        for (long y = ty0; y <= ty1; y++) for (long x = tx0; x <= tx1; x++) TILE_WANTED.put(y << 32 | x, now);
     }
 
     /**
@@ -4101,8 +4210,15 @@ public final class BlitzerDe {
                     for (long x = x0; x <= x1; x++) {
                         long key = cellKey(y, x);
                         long[] c = CELLS.get(key);
-                        Long wa = WHOLE_ALL.get(key), wl = WHOLE_LIVE.get(key);
-                        long all = wa == null ? 0 : wa, any = Math.max(all, wl == null ? 0 : wl);
+                        Long wa = WHOLE_ALL.get(key), wl = WHOLE_LIVE.get(key), pa = PART_ALL.get(key), pl = PART_LIVE.get(key);
+                        long whole = wa == null ? 0 : wa, part = pa == null ? 0 : pa;
+                        long all = Math.max(whole, part);
+                        long any = Math.max(all, Math.max(wl == null ? 0 : wl, pl == null ? 0 : pl));
+                        if (part > whole) {
+                            // Refreshed, only with groups left at a very busy spot: as fresh as that answer, counted as such.
+                            partly = true;
+                            nPartly++;
+                        }
                         boolean pending = c != null && (c[2] > now || c[3] > now);
                         nCells++;
                         if (all <= 0) {

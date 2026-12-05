@@ -89,6 +89,12 @@ final class BlitzerBanner {
      * moment (or makes it pulse).
      */
     static void show(long id, String emoji, String what, String details, String speedLine, boolean tooFast, double metres, int color) {
+        show(id, emoji, what, details, speedLine, tooFast, metres, color, true);
+    }
+
+    /** As above; [loud] false: in the card only (not warned about) -- shown, but it does not spread over the screen. */
+    static void show(long id, String emoji, String what, String details, String speedLine, boolean tooFast, double metres, int color, boolean loud) {
+        aLoud = loud;
         alertOn = true;
         alertId = id;
         aEmoji = emoji == null ? "" : emoji;
@@ -567,6 +573,8 @@ final class BlitzerBanner {
     private static boolean reportOn;
     /** The warning the card last spread (or pulsed) for, and the item it shows (the actions close for a new one). */
     private static long burstFor = Long.MIN_VALUE, itemShown = Long.MIN_VALUE;
+    /** The warning shown is warned about (chime, voice ...), not in the card only. */
+    private static boolean aLoud = true;
 
     /** Draws the card from what is kept; never throws into Maps (whatever goes wrong is logged). */
     private static void render() {
@@ -673,7 +681,7 @@ final class BlitzerBanner {
         // A new warning: over the screen's width for 5 seconds, then back to its own width (or a pulse instead).
         if (alert && alertId != burstFor) {
             burstFor = alertId;
-            if (BlitzerDe.CARD_BURST) setWide(true, true);
+            if (BlitzerDe.CARD_BURST && aLoud) setWide(true, true);
             else pulse(b);
         }
         count(metres, item, last ? hStretch : 0);
@@ -1478,8 +1486,7 @@ final class BlitzerBanner {
      */
     private static void evade(Activity a, CardView b) {
         if (Gps.navigatingNow()) {
-            evadeSeen = 0;
-            if (evadeX != 0 || evadeY != 0) moveAside(b, 0, 0);
+            evadeNav(a, b);
             return;
         }
         // Not while it is moved, spread, its actions are open (they may reach over Maps' buttons for a moment), or a
@@ -1572,6 +1579,46 @@ final class BlitzerBanner {
         moveAside(b, dx, dy);
     }
 
+    /**
+     * Navigating: only Maps' green banner at the top (the next turn, lanes, "then") is kept clear -- the card goes
+     * below it, and back up when it gets short again. Maps' other buttons come and go too often there to dodge them.
+     */
+    private static void evadeNav(Activity a, CardView b) {
+        if (dragging || wide || panelOpen || covered || faded || b.getVisibility() != View.VISIBLE || !(b.getParent() instanceof View)
+                || !(b.getLayoutParams() instanceof FrameLayout.LayoutParams)) {
+            evadeSeen = 0;
+            return;
+        }
+        View parent = (View) b.getParent();
+        int pw = parent.getWidth(), ph = parent.getHeight(), h = Math.min(b.getHeight(), dp(a, 120));
+        if (pw == 0 || ph == 0 || h == 0) return;
+        obstacles(a, pw, ph);   // notes lastTopBar
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
+        int gap = dp(a, 8), dy = 0;
+        if (lastTopBar > 0 && lp.topMargin < lastTopBar + gap && lastTopBar + gap + h <= ph - dp(a, 96)) dy = lastTopBar + gap - lp.topMargin;
+        int still = dp(a, 6);
+        if (Math.abs(evadeX) < still && Math.abs(dy - evadeY) < still) {
+            evadeSeen = 0;
+            return;
+        }
+        if (evadeSeen > 0 && Math.abs(dy - evadeNextY) < still) evadeSeen++;
+        else {
+            evadeNextX = 0;
+            evadeNextY = dy;
+            evadeSeen = 1;
+        }
+        // Down at the second look (a second apart); back up only once the banner stayed short a while.
+        if (evadeSeen < (dy < evadeY ? 3 : 2)) return;
+        evadeSeen = 0;
+        moveAside(b, 0, dy);
+    }
+
+    /**
+     * The bottom of a bar as wide as the screen at its top (navigation's green banner, the directions' from-and-to
+     * panel), found by the last look at Maps' screen; 0: none. The card keeps below it.
+     */
+    private static int lastTopBar;
+
     /** No room for the card above Maps' sheet: it is out of sight (rendered invisible) until there is again. */
     private static boolean tucked;
 
@@ -1615,6 +1662,7 @@ final class BlitzerBanner {
     private static List<android.graphics.Rect> obstacles(Activity a, int pw, int ph) {
         List<android.graphics.Rect> out = new ArrayList<>();
         lastSheet = 0;
+        lastTopBar = 0;
         lastSheetAt = SystemClock.uptimeMillis();
         walkW = pw;
         walkH = ph;
@@ -1653,6 +1701,13 @@ final class BlitzerBanner {
             int top = XY[1];
             if (top + h >= walkH - 4 && top > walkH * 0.12f && top < walkH - dp(v.getContext(), 40)) {
                 if (lastSheet == 0 || top < lastSheet) lastSheet = top;
+                return;
+            }
+            // A bar across the top (navigation's green banner, the directions' panel): an obstacle as wide as it is --
+            // too large to count as one of Maps' buttons, it used to be ignored and the card sat on it.
+            if (top <= walkH * 0.15f && top + h <= walkH * 0.6f && h >= dp(v.getContext(), 40)) {
+                lastTopBar = Math.max(lastTopBar, top + h);
+                out.add(new android.graphics.Rect(XY[0], top, XY[0] + w, top + h));
                 return;
             }
         }

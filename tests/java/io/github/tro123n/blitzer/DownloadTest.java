@@ -217,7 +217,8 @@ public class DownloadTest {
         int before = URLS.size();
         main(BlitzerDe::refreshNow); settle();
         Set<String> now = stored(lat - hs, lng - hw, lat + hs, lng + hw);
-        check("live refresh took " + (URLS.size() - before) + " requests", URLS.size() - before <= 6);
+        // The button refreshes everything in view (fixed cameras and roadworks too), not only what comes and goes.
+        check("refresh (everything in view) took " + (URLS.size() - before) + " requests", URLS.size() - before <= 30);
         check("gone camera removed", !now.contains("1:" + goneCam.get("id")));
         check("old jam removed, moved jam shows", !now.contains("20:888") && now.contains("20:889"));
         check("new closure shows", now.contains("closure:" + (long) ("Duisburg_X_fwd".hashCode())) || now.stream().anyMatch(x -> x.startsWith("closure:")));
@@ -245,6 +246,12 @@ public class DownloadTest {
         for (Map.Entry<Long, Long> e : wholeAll.entrySet()) e.setValue(System.currentTimeMillis() - 30 * 60_000L);
         main(() -> f[0] = BlitzerDe.freshness());
         check("everything else overdue: not \"aktuell\" (" + f[0][0] + ")", f[0][0] != BlitzerDe.FRESH_NOW);
+        // The refresh button then: everything is asked for again -- afterwards the time is the tap's, not half an hour ago.
+        long tap = System.currentTimeMillis();
+        main(BlitzerDe::refreshNow); settle();
+        main(() -> f[0] = BlitzerDe.freshness());
+        check("refreshed after half an hour: fresh, not the old time (" + f[0][0] + ", " + (f[0][1] - tap) + " ms)",
+                (f[0][0] == BlitzerDe.FRESH_NOW || f[0][0] == BlitzerDe.FRESH_OLDER) && f[0][1] >= tap - 1000);
         wholeAll.clear(); wholeAll.putAll(keepAll); wholeLive.clear(); wholeLive.putAll(keepLive);
 
         // Offline: a refresh fails -- never "aktuell", and no "refreshed".

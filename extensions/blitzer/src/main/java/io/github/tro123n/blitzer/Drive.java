@@ -139,6 +139,26 @@ final class Drive {
         start(BlitzerBanner.mapsNow(), BlitzerDe.t("🚗 Fahrmodus an (ab 20 km/h)", "🚗 Drive mode on (from 20 km/h)"));
     }
 
+    private static long earlyAt;
+
+    /**
+     * Each fix while the automatic mode is not on yet but you move (about 9 km/h on): the roads around and ahead are
+     * loaded beforehand, so the way and its blue line are there the moment it starts at 20 km/h -- not only after
+     * OpenStreetMap answered, half a kilometre further on (or not at all, in a dead spot).
+     */
+    static void early(Location l, float mps) {
+        if (!AUTO || !ENABLED || !BlitzerDe.ON || on || heldOff || l == null || mps < 2.5f || Gps.navigatingNow()) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now - earlyAt < 15_000) return;
+        earlyAt = now;
+        double heading = l.hasBearing() ? l.getBearing() : Double.NaN;
+        try {
+            Roads.need(wanted(l.getLatitude(), l.getLongitude(), heading, mps), l.getLatitude(), l.getLongitude());
+        } catch (Throwable t) {
+            BlitzerDe.log("drive mode: roads ahead " + t);
+        }
+    }
+
     static void start(Activity a) {
         start(a, BlitzerDe.t("🚗 Fahrmodus an – Blitzer auf deinem Weg, ohne Route", "🚗 Drive mode on – cameras on your way, no route needed"));
     }
@@ -247,6 +267,8 @@ final class Drive {
     // ---- the map follows you --------------------------------------------------------------------------
 
     private static long followedAt;
+    /** Times asked in a row while the map stayed OFF. */
+    private static int followTries;
     /** Switched on just now (or Maps in front again): the map is put on you at once. */
     private static boolean followFirst;
 
@@ -286,15 +308,18 @@ final class Drive {
         String mode = Follow.modeNow();
         if (mode == null || !"OFF".equals(mode)) {
             followFirst = false;
+            followTries = 0;
             return;
         }
         long now = SystemClock.uptimeMillis();
         // A finger on the map lately, or Maps' list half up (search results, a place): you are looking elsewhere.
         boolean touched = now - BlitzerBanner.mapTouchedAt() < 10_000 || BlitzerBanner.sheetUpNow();
         boolean due = (followFirst && !BlitzerBanner.sheetUpNow()) || (!touched && BlitzerWarn.speed() > 10);
-        if (!due || now - followedAt < 3000) return;
+        // Asked a few times and the map still does not follow (no position in Maps yet, say): every 30 s then.
+        if (!due || now - followedAt < (followTries >= 3 ? 30_000 : 3000)) return;
         followFirst = false;
         followedAt = now;
+        followTries++;
         if (Follow.followNow()) {
             BlitzerDe.log("drive mode: the map follows you again");
             if (Trace.on()) Trace.event("Fahrmodus: Karte folgt wieder (Maps-Tracking an)");

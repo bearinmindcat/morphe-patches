@@ -3,6 +3,7 @@ package io.github.tro123n.blitzer;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -101,6 +102,14 @@ public final class BlitzerLines {
         return onMap() && !broken && labels.get() != null;
     }
 
+    /**
+     * The same for the drive mode's line: only a crash while drawing stops it (crashed) -- not a closure line that
+     * failed once (broken), which used to take the blue line with it for the rest of the run.
+     */
+    private static boolean driveMapReady() {
+        return onMap() && !crashed && labels.get() != null;
+    }
+
     /** Blitzer.de's look: red edges, a light red middle, a thin red line in the middle; widths in dp by zoom. */
     private static final int OUTER = 0xFFE91D40, FILL = 0xFFFF9DA4, CENTER = 0xFFD7193D;
     private static final int[] ZOOMS = {0, 11, 14, 16, 18};
@@ -118,6 +127,10 @@ public final class BlitzerLines {
     /** Closure id -> drawn line. Main thread only. */
     private static final Map<Long, Object> DRAWN = new HashMap<>();
     private static volatile boolean broken, guardChecked;
+    /** Maps went down while lines were being drawn (the guard): no lines at all this run. */
+    private static volatile boolean crashed;
+    /** Lines drawn this run with the guard set: only the first few -- a drawing that crashes Maps does so at once. */
+    private static int guardedDraws;
     private static String problem = "";
 
     /** From the patched helper constructor (any kind): what Maps makes its line helpers of -- the latest wins. */
@@ -193,7 +206,7 @@ public final class BlitzerLines {
         List<BlitzerDe.Cam> fresh = new ArrayList<>();
         for (BlitzerDe.Cam cam : want.values()) if (!DRAWN.containsKey(cam.id)) fresh.add(cam);
         if (fresh.isEmpty()) return;
-        if (c != null) setGuard(c, true);
+        boolean guarded1 = guardOn(c);
         for (BlitzerDe.Cam cam : fresh) {
             double[] p = BlitzerDe.decodePolyline(cam.line);
             if (p.length < 4) continue;
@@ -203,7 +216,7 @@ public final class BlitzerLines {
             if (handle != null) DRAWN.put(cam.id, handle);
         }
         problem = "";
-        if (c != null) MAIN.postDelayed(() -> setGuard(c, false), GUARD_MS);
+        if (guarded1) MAIN.postDelayed(() -> setGuard(c, false), GUARD_MS);
     }
 
     /** The closures near the view drawn by Maps' map engine itself, one line group each, in Blitzer.de's look. */
@@ -224,12 +237,12 @@ public final class BlitzerLines {
             it.remove();
         }
         int made = 0;
-        boolean guarded = false;
+        boolean tried = false, guarded = false;
         for (BlitzerDe.Cam cam : want.values()) {
             if (DRAWN.containsKey(cam.id)) continue;
-            if (!guarded && c != null) {
-                setGuard(c, true);
-                guarded = true;
+            if (!tried) {
+                tried = true;
+                guarded = guardOn(c);
             }
             double[] p = BlitzerDe.decodePolyline(cam.line);
             if (p.length < 4) continue;
@@ -277,7 +290,12 @@ public final class BlitzerLines {
     private static double[] driveDrawn;
     private static String driveKey = "";
     private static final java.util.Set<Integer> driveStyled = new java.util.HashSet<>();
-    private static boolean driveBroken;
+    /**
+     * Failed drawings of the drive mode's line in a row, and when the last was: tried again after a pause (a map just
+     * being made anew, say) -- no longer off for the rest of the run after one error.
+     */
+    private static int driveFails;
+    private static long driveFailAt;
 
     /** Draws the drive mode's way ahead anew when it changed, takes it off when there is none. Main thread. */
     static void updateDrive() {
@@ -285,12 +303,18 @@ public final class BlitzerLines {
             MAIN.post(BlitzerLines::updateDrive);
             return;
         }
+        // After a failure: again after 2, 4, 8 ... up to 60 s (each fix asks; a new line need not wait for that).
+        if (driveFails > 0 && SystemClock.uptimeMillis() - driveFailAt < Math.min(60_000L, 2000L << Math.min(5, driveFails - 1))) return;
         try {
             updateDriveNow();
         } catch (Throwable t) {
-            driveBroken = true;
-            BlitzerDe.log("drive line: " + t);
-            eraseDrive();
+            driveFails++;
+            driveFailAt = SystemClock.uptimeMillis();
+            BlitzerDe.log("drive line: " + t + " (" + driveFails + " in a row, tried again soon)");
+            try {
+                eraseDrive();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -355,7 +379,7 @@ public final class BlitzerLines {
     }
 
     private static void updateDriveNow() {
-        double[] line = hooked() && !broken && !driveBroken && Drive.LINE && BlitzerDe.ON ? Drive.line() : null;
+        double[] line = hooked() && !crashed && Drive.LINE && BlitzerDe.ON ? Drive.line() : null;
         if (line == null || line.length < 4) {
             eraseDrive();
             return;
@@ -377,17 +401,18 @@ public final class BlitzerLines {
             }
         }
         // The same line on the same map: nothing to do (a new map took the old line with it).
-        boolean sameMap = onMapReady() ? driveOwner == labels.get() : driveOwner == helper && helperA == argA.get() && helperB == argB.get();
+        boolean sameMap = driveMapReady() ? driveOwner == labels.get() : driveOwner == helper && helperA == argA.get() && helperB == argB.get();
         if (line == driveDrawn && key.toString().equals(driveKey) && sameMap) return;
         Context c = App.context();
         if (!guardChecked && c != null) checkGuard(c);
-        if (broken) {
+        if (crashed) {
             eraseDrive();
             return;
         }
+        boolean guarded = false;
         List<Object> handles = new ArrayList<>();
         Object owner;
-        if (onMapReady()) {
+        if (driveMapReady()) {
             Object manager = labels.get();
             ensureOwnHelper();
             if (driveStyled.add(DRIVE_KEY)) {
@@ -412,7 +437,7 @@ public final class BlitzerLines {
                     driveStyled.add(sKey);
                 }
             }
-            if (c != null) setGuard(c, true);
+            if (guardOn(c)) guarded = true;
             Object group = group(manager);
             add(ownHelper, group, line(points(line)), DRIVE_KEY);
             // Over the blue line: the last metres before each camera in the route's colour.
@@ -429,7 +454,7 @@ public final class BlitzerLines {
                 helperB = b;
                 if (helper == null) throw new IllegalStateException("no line helper");
             }
-            if (c != null) setGuard(c, true);
+            if (guardOn(c)) guarded = true;
             handles.add(draw(helper, line(points(line)), DRIVE_COLOUR));
             for (double[] p : pieces) handles.add(draw(helper, line(points(p)), colour));
             owner = helper;
@@ -440,7 +465,8 @@ public final class BlitzerLines {
         driveOwner = owner;
         driveDrawn = line;
         driveKey = key.toString();
-        if (c != null) MAIN.postDelayed(() -> setGuard(c, false), GUARD_MS);
+        driveFails = 0;
+        if (guarded) MAIN.postDelayed(() -> setGuard(c, false), GUARD_MS);
     }
 
     private static List<Object> points(double[] line) {
@@ -466,6 +492,16 @@ public final class BlitzerLines {
             } catch (Throwable ignored) {
             }
         }
+    }
+
+    /** For the diagnosis: how the drive mode's blue line stands. */
+    static String driveState() {
+        if (!hooked()) return BlitzerDe.t("Maps' Linien nicht gefunden", "Maps' lines not found");
+        if (crashed) return BlitzerDe.t("aus (Absturz beim Zeichnen)", "off (a crash while drawing)");
+        if (driveFails > 0) return BlitzerDe.f("Fehler (%s×), neuer Versuch", "error (%s×), trying again", driveFails);
+        if (!driveHandles.isEmpty()) return BlitzerDe.t("gezeichnet", "drawn");
+        if (!driveMapReady() && (argA.get() == null || argB.get() == null)) return BlitzerDe.t("wartet auf Maps' Karte", "waiting for Maps' map");
+        return BlitzerDe.t("keine (kein Weg)", "none (no way)");
     }
 
     /** For the recording: how the lines are drawn. */
@@ -502,6 +538,18 @@ public final class BlitzerLines {
         return new File(c.getFilesDir(), "blitzer_lines_drawing");
     }
 
+    /**
+     * The guard set for a drawing about to happen: only for the first few of a run and only with Maps on the screen.
+     * Set for every redraw of the drive mode's line (every few hundred metres), Maps closed or killed in the background
+     * while driving looked like a crash -- and the next run drew no lines, the blue one included.
+     */
+    private static boolean guardOn(Context c) {
+        if (c == null || guardedDraws >= 3 || Gps.resumedCount() == 0) return false;
+        guardedDraws++;
+        setGuard(c, true);
+        return true;
+    }
+
     private static void setGuard(Context c, boolean on) {
         try {
             File f = guard(c);
@@ -528,6 +576,7 @@ public final class BlitzerLines {
         int hits = BlitzerDe.prefs(c).getInt(KEY_GUARD_HITS, 0) + 1;
         BlitzerDe.prefs(c).edit().putInt(KEY_GUARD_HITS, hits).apply();
         broken = true;
+        crashed = true;
         if (hits >= 3) {
             BlitzerDe.prefs(c).edit().remove(KEY_GUARD_HITS).apply();
             BlitzerDe.setPref(c, BlitzerDe.KEY_CLOSURE_LINES, false);

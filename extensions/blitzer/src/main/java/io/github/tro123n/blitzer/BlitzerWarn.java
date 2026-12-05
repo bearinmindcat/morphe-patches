@@ -159,6 +159,7 @@ final class BlitzerWarn {
         boolean measured = l.hasSpeed() && android.location.LocationManager.GPS_PROVIDER.equals(l.getProvider())
                 && (!l.hasAccuracy() || l.getAccuracy() <= 30f);
         Drive.speed(measured ? l.getSpeed() : 0f);
+        if (measured) Drive.early(l, l.getSpeed());
         // Every fix, also slow or muted: below 20 km/h it stops leaving cameras out (a jumping position is no speed).
         Direction.fix(l, measured ? l.getSpeed() : 0f, heading);
         if (speed >= 3f) {
@@ -205,9 +206,12 @@ final class BlitzerWarn {
         BlitzerDe.Cam cam = hit.cam;
         lastCam = cam;
         lastMetres = hit.metres;
+        // In the card only (the setting "Warnen" off for its kind): shown there silently -- no chime, voice,
+        // flashing, vibration, glow or notification.
+        boolean loud = BlitzerDe.warnable(cam);
         String icon = BlitzerDe.emojiOf(cam), what = BlitzerDe.title(cam);
         int color = color(cam);
-        badge(cam, icon, hit, color);
+        badge(cam, icon, hit, color, loud);
         // Further ahead than the warning distance: the badge only.
         if (hit.metres > reachFor(cam, reach)) {
             sectionOrHideCard();
@@ -240,8 +244,8 @@ final class BlitzerWarn {
             tooFast = cam.vmax > 0 && speedKmh > cam.vmax;
         }
         if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "warning: %s %.0f m, on route %s", what, hit.metres, hit.onRoute));
-        if (BlitzerDe.CARD) BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color);
-        else if (!showSection()) BlitzerBanner.hide();
+        BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color, loud);
+        if (!loud) return;   // the card only
         String distance = BlitzerDe.distance(hit.metres);
         if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(cam.id, icon + " " + what, distance + " · " + more);
         long now = SystemClock.elapsedRealtime();
@@ -313,7 +317,7 @@ final class BlitzerWarn {
      * The badge (top right): the next camera on the route and the metres to it, in colour over the last stretch,
      * where the screen's edges glow too until it is passed.
      */
-    private static void badge(BlitzerDe.Cam cam, String icon, Hit hit, int color) {
+    private static void badge(BlitzerDe.Cam cam, String icon, Hit hit, int color, boolean loud) {
         boolean here = hit.onRoute || BlitzerDe.BADGE_FREE;
         int stretch = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
         int stretchColor = BlitzerDe.STRETCH_COLORS[BlitzerDe.STRETCH_COLOR];
@@ -323,7 +327,8 @@ final class BlitzerWarn {
         } else {
             BlitzerBanner.badgeHide();
         }
-        BlitzerBanner.glow(BlitzerDe.GLOW && here && stretch > 0 && hit.metres <= stretch, stretchColor);
+        // The glowing edges are a warning: not for what is in the card only.
+        BlitzerBanner.glow(loud && BlitzerDe.GLOW && here && stretch > 0 && hit.metres <= stretch, stretchColor);
     }
 
     /** Main thread: nothing ahead (any more). */
@@ -363,7 +368,7 @@ final class BlitzerWarn {
             double d = e.getValue() - at;
             if (d <= 0 || d > 2000) continue;
             BlitzerDe.Cam c = r.cams.get(e.getKey());
-            if (c != null && c.hazard() && BlitzerDe.warnable(c) && !muted(c) && !dismissed(c)) n++;
+            if (c != null && c.hazard() && BlitzerDe.carded(c) && !muted(c) && !dismissed(c)) n++;
         }
         return n;
     }
@@ -510,7 +515,7 @@ final class BlitzerWarn {
             double ahead = e.getValue() - here;
             if (ahead <= 5) continue;
             BlitzerDe.Cam cam = r.cams.get(e.getKey());
-            if (cam == null || ahead > reachFor(cam, reach) + slack || !BlitzerDe.warnable(cam) || muted(cam) || dismissed(cam)) continue;
+            if (cam == null || ahead > reachFor(cam, reach) + slack || !BlitzerDe.carded(cam) || muted(cam) || dismissed(cam)) continue;
             if (Direction.active() && Direction.otherSide(cam, bearingAt(r, e.getValue()))) {
                 otherSide(cam);
                 continue;
@@ -592,7 +597,7 @@ final class BlitzerWarn {
         double bestD = Double.MAX_VALUE;
         for (BlitzerDe.Cam cam : BlitzerDe.near(l.getLatitude(), l.getLongitude())) {
             // A closure is a route's matter: without a route chosen it never comes up (only on the route's warnings).
-            if ("closure".equals(cam.code) || !BlitzerDe.warnable(cam) || muted(cam) || dismissed(cam)) continue;
+            if ("closure".equals(cam.code) || !BlitzerDe.carded(cam) || muted(cam) || dismissed(cam)) continue;
             Location.distanceBetween(l.getLatitude(), l.getLongitude(), cam.lat, cam.lng, result);
             double d = result[0];
             if (d > reachFor(cam, reach) || d < 10 || d >= bestD) continue;
@@ -822,13 +827,21 @@ final class BlitzerWarn {
             if (n < 3) return;
             p.edit().putBoolean(asked, true).apply();
             String kind = BlitzerDe.groupName(cam.group);
+            // Warned about: the warning goes (the card keeps it, silently). In the card only: out of the card too.
+            boolean loud = BlitzerDe.warnable(cam);
             new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle(BlitzerDe.t("Mitgelernt", "Learnt"))
-                    .setMessage(BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Vor dieser Art nicht mehr warnen? "
-                                    + "Auf der Karte bleiben sie; wieder an unter 📷 Blitzer bzw. ⚠️ Gefahren.",
-                            "You dismissed \"%1$s\" %2$s times now. Stop warning about this kind? They stay on the map; "
-                                    + "on again under 📷 Cameras or ⚠️ Hazards.", kind, n))
-                    .setPositiveButton(BlitzerDe.t("Nicht mehr warnen", "Stop warning"), (d, w) -> stopWarning(a, cam))
+                    .setMessage(loud
+                            ? BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Davor nicht mehr warnen (kein Ton, keine Ansage)? "
+                                    + "Im Kästchen und auf der Karte bleiben sie; ändern unter „Was wo erscheint“.",
+                            "You dismissed \"%1$s\" %2$s times now. Stop warning about it (no chime, no voice)? "
+                                    + "It stays in the card and on the map; change it under \"What shows where\".", kind, n)
+                            : BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Nicht mehr im Kästchen zeigen? "
+                                    + "Auf der Karte bleiben sie; ändern unter „Was wo erscheint“.",
+                            "You dismissed \"%1$s\" %2$s times now. Stop showing it in the card? "
+                                    + "It stays on the map; change it under \"What shows where\".", kind, n))
+                    .setPositiveButton(loud ? BlitzerDe.t("Nicht mehr warnen", "Stop warning") : BlitzerDe.t("Nicht mehr im Kästchen", "Not in the card"),
+                            (d, w) -> stopWarning(a, cam, loud))
                     .setNegativeButton(BlitzerDe.t("Weiter warnen", "Keep warning"), null)
                     .show();
         } catch (Throwable t) {
@@ -836,17 +849,17 @@ final class BlitzerWarn {
         }
     }
 
-    /** No more warnings about [cam]'s kind (the camera kinds' list, or the hazards' own list of kinds not warned about). */
-    private static void stopWarning(android.content.Context c, BlitzerDe.Cam cam) {
-        if (cam.hazard()) {
-            int bit = 1 << (cam.group - 100);
-            BlitzerDe.prefs(c).edit().putInt(BlitzerDe.KEY_HAZARD_NOWARN, BlitzerDe.prefs(c).getInt(BlitzerDe.KEY_HAZARD_NOWARN, 0) | bit).commit();
-        } else {
-            int mask = BlitzerDe.mask(c, BlitzerDe.KEY_WARN_KINDS, BlitzerDe.SHOW_ALL, BlitzerDe.SHOW_ALL) & ~(1 << cam.group);
-            BlitzerDe.prefs(c).edit().putInt(BlitzerDe.KEY_WARN_KINDS, mask).commit();
-        }
-        BlitzerDe.log("learnt: no more warnings about " + BlitzerDe.groupName(cam.group));
-        BlitzerDe.settingsChanged(c);
+    /**
+     * [cam]'s kind no longer warned about ([loud]), else no longer in the card -- in the settings themselves ("Was wo
+     * erscheint"), so what was learnt is what the settings show, nowhere else.
+     */
+    private static void stopWarning(android.content.Context c, BlitzerDe.Cam cam, boolean loud) {
+        boolean hazards = cam.hazard();
+        int bit = 1 << (hazards ? cam.group - 100 : cam.group);
+        int level = loud ? 2 : 1;
+        int[] m = BlitzerDe.levels(c, hazards);
+        BlitzerDe.setLevel(c, hazards, level, m[level] & ~bit);
+        BlitzerDe.log("learnt: " + BlitzerDe.groupName(cam.group) + (loud ? " no longer warned about" : " no longer in the card"));
     }
 
     // ---- muting ------------------------------------------------------------------------------
