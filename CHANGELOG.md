@@ -1,3 +1,9 @@
+## [2.22.4](https://github.com/tro123N/morphe-patches/compare/v2.22.3...v2.22.4) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Maps' runde Knöpfe rechts öffnen nie Pin-Infos ([c222d1f](https://github.com/tro123N/morphe-patches/commit/c222d1fbcc1b6e7e78604e21ced6ddc27676ba3c))
+
 ## [2.22.3](https://github.com/tro123N/morphe-patches/compare/v2.22.2...v2.22.3) (2026-12-05)
 
 ### 🐛 Bug Fixes
