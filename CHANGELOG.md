@@ -1,3 +1,9 @@
+## [2.22.2](https://github.com/tro123N/morphe-patches/compare/v2.22.1...v2.22.2) (2026-12-05)
+
+### 🐛 Bug Fixes
+
+* Fahrmodus standardmäßig ohne extra Knopf – nur im Kästchen unter Aktionen ([6e63a80](https://github.com/tro123N/morphe-patches/commit/6e63a80181f8f4c7e60218bced8aebb6191cd074))
+
 ## [2.22.1](https://github.com/tro123N/morphe-patches/compare/v2.22.0...v2.22.1) (2026-12-05)
 
 ### 🐛 Bug Fixes
