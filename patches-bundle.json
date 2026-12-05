@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-05T06:14:11",
-  "description": "## [2.21.0](https://github.com/tro123N/morphe-patches/compare/v2.20.2...v2.21.0) (2026-12-05)\n\n### ✨ New Features\n\n* Karte/Kästchen/Warnen je Art, Gefahren auf einer Seite, echtes Neuladen, Fahrmodus-Linie und Mitführen robuster ([26e86dc](https://github.com/tro123N/morphe-patches/commit/26e86dc3bb974821b7ce487f6f670042095e3094))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.21.0/patches-2.21.0.mpp",
+  "created_at": "2026-12-05T15:11:26",
+  "description": "## [2.22.0](https://github.com/tro123N/morphe-patches/compare/v2.21.0...v2.22.0) (2026-12-05)\n\n### ✨ New Features\n\n* angetippte Route zählt, Einrichtungs-Assistent beim ersten Start ([35c7b5f](https://github.com/tro123N/morphe-patches/commit/35c7b5f1d553a4eb4f9c97c86495fb1716d648e6))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.22.0/patches-2.22.0.mpp",
   "signature_download_url": "",
-  "version": "2.21.0"
+  "version": "2.22.0"
 }

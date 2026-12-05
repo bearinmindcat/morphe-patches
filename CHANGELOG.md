@@ -1,3 +1,9 @@
+## [2.22.0](https://github.com/tro123N/morphe-patches/compare/v2.21.0...v2.22.0) (2026-12-05)
+
+### ✨ New Features
+
+* angetippte Route zählt, Einrichtungs-Assistent beim ersten Start ([35c7b5f](https://github.com/tro123N/morphe-patches/commit/35c7b5f1d553a4eb4f9c97c86495fb1716d648e6))
+
 ## [2.21.0](https://github.com/tro123N/morphe-patches/compare/v2.20.2...v2.21.0) (2026-12-05)
 
 ### ✨ New Features
