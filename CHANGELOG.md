@@ -1,3 +1,13 @@
+## [2.28.0](https://github.com/tro123N/morphe-patches/compare/v2.27.0...v2.28.0) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* sync takes only the files bearinmind's Maps patches use ([13b6001](https://github.com/tro123N/morphe-patches/commit/13b6001ed9a7027aab8043dede18b4e857dcfc0b))
+
+### ✨ New Features
+
+* bearinmind's Google Maps patches in this bundle, synced daily; own bundle icon ([e15ed6c](https://github.com/tro123N/morphe-patches/commit/e15ed6cf4de39f6afbbfa1576c24c99fa564961b))
+
 ## [2.27.0](https://github.com/tro123N/morphe-patches/compare/v2.26.3...v2.27.0) (2026-12-06)
 
 ### ✨ New Features
