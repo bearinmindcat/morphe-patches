@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-06T09:48:17",
-  "description": "## [2.26.3](https://github.com/tro123N/morphe-patches/compare/v2.26.2...v2.26.3) (2026-12-06)\n\n### 🐛 Bug Fixes\n\n* Routenkasten zeigt Route 1, zählt erst nach dem Laden; Blitzer-Pins in der Navigation größer ([b76fc72](https://github.com/tro123N/morphe-patches/commit/b76fc724beebf0c06a1396787f8d14172caeadfd))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.26.3/patches-2.26.3.mpp",
+  "created_at": "2026-12-06T10:06:12",
+  "description": "## [2.27.0](https://github.com/tro123N/morphe-patches/compare/v2.26.3...v2.27.0) (2026-12-06)\n\n### ✨ New Features\n\n* Fahrmodus als Navigation ohne Ziel (wählbar) ([da3ad4c](https://github.com/tro123N/morphe-patches/commit/da3ad4cb6c8b9af7d3e84f4607ac30332938b598))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.27.0/patches-2.27.0.mpp",
   "signature_download_url": "",
-  "version": "2.26.3"
+  "version": "2.27.0"
 }

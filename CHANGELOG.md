@@ -1,3 +1,9 @@
+## [2.27.0](https://github.com/tro123N/morphe-patches/compare/v2.26.3...v2.27.0) (2026-12-06)
+
+### ✨ New Features
+
+* Fahrmodus als Navigation ohne Ziel (wählbar) ([da3ad4c](https://github.com/tro123N/morphe-patches/commit/da3ad4cb6c8b9af7d3e84f4607ac30332938b598))
+
 ## [2.26.3](https://github.com/tro123N/morphe-patches/compare/v2.26.2...v2.26.3) (2026-12-06)
 
 ### 🐛 Bug Fixes
