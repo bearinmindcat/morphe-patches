@@ -1,3 +1,9 @@
+## [2.25.0](https://github.com/tro123N/morphe-patches/compare/v2.24.0...v2.25.0) (2026-12-06)
+
+### ✨ New Features
+
+* Blitzer.de in bearinmind's Customization screen, OSM speed limit sign, OSM camera direction, test warning, update check, settings backup ([2e79a4c](https://github.com/tro123N/morphe-patches/commit/2e79a4c7f721e8164249b3c3b396ffc43309225f))
+
 ## [2.24.0](https://github.com/tro123N/morphe-patches/compare/v2.23.1...v2.24.0) (2026-12-05)
 
 ### ✨ New Features
