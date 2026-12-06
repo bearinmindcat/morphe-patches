@@ -1,3 +1,9 @@
+## [2.26.1](https://github.com/tro123N/morphe-patches/compare/v2.26.0...v2.26.1) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* Maps' Tempolimit nicht mehr ohne Navigation erzwungen; Zustand von Maps' Tempolimit-Schild im Protokoll ([a09057d](https://github.com/tro123N/morphe-patches/commit/a09057d7589b9633a3bd064fec484c0cafd84dd9))
+
 ## [2.26.0](https://github.com/tro123N/morphe-patches/compare/v2.25.1...v2.26.0) (2026-12-06)
 
 ### ✨ New Features
