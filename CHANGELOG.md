@@ -1,3 +1,9 @@
+## [2.29.0](https://github.com/tro123N/morphe-patches/compare/v2.28.0...v2.29.0) (2026-12-06)
+
+### ✨ New Features
+
+* the card looks and behaves like a part of Google Maps ([034e46d](https://github.com/tro123N/morphe-patches/commit/034e46d0be60ab2a0192e47c119a6e138c0da9ff))
+
 ## [2.28.0](https://github.com/tro123N/morphe-patches/compare/v2.27.0...v2.28.0) (2026-12-06)
 
 ### 🐛 Bug Fixes

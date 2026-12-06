@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-06T11:04:18",
-  "description": "## [2.28.0](https://github.com/tro123N/morphe-patches/compare/v2.27.0...v2.28.0) (2026-12-06)\n\n### 🐛 Bug Fixes\n\n* sync takes only the files bearinmind's Maps patches use ([13b6001](https://github.com/tro123N/morphe-patches/commit/13b6001ed9a7027aab8043dede18b4e857dcfc0b))\n\n### ✨ New Features\n\n* bearinmind's Google Maps patches in this bundle, synced daily; own bundle icon ([e15ed6c](https://github.com/tro123N/morphe-patches/commit/e15ed6cf4de39f6afbbfa1576c24c99fa564961b))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.28.0/patches-2.28.0.mpp",
+  "created_at": "2026-12-06T20:32:33",
+  "description": "## [2.29.0](https://github.com/tro123N/morphe-patches/compare/v2.28.0...v2.29.0) (2026-12-06)\n\n### ✨ New Features\n\n* the card looks and behaves like a part of Google Maps ([034e46d](https://github.com/tro123N/morphe-patches/commit/034e46d0be60ab2a0192e47c119a6e138c0da9ff))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.29.0/patches-2.29.0.mpp",
   "signature_download_url": "",
-  "version": "2.28.0"
+  "version": "2.29.0"
 }
