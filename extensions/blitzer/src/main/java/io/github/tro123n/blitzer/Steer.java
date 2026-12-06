@@ -410,7 +410,7 @@ public final class Steer {
                 armed = null;
                 return list;
             }
-            if (reroute) android.util.Log.i("Blitzer", "steer: " + points.size() + " pass-through points kept for navigation");
+            if (reroute) BlitzerDe.log("steer: " + points.size() + " pass-through points kept for navigation");
             // A trip with stops is never steered; Maps' own requests often fill the waypoints in later.
             List<?> waypoints = waypoints(request);
             if (debug()) android.util.Log.d("Blitzer", "steer: request mode " + requestMode(request) + ", "
@@ -455,7 +455,7 @@ public final class Steer {
         Trip again = restartTrip;
         boolean restarting = again != null && System.currentTimeMillis() < restartUntil + 60_000;
         navTrip = on ? (restarting ? again : steered) : null;
-        if (on && navTrip != null) android.util.Log.i("Blitzer", "steer: navigating the steered route, " + navTrip.asked.size() + " points");
+        if (on && navTrip != null) BlitzerDe.log("steer: navigating the steered route, " + navTrip.asked.size() + " points");
     }
 
     /**
@@ -533,6 +533,16 @@ public final class Steer {
 
     /** From the directions screen, as it starts its request session [s] (prefetched directions too). */
     public static void session(Object s) {
+        BlitzerDe.log("steer: directions screen asks for routes" + (on() ? " (steering on)" : ""));
+        final long at = System.currentTimeMillis();
+        sessionAt = at;
+        answered = false;
+        MAIN.postDelayed(() -> {
+            if (sessionAt == at && !answered) {
+                BlitzerDe.log("steer: no answer 20 s after the directions screen asked; steering " + on() + ", points "
+                        + (armed != null) + ", trip " + (current != null) + ", performance " + Perf.state());
+            }
+        }, 20_000);
         session = new java.lang.ref.WeakReference<>(s);
         primary = 0;   // a new directions screen: Google's first route until you tap another
         usePrefetched();
@@ -577,9 +587,28 @@ public final class Steer {
         }
     }
 
+    /** When the last directions screen asked, and whether an answer came since (for the log: a route that never loads). */
+    private static volatile long sessionAt;
+    private static volatile boolean answered;
+
     /** From the directions fetcher: Google's answer [response] to [request]. */
     public static void response(Object f, Object request, Object response) {
         Hooks.used(Hooks.DIRECTIONS);
+        long t0 = android.os.SystemClock.uptimeMillis();
+        try {
+            responseNow(request, response);
+        } finally {
+            long took = android.os.SystemClock.uptimeMillis() - t0;
+            if (!answered || took > 150) {
+                answered = true;
+                BlitzerDe.log("steer: answer " + (response == null ? "empty" : "with trips") + " after "
+                        + (sessionAt > 0 ? (System.currentTimeMillis() - sessionAt) + " ms" : "?") + ", ours took " + took + " ms on "
+                        + Thread.currentThread().getName());
+            }
+        }
+    }
+
+    private static void responseNow(Object request, Object response) {
         try {
             if (response == null) return;
             int[] n = counts(request);
@@ -649,7 +678,7 @@ public final class Steer {
                 List<double[]> asked = current != null ? current.asked : debugVias();
                 StringBuilder d = new StringBuilder();
                 if (asked != null) for (double[] p : asked) d.append(Math.round(distanceToLine(p[0], p[1], route))).append(" m ");
-                android.util.Log.i("Blitzer", "steer: driving route passes its points at " + d);
+                BlitzerDe.log("steer: driving route passes its points at " + d);
             }
             final double[] google = route;
             final boolean steered = withPoints;
@@ -710,7 +739,7 @@ public final class Steer {
         List<Camera> cams = obstacles(google, forced);
         if (cams == null) return;
         List<Camera> hits = onRoute(google, cams);
-        android.util.Log.i("Blitzer", "steer: Google's route " + key + " passes " + hits.size() + " Flock cameras");
+        BlitzerDe.log("steer: Google's route " + key + " passes " + hits.size() + " Flock cameras");
         if (forced) BlitzerDe.log("steer: button, " + hits.size() + " points of closures on the route");
         if (hits.isEmpty()) {
             tellOnce(key, say("No " + plural() + " on this route", "Keine " + whatDe(true) + " auf dieser Route"));
@@ -768,10 +797,10 @@ public final class Steer {
         List<Camera> cams = obstacles(google, t.forced);
         if (cams == null) return;
         List<Camera> hits = onRoute(google, cams);
-        android.util.Log.i("Blitzer", "steer: steered route passes " + hits.size() + " Flock cameras (round " + t.rounds + ", was " + t.before + ")");
+        BlitzerDe.log("steer: steered route passes " + hits.size() + " Flock cameras (round " + t.rounds + ", was " + t.before + ")");
         boolean lastRound = t.clean == null || t.rounds >= 2 || Gps.navigatingNow();
         double steeredLength = length(google);
-        android.util.Log.i("Blitzer", String.format(Locale.ROOT, "steer: steered route %.1f km, plain %.1f km",
+        BlitzerDe.log(String.format(Locale.ROOT, "steer: steered route %.1f km, plain %.1f km",
                 steeredLength / 1000, t.plainLength / 1000));
         if (!t.forced && t.plainLength > 0 && steeredLength > MAX_LENGTH_RATIO * t.plainLength) {
             giveUp(t, say("Avoiding the " + plural() + " on this route would make it too long",
@@ -869,13 +898,13 @@ public final class Steer {
         }
         armed = points;
         armedUntil = System.currentTimeMillis() + ARMED_MS;
-        android.util.Log.i("Blitzer", "steer: asking again through " + points.size() + " points");
+        BlitzerDe.log("steer: asking again through " + points.size() + " points");
         refetchNow();
         // Maps can still be busy with the last answer: when no request has taken the points, once more.
         final long asked = t.askedAt;
         MAIN.postDelayed(() -> {
             if (armed != null && injectedAt < asked) {
-                android.util.Log.i("Blitzer", "steer: no request took the points yet, asking once more");
+                BlitzerDe.log("steer: no request took the points yet, asking once more");
                 refetchNow();
             }
         }, 25_000);
@@ -929,10 +958,10 @@ public final class Steer {
             try {
                 Object s = session.get();
                 if (s == null) {
-                    android.util.Log.i("Blitzer", "steer: no directions session to ask again");
+                    BlitzerDe.log("steer: no directions session to ask again");
                     return;
                 }
-                android.util.Log.i("Blitzer", "steer: fetching the directions again");
+                BlitzerDe.log("steer: fetching the directions again");
                 refetch(s);
             } catch (Throwable e) {
                 android.util.Log.w("Blitzer", "steer: refetch", e);
@@ -971,7 +1000,7 @@ public final class Steer {
             if (path == null) break;
             List<Camera> around = Camera.none(path.points);
             List<Camera> on = onRoute(path.points, around == null ? cams : around);
-            android.util.Log.i("Blitzer", String.format(Locale.ROOT, "steer: BRouter round %d, %d blocked, %d on its path, %.1f min (plain %.1f)",
+            BlitzerDe.log(String.format(Locale.ROOT, "steer: BRouter round %d, %d blocked, %d on its path, %.1f min (plain %.1f)",
                     round + 1, nogos.size(), on.size(), path.seconds / 60, plain.seconds / 60));
             if (path.seconds > limit) break;
             if (on.size() < bestHits) {
@@ -1121,7 +1150,7 @@ public final class Steer {
             // A long trip can pass hundreds: the address would grow past what a server takes (HTTP 414). The first
             // ones in the list are those on Google's route; beyond MAX_NOGOS the rest is left to the next round.
             if (nogos.size() > MAX_NOGOS) {
-                android.util.Log.i("Blitzer", "steer: " + nogos.size() + " points to avoid, the first " + MAX_NOGOS + " asked for");
+                BlitzerDe.log("steer: " + nogos.size() + " points to avoid, the first " + MAX_NOGOS + " asked for");
                 nogos = nogos.subList(0, MAX_NOGOS);
             }
             url.append("&nogos=");
@@ -1194,7 +1223,7 @@ public final class Steer {
 
     /** A note, every time (the card's button asked for it). */
     private static void tell(String text) {
-        android.util.Log.i("Blitzer", "steer: " + text);
+        BlitzerDe.log("steer: " + text);
         MAIN.post(() -> {
             Context c = App.context();
             if (c != null) Toast.makeText(c, "⛔ " + text, Toast.LENGTH_LONG).show();
@@ -1205,7 +1234,7 @@ public final class Steer {
     private static void tellOnce(String key, String text) {
         if (key.equals(told)) return;
         told = key;
-        android.util.Log.i("Blitzer", "steer: " + text);
+        BlitzerDe.log("steer: " + text);
         // Blitzer.de's closures alone: their sign; its cameras too: a camera.
         String icon = buttonNow() ? "⛔ " : blitzer() ? (BlitzerDe.AVOID ? "📷 " : "⛔ ") : "📹 ";
         MAIN.post(() -> {
