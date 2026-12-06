@@ -1,0 +1,3 @@
+bearinmind patches v2.10.3 (744d3bf14bf7c5b14999d0c47a56c0ba703340ab)
+Source: https://github.com/bearinmindcat/morphe-patches -- GPLv3, by bearinmindcat.
+Copied by tools/sync_bearinmind.py: patches/src/main/kotlin/org/ungoogled/patches/{maps,shared} (and what they import), extensions/extension. Not edited here.

@@ -1,0 +1,63 @@
+name: Sync bearinmind
+
+# bearinmind's Google Maps patches (GPLv3) are part of this bundle: every day their newest release is copied in
+# (tools/sync_bearinmind.py); when anything changed, it is committed to main and released like any change.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+  attestations: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: sync-bearinmind
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Copy bearinmind's newest Maps patches
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      sha: ${{ steps.sync.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Sync
+        id: sync
+        run: |
+          tag=$(git ls-remote --tags --refs https://github.com/bearinmindcat/morphe-patches | awk -F/ '{print $3}' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "bearinmind $tag"
+          git clone -q --depth 1 --branch "$tag" https://github.com/bearinmindcat/morphe-patches /tmp/bearinmind
+          out=$(python3 tools/sync_bearinmind.py /tmp/bearinmind "$tag")
+          echo "$out"
+          if echo "$out" | tail -1 | grep -qx changed && [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A patches/src/main/kotlin/org extensions/extension vendor
+            git commit -q -m "fix: bearinmind-Patches für Google Maps auf $tag"
+            git push -q origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    name: Release
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    uses: ./.github/workflows/release.yml
+    with:
+      ref: ${{ needs.sync.outputs.sha }}
+    secrets: inherit

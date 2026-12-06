@@ -53,8 +53,11 @@ for d in sorted(p for p in out_dir.iterdir() if p.is_dir()):
         problems.append(f'{d.name}: ours: no report ({ours_log.strip().splitlines()[-1:] if ours_log else "no log"})')
         continue
     our_hooks = hooks(ours_log)
-    if OURS not in applied(ours) or not ours.get('success'):
+    # bearinmind's Maps patches come with this bundle: one of theirs failing on some version is theirs to fix, ours must apply.
+    if OURS not in applied(ours):
         problems.append(f'{d.name}: ours: not applied: {failed(ours).get(OURS) or ours.get("failureReason")}')
+    lines.append(f'- in all: {len(applied(ours))} applied, {len(failed(ours))} failed'
+                 + (f' ({", ".join(sorted(failed(ours)))})' if failed(ours) else ''))
     missing = {k: v for k, v in our_hooks.items() if v != 'ok'}
     lines.append(f'- ours: {"applied" if OURS in applied(ours) else "NOT applied"}, hooks '
                  + ', '.join(f'{k} {"✅" if v == "ok" else "❌"}' for k, v in our_hooks.items()))

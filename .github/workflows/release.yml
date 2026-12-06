@@ -4,12 +4,20 @@ on:
   workflow_dispatch:
   push:
     branches: [main, dev]
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit to release (the sync's new commit on main)
+        type: string
+        default: ''
 
 jobs:
   # Build, unit tests and patching Maps (alone and with bearinmind's bundle) first: no release when any fails.
   test:
     name: Test
     uses: ./.github/workflows/test.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
     secrets: inherit
     permissions:
       contents: write
@@ -34,6 +42,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # Called by the bearinmind sync: main as the sync left it (the branch itself, for semantic-release).
+          ref: ${{ inputs.ref != '' && 'main' || '' }}
 
       - name: Setup Java
         uses: actions/setup-java@v6.0.0

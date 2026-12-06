@@ -20,6 +20,11 @@ on:
         type: boolean
         default: true
   workflow_call:
+    inputs:
+      ref:
+        description: The commit to test (empty -- the one that started the run)
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -35,6 +40,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-java@v6.0.0
         with:
@@ -71,6 +78,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/setup-java@v6.0.0
         with:
@@ -101,7 +110,8 @@ jobs:
         run: |
           export CLI_JAR=$(ls tools/*-all.jar | head -1)
           export OURS_MPP=$(ls bundle/*.mpp | head -1)
-          export THEIRS_MPP=$(ls tools/bearinmind/*.mpp | head -1)
+          # bearinmind's Maps patches are in this bundle now (vendor/bearinmind.txt): theirs beside it would be twice.
+          export THEIRS_MPP=
           export APKM_DIR=apks OUT_DIR=patched
           bash tests/patch_test.sh
 
@@ -154,6 +164,8 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.sha }}
 
       - uses: actions/download-artifact@v4
         with:

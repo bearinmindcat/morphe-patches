@@ -2,8 +2,8 @@ group = "io.github.tro123n"
 
 patches {
     about {
-        name = "Blitzer.de Morphe patch"
-        description = "Blitzer.de in Google Maps: Live-Blitzer, Gefahren, Staus und Sperrungen auf der Karte, Warnungen auf der Route, Sperrungen umfahren, optional Waze-Meldungen. Fuer jede Maps-Version, auch zusammen mit den bearinmind-Patches."
+        name = "Blitzer.de for Google Maps + bearinmind"
+        description = "Blitzer.de in Google Maps: Live-Blitzer, Gefahren, Staus und Sperrungen auf der Karte, Warnungen auf der Route, Sperrungen umfahren, Fahrmodus, optional Waze-Meldungen. Enthaelt alle Google-Maps-Patches von bearinmind (GPLv3, github.com/bearinmindcat/morphe-patches), taeglich automatisch aktuell gehalten - den bearinmind-Bundle dann nicht zusaetzlich fuer Maps auswaehlen."
         source = "git@github.com:tro123N/morphe-patches.git"
         author = "tro123N"
         contact = "https://github.com/tro123N/morphe-patches/issues"

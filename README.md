@@ -2,22 +2,22 @@
 
 [![Built for Morphe](https://img.shields.io/badge/Built%20for-Morphe-1E5AA8?style=flat-square)](https://morphe.software)
 [![Release](https://img.shields.io/github/v/release/tro123N/morphe-patches?style=flat-square)](https://github.com/tro123N/morphe-patches/releases/latest)
-[![Braucht bearinmind patches](https://img.shields.io/badge/braucht-bearinmind%20patches-orange?style=flat-square)](https://github.com/bearinmindcat/morphe-patches)
+[![Enthält bearinmind patches](https://img.shields.io/badge/enth%C3%A4lt-bearinmind%20patches-orange?style=flat-square)](https://github.com/bearinmindcat/morphe-patches)
 
-Ein [Morphe](https://morphe.software)-Patch, der **Blitzer.de** in Google Maps bringt: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen direkt auf Maps' Karte, mit Warnungen auf der Route oder im Fahrmodus.
+Ein Patch-Bundle für [Morphe](https://morphe.software), das **Blitzer.de** in Google Maps bringt: Blitzer, Kontrollen, Staus, Baustellen und Sperrungen direkt auf Maps' Karte, mit Warnungen auf der Route oder im Fahrmodus.
 
-> [!IMPORTANT]
-> **Nur zusammen mit den Patches von bearinmind:** [bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches).
-> Dieser Patch ergänzt bearinminds Google-Maps-Patches und funktioniert nur mit ihnen. Seine Einstellungen findest du dann in Maps unter „Waze & external data source“.
+> [!NOTE]
+> **Enthält alle Google-Maps-Patches von bearinmind** ([bearinmindcat/morphe-patches](https://github.com/bearinmindcat/morphe-patches), GPLv3, von bearinmindcat).
+> Sie werden jeden Tag automatisch auf bearinminds neueste Version gebracht (`tools/sync_bearinmind.py`, Stand in `vendor/bearinmind.txt`) und hier unverändert mitgeliefert – du brauchst für Maps nur diese eine Quelle.
+> Fehler in bearinminds Patches bitte bei bearinmind melden; Fragen zu diesem Bundle hier.
 
 ## Installieren
 
 1. [Morphe Manager](https://morphe.software) installieren.
-2. Beide Quellen hinzufügen:
-   - **bearinmind patches:** [morphe.software/add-source?github=bearinmindcat/morphe-patches](https://morphe.software/add-source?github=bearinmindcat/morphe-patches)
-   - **Blitzer.de:** [morphe.software/add-source?github=tro123N/morphe-patches](https://morphe.software/add-source?github=tro123N/morphe-patches)
-3. In Morphe Google Maps (APKM) wählen, bearinminds Patches und **Blitzer.de Morphe patch** anhaken, patchen, installieren.
-   Ohne Root: bei bearinmind „Change package name“ angehakt lassen (Maps kommt dann neben das vorinstallierte Maps).
+2. Quelle hinzufügen: [morphe.software/add-source?github=tro123N/morphe-patches](https://morphe.software/add-source?github=tro123N/morphe-patches)
+3. In Morphe Google Maps (APKM) wählen, die gewünschten Patches anhaken (bearinminds und **Blitzer.de Morphe patch**), patchen, installieren.
+   Ohne Root: „Change package name“ angehakt lassen (Maps kommt dann neben das vorinstallierte Maps).
+   Hast du bearinminds Quelle auch hinzugefügt, wähle seine Maps-Patches dort ab – sonst wären sie doppelt.
 4. Maps öffnen und den Standort erlauben.
 
 ## Was der Patch kann
