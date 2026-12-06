@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-06T20:32:33",
-  "description": "## [2.29.0](https://github.com/tro123N/morphe-patches/compare/v2.28.0...v2.29.0) (2026-12-06)\n\n### ✨ New Features\n\n* the card looks and behaves like a part of Google Maps ([034e46d](https://github.com/tro123N/morphe-patches/commit/034e46d0be60ab2a0192e47c119a6e138c0da9ff))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.29.0/patches-2.29.0.mpp",
+  "created_at": "2026-12-06T21:25:38",
+  "description": "## [2.29.1](https://github.com/tro123N/morphe-patches/compare/v2.29.0...v2.29.1) (2026-12-06)\n\n### 🐛 Bug Fixes\n\n* the card fits its contents at once, not after a delay ([a246392](https://github.com/tro123N/morphe-patches/commit/a246392153fa573ac8a466d0674c762f1e8d49d9))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.29.1/patches-2.29.1.mpp",
   "signature_download_url": "",
-  "version": "2.29.0"
+  "version": "2.29.1"
 }

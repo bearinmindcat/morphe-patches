@@ -1,3 +1,9 @@
+## [2.29.1](https://github.com/tro123N/morphe-patches/compare/v2.29.0...v2.29.1) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* the card fits its contents at once, not after a delay ([a246392](https://github.com/tro123N/morphe-patches/commit/a246392153fa573ac8a466d0674c762f1e8d49d9))
+
 ## [2.29.0](https://github.com/tro123N/morphe-patches/compare/v2.28.0...v2.29.0) (2026-12-06)
 
 ### ✨ New Features
