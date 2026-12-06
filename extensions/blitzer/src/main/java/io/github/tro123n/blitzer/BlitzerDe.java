@@ -92,7 +92,7 @@ public final class BlitzerDe {
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
             KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
-            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at2", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
+            KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at2", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow", KEY_DRIVE_STYLE = "blitzer_drive_style",
             KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DIRECTION_OSM = "blitzer_direction_osm", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
@@ -661,6 +661,7 @@ public final class BlitzerDe {
         Drive.BUTTON_CARD = at == 0 || at == 1;
         Drive.LINE = pref(c, KEY_DRIVE_LINE);
         Drive.FOLLOW = pref(c, KEY_DRIVE_FOLLOW);
+        Drive.STYLE = choice(c, KEY_DRIVE_STYLE, 2, 0);
         Drive.AWAKE = pref(c, KEY_DRIVE_AWAKE);
         Direction.ENABLED = pref(c, KEY_DIRECTION);
         Direction.OSM_FACING = pref(c, KEY_DIRECTION_OSM);

@@ -88,6 +88,7 @@ final class Gps {
             listen();
             BlitzerDe.foreground();
             Steer.navigation(on);
+            DriveNav.navigation(on);
             if (!on) BlitzerDe.routeEnded();
             BlitzerWarn.driveChanged();
             BlitzerBanner.driveChanged();

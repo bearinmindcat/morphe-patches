@@ -35,6 +35,8 @@ final class Drive {
     static volatile boolean ENABLED = true, LINE = true, FOLLOW = true, AWAKE = true;
     /** On by itself from 20 km/h; its button on the map, in the card. */
     static volatile boolean AUTO, BUTTON_MAP, BUTTON_CARD;
+    /** How it shows: 0 on the map (following you), 1 as a navigation of Maps' to the way's end (DriveNav). */
+    static volatile int STYLE;
     /** From this speed (m/s) the automatic mode switches on: 20 km/h, three fixes in a row. */
     static final float AUTO_SPEED = 20f / 3.6f;
     private static int fastFixes;
@@ -85,6 +87,11 @@ final class Drive {
     /** On and at work: not while Maps navigates or a route is being chosen (Maps' route is the way then). */
     static boolean active() {
         return on() && !Gps.navigatingNow() && !choosing;
+    }
+
+    /** Foreseeing the way: as active(), and also during the drive mode's own navigation (DriveNav). */
+    static boolean working() {
+        return on() && !choosing && (!Gps.navigatingNow() || DriveNav.ours());
     }
 
     /** A directions screen open (looked at every 5 s and at each change of the drive mode: a lookup through Maps' objects). */
@@ -176,6 +183,7 @@ final class Drive {
         }
         on = true;
         onAt = SystemClock.elapsedRealtime();
+        DriveNav.driveChanged(true);
         state = S_LOADING;
         try {
             choosing = Hooks.has("directions") && Steer.directionsOpen();
@@ -199,7 +207,10 @@ final class Drive {
     /** Off: the way, its line and its warnings go. [say]: a note to show (null: none); [why]: for the log. */
     static void stop(String say, String why) {
         if (!on) return;
+        boolean navigation = DriveNav.ours();
         on = false;
+        DriveNav.driveChanged(false);
+        if (navigation && say != null) say += BlitzerDe.t(" · die Navigation beendest du mit ✕", " · end the navigation with ✕");
         BlitzerDe.log("drive mode off (" + why + ")");
         Trace.event("FAHRMODUS AUS (" + why + ")");
         BlitzerDe.MAIN.removeCallbacks(TICK);
@@ -330,13 +341,13 @@ final class Drive {
 
     /** From Gps (main thread): a GPS fix. Worked on on the drive mode's own thread, the newest only. */
     static void fix(Location l) {
-        if (l == null || !active()) return;
+        if (l == null || !working()) return;
         if (NEXT.getAndSet(l) == null) WORK.execute(Drive::work);
     }
 
     private static void work() {
         Location l = NEXT.getAndSet(null);
-        if (l == null || !active()) return;
+        if (l == null || !working()) return;
         long t0 = System.nanoTime();
         try {
             step(l);
@@ -374,7 +385,7 @@ final class Drive {
             lastFixLng = lng;
         }
         double accuracy = l.hasAccuracy() ? l.getAccuracy() : 15;
-        if (!active()) return;   // switched off while this fix waited: no roads asked for, no way made
+        if (!working()) return;   // switched off while this fix waited: no roads asked for, no way made
         Roads.need(wanted(lat, lng, heading, speed), lat, lng);
         Roads.Graph g = Roads.graph();
         if (g == null || !g.covers(lat, lng, Roads.MAJOR)) {
@@ -439,6 +450,14 @@ final class Drive {
             movedSinceDraw = 0;
         }
         publish(r, redraw ? aheadLine : null, g);
+        if (STYLE == 1) DriveNav.consider(aheadLine, lat, lng);
+    }
+
+    /** The length of [line] (lat, lng, ...) in metres. */
+    static double lengthOf(double[] line) {
+        double m = 0;
+        for (int i = 0; i + 3 < line.length; i += 2) m += BlitzerDe.metres(line[i], line[i + 1], line[i + 2], line[i + 3]);
+        return m;
     }
 
     /** How far ahead the way goes: 2.5 minutes' drive, 3 to 10 km -- and past the preview's and the warnings' reach. */

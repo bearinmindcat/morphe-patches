@@ -1348,6 +1348,12 @@ public final class BlitzerSettings extends Activity {
                 });
 
         heading(body, BlitzerDe.t("Unterwegs", "On the way"));
+        blitzerChoice(body, BlitzerDe.KEY_DRIVE_STYLE, BlitzerDe.t("Darstellung", "Shown as"), new String[]{
+                BlitzerDe.t("Auf der Karte", "On the map"), BlitzerDe.t("Als Navigation ohne Ziel", "As a navigation without a destination")}, 0);
+        body.addView(rowBase(BlitzerDe.t("Als Navigation ohne Ziel", "As a navigation without a destination"), BlitzerDe.t(
+                "Maps navigiert – mit schräger Ansicht, grünem Banner und Abbiegehinweisen – bis zum Ende des Wegs, den der Fahrmodus vorhersagt (3–10 km). Vor dem Ziel oder wenn du abbiegst, wandert das Ziel auf den neuen Weg weiter (höchstens einmal pro Minute; Maps sagt die neue Route an). Mit ✕ beendet: keine neue bis zum nächsten Einschalten. Gerade: ",
+                "Maps navigates – tilted view, green banner, turn hints – to the end of the way the drive mode foresees (3–10 km). Before you get there, or when you turn off, the destination moves on to the new way (at most once a minute; Maps announces the new route). Ended with ✕: none again until it is switched on anew. Now: ")
+                + DriveNav.state()));
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_LINE, BlitzerDe.t("Weg als blaue Linie", "The way as a blue line"),
                 BlitzerDe.t("Zeigt auf der Karte, welchen Weg der Fahrmodus erwartet", "Shows on the map which way the drive mode expects"));
         blitzerSwitch(body, BlitzerDe.KEY_DRIVE_FOLLOW, BlitzerDe.t("Karte folgt dir", "The map follows you"),

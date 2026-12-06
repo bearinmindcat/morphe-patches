@@ -741,6 +741,13 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Darstellung", "Affichage");
+        M.put("Als Navigation ohne Ziel", "Comme une navigation sans destination");
+        M.put("Maps navigiert – mit schräger Ansicht, grünem Banner und Abbiegehinweisen – bis zum Ende des Wegs, den der Fahrmodus vorhersagt (3–10 km). Vor dem Ziel oder wenn du abbiegst, wandert das Ziel auf den neuen Weg weiter (höchstens einmal pro Minute; Maps sagt die neue Route an). Mit ✕ beendet: keine neue bis zum nächsten Einschalten. Gerade: ", "Maps navigue – vue inclinée, bandeau vert, indications de virage – jusqu’au bout du chemin que le mode conduite prévoit (3–10 km). Avant d’y arriver, ou si tu tournes, la destination passe au nouveau chemin (au plus une fois par minute ; Maps annonce le nouvel itinéraire). Terminée avec ✕ : plus de nouvelle jusqu’à la prochaine activation. Actuellement : ");
+        M.put(" · die Navigation beendest du mit ✕", " · termine la navigation avec ✕");
+        M.put("von Hand beendet", "terminée à la main");
+        M.put("navigiert zum Ende des Wegs", "navigue jusqu’au bout du chemin");
+        M.put("wartet auf einen Weg", "attend un chemin");
         M.put("Route 1: ", "Itinéraire 1 : ");
         M.put("Route 1 hat die wenigsten Blitzer", "L’itinéraire 1 a le moins de radars");
         M.put("Blitzer-Pins in der Navigation", "Repères des radars en navigation");
