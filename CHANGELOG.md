@@ -1,3 +1,9 @@
+## [2.26.0](https://github.com/tro123N/morphe-patches/compare/v2.25.1...v2.26.0) (2026-12-06)
+
+### ✨ New Features
+
+* Google's own speed limit sign always on, OpenStreetMap sign off by default ([cf62e2c](https://github.com/tro123N/morphe-patches/commit/cf62e2ceabaf7e8f71e01007199b62a818e1bb01))
+
 ## [2.25.1](https://github.com/tro123N/morphe-patches/compare/v2.25.0...v2.25.1) (2026-12-06)
 
 ### 🐛 Bug Fixes
