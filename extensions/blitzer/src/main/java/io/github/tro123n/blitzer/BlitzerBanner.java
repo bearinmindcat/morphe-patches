@@ -751,7 +751,10 @@ final class BlitzerBanner {
         }
         boolean was = b.getVisibility() == View.VISIBLE;
         show(b, tucked && !warn ? View.INVISIBLE : View.VISIBLE);
-        if (!was && b.getVisibility() == View.VISIBLE) enter(b);
+        if (!was && b.getVisibility() == View.VISIBLE) {
+            snug(b, true);   // in view at once as wide as it needs, not first at its full width
+            enter(b);
+        }
         // A warning at once in its full width; else as wide as it now needs, shortly.
         if (warn && !mini && !wide && cardWidth > 0 && b.getWidth() > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);
         snugSoon();
@@ -1105,10 +1108,10 @@ final class BlitzerBanner {
         if (b != null) snug(b);
     };
 
-    /** The card's width looked at again shortly (texts and parts settle first). */
+    /** The card's width looked at again right after this change (one look for a burst of changes, on the next frame). */
     static void snugSoon() {
         BlitzerDe.MAIN.removeCallbacks(SNUG);
-        BlitzerDe.MAIN.postDelayed(SNUG, 150);
+        BlitzerDe.MAIN.post(SNUG);
     }
 
     /** How wide [t] wants to be on one line (its own padding included), with its side margins. */
@@ -1135,6 +1138,11 @@ final class BlitzerBanner {
      * change of more than 6 dp: it does not twitch as a distance counts down.
      */
     private static void snug(CardView b) {
+        snug(b, false);
+    }
+
+    /** As above; [now]: at once, not animated (the card just came into view at its full width). */
+    private static void snug(CardView b, boolean now) {
         try {
             if (mini || wide || dragging || panelOpen || b.getVisibility() != View.VISIBLE || cardWidth <= 0) return;
             Context c = b.getContext();
@@ -1169,9 +1177,16 @@ final class BlitzerBanner {
                 want = Math.max(dp(c, 120), Math.min(cardWidth, want));
             }
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
-            int now = lp.width > 0 ? lp.width : b.getWidth();
-            if (Math.abs(now - want) <= dp(c, 6)) return;
-            widthTo(b, want);
+            int was = lp.width > 0 ? lp.width : b.getWidth();
+            if (Math.abs(was - want) <= dp(c, 6)) return;
+            if (now) {
+                if (widener != null) widener.cancel();
+                if (b.getParent() instanceof View && ((View) b.getParent()).getWidth() > 0) anchorRight(b, lp, (View) b.getParent());
+                lp.width = want;
+                b.setLayoutParams(lp);
+            } else {
+                widthTo(b, want);
+            }
         } catch (Throwable t) {
             BlitzerDe.log("card snug: " + t);
         }
@@ -1595,6 +1610,7 @@ final class BlitzerBanner {
             b.dot.setPulsing(color == DOT_BLUE);
             show(b.dot, color != 0 ? View.VISIBLE : View.GONE);
             b.status.setText(Glyph.decorate(words, false, b.dark));
+            snugSoon();   // a shorter or longer line: the card as wide as it needs, at once
         }
         show(b.statusRow, t.length() == 0 ? View.GONE : View.VISIBLE);
     }
@@ -1732,8 +1748,8 @@ final class BlitzerBanner {
         if (widener != null) widener.cancel();
         if (from == to) return;
         widener = android.animation.ValueAnimator.ofInt(from, to);
-        widener.setDuration(240);
-        widener.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        widener.setDuration(170);
+        widener.setInterpolator(Look.Motion.CHANGE);
         widener.addUpdateListener(an -> {
             FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) b.getLayoutParams();
             l.width = (Integer) an.getAnimatedValue();
