@@ -1,3 +1,9 @@
+## [2.26.2](https://github.com/tro123N/morphe-patches/compare/v2.26.1...v2.26.2) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* Gefahren nicht mehr an die Blitzer.de-Redaktion (nimmt nur Blitzer), Hotline entfernt ([87cfcaa](https://github.com/tro123N/morphe-patches/commit/87cfcaaf5537f81f891b1021311c60ab4d49c028))
+
 ## [2.26.1](https://github.com/tro123N/morphe-patches/compare/v2.26.0...v2.26.1) (2026-12-06)
 
 ### 🐛 Bug Fixes
