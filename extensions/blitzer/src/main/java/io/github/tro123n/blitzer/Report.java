@@ -36,7 +36,8 @@ import java.util.Locale;
 
 /**
  * Reporting a camera, a police check or a hazard to Blitzer.de -- without its app, the ways blitzer.de/melden names for
- * that: its traffic desk on WhatsApp or Telegram, or its free hotline. Held on the map, "Hier melden" comes up there
+ * that: its traffic desk on WhatsApp or Telegram (cameras and checks only -- it takes no hazards; those go to
+ * Blitzer.de's app or Maps' own report in navigation). Held on the map, "Hier melden" comes up there
  * (PinTaps); on the card, where you are. What it is, the limit and a note are picked in a sheet, and the message --
  * with a Maps link to the very spot -- opens in the messenger, ready to send with your own tap.
  *
@@ -45,8 +46,8 @@ import java.util.Locale;
 final class Report {
     private Report() {}
 
-    /** Blitzer.de's traffic desk (blitzer.de/melden): WhatsApp (messages only), Telegram, the free hotline. */
-    static final String WHATSAPP = "491706000110", TELEGRAM = "blitzer_de", HOTLINE = "+498000505152";
+    /** Blitzer.de's traffic desk (blitzer.de/melden): WhatsApp (messages only), Telegram -- for cameras alone. */
+    static final String WHATSAPP = "491706000110", TELEGRAM = "blitzer_de";
 
     /** What can be reported: {symbol, German name, English name, sort} -- c camera, f fixed camera, p check, h hazard. */
     static final String[][] KINDS = {
@@ -546,6 +547,10 @@ final class Report {
             change.setOnClickListener(v -> kinds());
             chosen.addView(change);
             body.addView(chosen);
+            if ("h".equals(k[3])) {
+                hazardWays();
+                return;
+            }
 
             if (takesLimit(kind)) {
                 TextView lh = text(a, 13, false, 0xFF9AA0A6);
@@ -650,19 +655,62 @@ final class Report {
                 row1.addView(bt, new LinearLayout.LayoutParams(0, dp(a, 48), 1f));
                 body.addView(row1, r1);
             }
-            LinearLayout row2 = new LinearLayout(a);
-            row2.setOrientation(LinearLayout.HORIZONTAL);
-            TextView bc = button(a, "📞 " + BlitzerDe.t("Hotline (gratis)", "Hotline (free)"), 0xFF3C4043, false);
-            bc.setOnClickListener(v -> send(2));
             TextView bk = button(a, BlitzerDe.t("Text kopieren", "Copy text"), 0xFF3C4043, false);
             bk.setOnClickListener(v -> send(3));
-            LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(0, dp(a, 44), 1f);
-            l2.rightMargin = dp(a, 10);
-            row2.addView(bc, l2);
-            row2.addView(bk, new LinearLayout.LayoutParams(0, dp(a, 44), 1f));
-            LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 44));
             r2.topMargin = dp(a, 10);
-            body.addView(row2, r2);
+            body.addView(bk, r2);
+        }
+
+        /**
+         * A hazard: Blitzer.de's traffic desk takes only cameras (it answers anything else with a form reply), so the
+         * ways that reach others: Blitzer.de's app, and Maps' own report while navigating (others in Maps see it).
+         */
+        void hazardWays() {
+            TextView why = text(a, 13, false, 0xFF9AA0A6);
+            why.setText(BlitzerDe.t("Die Verkehrsredaktion von Blitzer.de nimmt per WhatsApp nur Blitzer an. Gefahren meldest du hier:",
+                    "Blitzer.de's traffic desk takes only speed cameras by WhatsApp. Report hazards here:"));
+            why.setPadding(0, dp(a, 10), 0, dp(a, 4));
+            body.addView(why);
+
+            boolean app = BlitzerBanner.blitzerApp(a) != null;
+            TextView inApp = button(a, "📱 " + (app ? BlitzerDe.t("In der Blitzer.de-App melden", "Report in the Blitzer.de app")
+                    : BlitzerDe.t("Blitzer.de-App holen", "Get the Blitzer.de app")), ACCENT, true);
+            inApp.setOnClickListener(v -> {
+                BlitzerDe.log("report: " + KINDS[kind][1] + " via the Blitzer.de app");
+                d.dismiss();
+                if (app) {
+                    BlitzerBanner.report(a);
+                    toast(a, BlitzerDe.t("In der App: Plus-Knopf unten rechts → ", "In the app: plus button at the bottom right → ")
+                            + BlitzerDe.t(KINDS[kind][1], KINDS[kind][2]));
+                } else if (!open(a, "market://details?id=de.blitzer")) {
+                    open(a, "https://play.google.com/store/apps/details?id=de.blitzer");
+                }
+            });
+            LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48));
+            l1.topMargin = dp(a, 12);
+            body.addView(inApp, l1);
+
+            boolean nav = Gps.navigatingNow();
+            TextView inMaps = button(a, "🗺️ " + BlitzerDe.t("In Google Maps melden", "Report in Google Maps"), nav ? 0xFF1A73E8 : 0xFF3C4043, nav);
+            inMaps.setOnClickListener(v -> {
+                if (!nav) {
+                    toast(a, BlitzerDe.t("Google Maps nimmt Meldungen nur während einer Navigation an", "Google Maps takes reports only while navigating"));
+                    return;
+                }
+                BlitzerDe.log("report: " + KINDS[kind][1] + " via Maps");
+                d.dismiss();
+                toast(a, BlitzerDe.t("Tippe in der Navigation auf Maps' Melden-Knopf (Sprechblase mit +)", "Tap Maps' report button in the navigation (speech bubble with +)"));
+            });
+            LinearLayout.LayoutParams l2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48));
+            l2.topMargin = dp(a, 10);
+            body.addView(inMaps, l2);
+            if (!nav) {
+                TextView hint = text(a, 12, false, 0xFF9AA0A6);
+                hint.setText(BlitzerDe.t("Nur während einer Navigation – dann sehen es auch andere in Maps", "Only while navigating -- then others in Maps see it too"));
+                hint.setPadding(0, dp(a, 6), 0, 0);
+                body.addView(hint);
+            }
         }
 
         void paintChips(TextView[] all) {
@@ -684,10 +732,10 @@ final class Report {
             if (preview != null && kind >= 0) preview.setText(composed());
         }
 
-        /** 0 WhatsApp, 1 Telegram, 2 the hotline, 3 the text to the clipboard. */
+        /** 0 WhatsApp, 1 Telegram, 3 the text to the clipboard. */
         void send(int how) {
             String msg = composed();
-            String[] names = {"WhatsApp", "Telegram", "hotline", "clipboard"};
+            String[] names = {"WhatsApp", "Telegram", "", "clipboard"};
             Trace.event("report: " + names[how] + ", " + KINDS[kind][1]);
             BlitzerDe.log("report: " + KINDS[kind][1] + " via " + names[how]);
             switch (how) {
@@ -699,19 +747,6 @@ final class Report {
                         copy(a, msg);
                         toast(a, (how == 0 ? "WhatsApp" : "Telegram")
                                 + BlitzerDe.t(" ist nicht installiert – der Text ist kopiert", " is not installed: the text is copied"));
-                    }
-                    return;
-                }
-                case 2: {
-                    // What to say, kept in view a moment over the dialler.
-                    String say = BlitzerDe.t(KINDS[kind][1], KINDS[kind][2]) + (address.isEmpty() ? "" : ", " + address)
-                            + (limit > 0 && takesLimit(kind) ? ", " + limit + " km/h" : "");
-                    try {
-                        a.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + HOTLINE)));
-                        d.dismiss();
-                        toast(a, "📞 " + say);
-                    } catch (Throwable t) {
-                        toast(a, BlitzerDe.t("Hotline: 0800 0 50 51 52", "Hotline: +49 800 0 50 51 52"));
                     }
                     return;
                 }

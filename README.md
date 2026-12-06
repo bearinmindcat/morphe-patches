@@ -32,7 +32,7 @@ Ein [Morphe](https://morphe.software)-Patch, der **Blitzer.de** in Google Maps b
 | ↔️ **Gegenrichtung** | Ab 20 km/h, mit und ohne Route: erkennt anhand der Straßen von OpenStreetMap deine Fahrbahn und warnt nicht vor Blitzern auf der Gegenfahrbahn (Autobahn, Straßen mit getrennten Fahrbahnen). Abschaltbar. |
 | 🛣️ **Route** | Was auf der gewählten Route liegt, mit Stau-Verzögerung; Vergleich der Alternativrouten; Route vor Blitzern einfärben; Sperrungen per Knopf umfahren. |
 | 🗂️ **Kästchen oben rechts** | Zeigt je nach Lage, was zählt: was im Bild ist, was auf der Route liegt, oder in der Navigation das Nächste. Antippen öffnet Schnellschalter und Listen; verschiebbar. |
-| 📣 **Melden** | Auf der Karte gedrückt halten → „Hier melden“: Blitzer, Polizei oder Gefahr an die Verkehrsredaktion von Blitzer.de (WhatsApp, Telegram oder Hotline, wie auf [blitzer.de/melden](https://www.blitzer.de/melden/)). |
+| 📣 **Melden** | Auf der Karte gedrückt halten → „Hier melden“: Blitzer und Polizei an die Verkehrsredaktion von Blitzer.de (WhatsApp oder Telegram, wie auf [blitzer.de/melden](https://www.blitzer.de/melden/)); Gefahren über die Blitzer.de-App oder Maps' Melden-Knopf in der Navigation – die Redaktion nimmt nur Blitzer an. |
 | 📳 **Bildschirm aus** | Vibrationswarnung vor Blitzern und Kontrollen, auch mit ausgeschaltetem Bildschirm. |
 | 🔵 **Waze** | Waze-Meldungen blau dazu – braucht Waze mit bearinminds Patch „Share alerts with Maps“. |
 | 💾 **Offline** | Feste Blitzer für die Umgebung oder ganz Deutschland aufs Handy speichern. |

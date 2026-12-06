@@ -741,6 +741,15 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Hältst du irgendwo auf der Karte gedrückt, erscheint dort „📣 Hier melden“: Blitzer, Polizei oder Gefahr wählen, und ein Blitzer geht mit einem Link zur Stelle an die Verkehrsredaktion von Blitzer.de – per WhatsApp oder Telegram, wie auf blitzer.de/melden beschrieben; abschicken tippst du selbst. Gefahren nimmt die Redaktion nicht an: die meldest du in der Blitzer.de-App oder in der Navigation über Maps' Melden-Knopf. Wo du gerade bist: im Kästchen „📣 Melden“", "Si tu maintiens le doigt quelque part sur la carte, « 📣 Hier melden » (signaler ici) apparaît : choisis radar, police ou danger ; un radar part avec un lien vers l’endroit à la rédaction trafic de Blitzer.de – par WhatsApp ou Telegram, comme décrit sur blitzer.de/melden ; c’est toi qui envoies. La rédaction ne prend pas les dangers : signale-les dans l’app Blitzer.de ou, en navigation, avec le bouton de signalement de Maps. Là où tu es : « 📣 Melden » dans l’encadré");
+        M.put("Die Verkehrsredaktion von Blitzer.de nimmt per WhatsApp nur Blitzer an. Gefahren meldest du hier:", "La rédaction trafic de Blitzer.de ne prend que les radars par WhatsApp. Signale les dangers ici :");
+        M.put("In der Blitzer.de-App melden", "Signaler dans l’app Blitzer.de");
+        M.put("Blitzer.de-App holen", "Obtenir l’app Blitzer.de");
+        M.put("In der App: Plus-Knopf unten rechts → ", "Dans l’app : bouton plus en bas à droite → ");
+        M.put("In Google Maps melden", "Signaler dans Google Maps");
+        M.put("Google Maps nimmt Meldungen nur während einer Navigation an", "Google Maps n’accepte les signalements que pendant une navigation");
+        M.put("Tippe in der Navigation auf Maps' Melden-Knopf (Sprechblase mit +)", "Touche le bouton de signalement de Maps dans la navigation (bulle avec +)");
+        M.put("Nur während einer Navigation – dann sehen es auch andere in Maps", "Seulement pendant une navigation – les autres le voient alors aussi dans Maps");
         M.put("Tempolimit von Maps (Diagnose)", "Limitation de Maps (diagnostic)");
         M.put(" (sobald Maps navigiert)", " (dès que Maps navigue)");
         M.put("Tempolimit-Zustand ins Protokoll", "État de la limitation dans le journal");

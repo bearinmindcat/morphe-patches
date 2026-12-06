@@ -1021,12 +1021,14 @@ public final class BlitzerSettings extends Activity {
                         "As in Blitzer.de: reported, confirmed, limit, description -- for every camera, hazard and Waze alert on the map, also while navigating"));
         blitzerSwitch(body, BlitzerDe.KEY_REPORT_HOLD, BlitzerDe.t("Gedrückt halten: „Hier melden“", "Long press: \"Report here\""),
                 BlitzerDe.t("Hältst du irgendwo auf der Karte gedrückt, erscheint dort „📣 Hier melden“: Blitzer, Polizei oder Gefahr wählen, "
-                                + "und die Meldung geht mit einem Link zur Stelle an die Verkehrsredaktion von Blitzer.de – per WhatsApp, Telegram "
-                                + "oder kostenloser Hotline, wie auf blitzer.de/melden beschrieben. Ohne die Blitzer.de-App; abschicken tippst du selbst. "
+                                + "und ein Blitzer geht mit einem Link zur Stelle an die Verkehrsredaktion von Blitzer.de – per WhatsApp oder Telegram, "
+                                + "wie auf blitzer.de/melden beschrieben; abschicken tippst du selbst. Gefahren nimmt die Redaktion nicht an: die meldest du "
+                                + "in der Blitzer.de-App oder in der Navigation über Maps' Melden-Knopf. "
                                 + "Wo du gerade bist: im Kästchen „📣 Melden“",
                         "Hold the map anywhere and \"📣 Report here\" comes up: pick a camera, police or a hazard, and the report goes with a "
-                                + "link to the spot to Blitzer.de's traffic desk -- by WhatsApp, Telegram or the free hotline, as blitzer.de/melden "
-                                + "describes. No Blitzer.de app needed; you send it yourself. Where you are: \"📣 Report\" on the card"));
+                                + "link to the spot to Blitzer.de's traffic desk -- by WhatsApp or Telegram, as blitzer.de/melden describes; you send it "
+                                + "yourself. The desk takes no hazards: report those in the Blitzer.de app or, navigating, with Maps' report button. "
+                                + "Where you are: \"📣 Report\" on the card"));
         blitzerChoice(body, BlitzerDe.KEY_REPORT_CHANNEL, BlitzerDe.t("Melden über", "Report via"), BlitzerDe.reportChannelLabels(), 0);
 
         heading(body, BlitzerDe.t("Abstand und wann", "Distance and when"));
