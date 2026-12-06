@@ -8,8 +8,8 @@ final class Hooks {
     private Hooks() {}
 
     /** The hooks, in the order of the bits [PINS] ... [LINES]. */
-    private static final String[] NAMES = {"pins", "zoom", "camera", "directions", "navigation", "mute", "route", "lines", "follow", "trip", "powersave"};
-    static final int PINS = 1, ZOOM = 2, CAMERA = 4, DIRECTIONS = 8, NAVIGATION = 16, MUTE = 32, ROUTE = 64, LINES = 128, FOLLOW = 256, TRIP = 512, POWERSAVE = 1024;
+    private static final String[] NAMES = {"pins", "zoom", "camera", "directions", "navigation", "mute", "route", "lines", "follow", "trip", "powersave", "limits"};
+    static final int PINS = 1, ZOOM = 2, CAMERA = 4, DIRECTIONS = 8, NAVIGATION = 16, MUTE = 32, ROUTE = 64, LINES = 128, FOLLOW = 256, TRIP = 512, POWERSAVE = 1024, LIMITS = 2048;
     /** The hooks Maps' code has gone through since Maps started, a bit each. */
     private static final java.util.concurrent.atomic.AtomicInteger USED = new java.util.concurrent.atomic.AtomicInteger();
 

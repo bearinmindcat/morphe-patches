@@ -741,6 +741,12 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Tempolimit von Google immer zeigen", "Toujours afficher la limitation de Google");
+        M.put(" (sobald Maps neu startet)", " (dès que Maps redémarre)");
+        M.put("Tempolimit", "Limitation de vitesse");
+        M.put("Maps' eigenes Tempolimit-Schild neben dem Tacho – Google schaltet es auf vielen Handys ab (ohne Navigation oder je nach Land). Wirkt nach einem Neustart von Maps", "Le panneau de limitation de Maps à côté du compteur – Google le désactive sur de nombreux téléphones (sans navigation ou selon le pays). Prend effet après un redémarrage de Maps");
+        M.put(" · in dieser Maps-Version nicht gefunden", " · introuvable dans cette version de Maps");
+        M.put("Zusätzliches Schild aus OpenStreetMap", "Panneau supplémentaire d'OpenStreetMap");
         M.put("Blickrichtung fester Blitzer aus OpenStreetMap", "Orientation des radars fixes d'OpenStreetMap");
         M.put("Auch auf normalen Straßen: wo ein fester Blitzer in OpenStreetMap mit seiner Blickrichtung eingetragen ist, wird nur in der Richtung gewarnt, die er misst (er blitzt den entgegenkommenden Verkehr von vorn). Selten falsch eingetragen – dann hier ausschalten", "Aussi sur les routes ordinaires : là où un radar fixe est saisi dans OpenStreetMap avec son orientation, l'avertissement ne vient que dans le sens qu'il contrôle (il flashe le trafic venant en face). Rarement mal saisi – alors désactivez ceci");
         M.put("Ton, Ansage und Vibration sind alle aus", "Son, annonce vocale et vibration sont tous désactivés");
