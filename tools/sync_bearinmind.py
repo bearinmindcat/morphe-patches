@@ -5,8 +5,8 @@ Usage: tools/sync_bearinmind.py <bearinmind checkout> <tag>
 
 What is taken, each time anew (the copies here are replaced whole, never edited by hand):
   - patches/src/main/kotlin/org/ungoogled/patches/maps and .../shared, whole;
-  - from other packages, what those import: the file declaring each imported name, and the package's helper files
-    (files that declare no patch: those referring to each other without imports) -- never another app's patches;
+  - from other packages, what those import: the file declaring each imported name, and in turn the files of its
+    package declaring the names it uses without an import;
   - extensions/extension (the Maps extension, with its compile-only stub), whole.
 Writes vendor/bearinmind.txt with the tag and the commit. Prints "changed" when anything differs from before.
 """
@@ -39,13 +39,32 @@ def declares(f, name):
                      + re.escape(name) + r'\b', text) is not None
 
 
+# Top-level names other files can use (a private one is its file's own).
+DECL = re.compile(r'(?m)^(?!private\b)(?:(?:internal|public|inline|const|data|sealed|enum|abstract|open|annotation)\s+)*'
+                  r'(?:fun\s+(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?|val\s+(?:[\w.<>?, ]+\.)?|var\s+|class\s+|object\s+|interface\s+|typealias\s+)(\w+)')
+WORD = re.compile(r'\b[A-Za-z_]\w*\b')
+_decls = {}
+
+
+def decls(f):
+    if f not in _decls:
+        _decls[f] = set(DECL.findall(f.read_text(errors='replace')))
+    return _decls[f]
+
+
+def in_roots(p):
+    return any(str(p).startswith(str(src_pkg / r) + '/') for r in ROOTS)
+
+
 chosen = set()
 for root in ROOTS:
     chosen |= {p for p in (src_pkg / root).rglob('*.kt')}
 todo = list(chosen)
 while todo:
     f = todo.pop()
-    for imp in IMPORT.findall(f.read_text(errors='replace')):
+    text = f.read_text(errors='replace')
+    wanted = []
+    for imp in IMPORT.findall(text):
         parts = imp.split('.')
         # The longest prefix that is a package directory; the rest is the name imported (or *).
         for n in range(len(parts), 0, -1):
@@ -58,14 +77,17 @@ while todo:
         if not rest:
             continue
         files = sorted(d.glob('*.kt'))
-        found = files if rest[0] == '*' else [p for p in files if declares(p, rest[0])]
-        helpers = [p for p in files if not is_patch_file(p)]
-        for p in found + helpers:
-            if p not in chosen:
-                if p in found and is_patch_file(p) and not any(str(p).startswith(str(src_pkg / r)) for r in ROOTS):
-                    print(f'note: {p.relative_to(src_pkg)} declares patches; taken for {rest[0]}')
-                chosen.add(p)
-                todo.append(p)
+        wanted += files if rest[0] == '*' else [p for p in files if rest[0] in decls(p)]
+    if not in_roots(f):
+        # Names of its own package it uses without an import: the files declaring them.
+        words = set(WORD.findall(text))
+        wanted += [p for p in sorted(f.parent.glob('*.kt')) if p != f and decls(p) & words]
+    for p in wanted:
+        if p not in chosen:
+            if is_patch_file(p) and not in_roots(p):
+                print(f'note: {p.relative_to(src_pkg)} declares patches')
+            chosen.add(p)
+            todo.append(p)
 
 
 def tree(base, files):
