@@ -91,6 +91,7 @@ public final class BlitzerDe {
             KEY_PIN_DETAILS = "blitzer_pin_details", KEY_REPORT_HOLD = "blitzer_report_hold", KEY_REPORT_CHANNEL = "blitzer_report_channel",
             KEY_POCKET = "blitzer_pocket", KEY_POCKET_PATTERN = "blitzer_pocket_pattern", KEY_POCKET_WHEN = "blitzer_pocket_when",
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
+            KEY_CARD_BAND = "blitzer_card_band", KEY_CARD_QUIET = "blitzer_card_quiet",
             KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
             KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at2", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow", KEY_DRIVE_STYLE = "blitzer_drive_style",
             KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DIRECTION_OSM = "blitzer_direction_osm", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
@@ -102,6 +103,7 @@ public final class BlitzerDe {
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
                 KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
+                KEY_CARD_BAND, KEY_CARD_QUIET,
                 KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE, KEY_DIRECTION, KEY_DIRECTION_OSM};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
@@ -208,7 +210,7 @@ public final class BlitzerDe {
     }
 
     static String[] cardLookLabels() {
-        return new String[]{t("Automatisch (wie Maps)", "Automatic (like Maps)"), t("Dunkel (wie immer)", "Dark (as always)"), t("Hell", "Light")};
+        return new String[]{t("Wie Maps (hell, dunkel, nachts dunkel)", "Like Maps (light, dark, dark at night)"), t("Dunkel", "Dark"), t("Hell", "Light")};
     }
 
     /** Which messenger a report goes to Blitzer.de's traffic desk through (0: ask each time, with both buttons). */
@@ -342,7 +344,7 @@ public final class BlitzerDe {
     /** The screen-off guard (Pocket): on, its pattern, and when (0: screen off or locked, 1: always). */
     static volatile boolean POCKET = true;
     static volatile int POCKET_PATTERN, POCKET_WHEN;
-    /** The card's look: 0 automatic (dark in Maps' dark mode and while navigating), 1 dark and see-through as it always was (the default), 2 light. */
+    /** The card's look: 0 as Maps is (dark in Maps' dark mode and, navigating, after sunset where you drive; the default), 1 dark, 2 light. */
     static volatile int CARD_LOOK;
     /** Until when closures are steered around though the setting is off: the card's button was tapped. */
     static volatile long closuresForcedUntil;
@@ -364,6 +366,8 @@ public final class BlitzerDe {
     static volatile float CHIP_NAV_X = -1, CHIP_NAV_Y = -1;
     /** The card small (a symbol, a number, the dot) while nothing goes on. */
     static volatile boolean CARD_MINI = true;
+    /** Navigating: the strip of the next kilometres in the card; one quiet line while nothing is within 5 km. */
+    static volatile boolean CARD_BAND = true, CARD_QUIET = true;
     /** Hazard kinds never warned about (learnt: always dismissed), as bits of HAZARD_CODES. */
     static volatile int HAZARD_NOWARN;
     /** Counts every change of the data or the settings (BlitzerRoute works its cameras out again). */
@@ -595,7 +599,11 @@ public final class BlitzerDe {
         CARD_POS = choice(c, KEY_CARD_POS, 3, 0);
         CARD_SIZE = choice(c, KEY_CARD_SIZE, 3, 1);
         NavPins.CAMERA_SCALE = NavPins.CAMERA_SCALES[choice(c, KEY_NAV_CAM_SIZE, NavPins.CAMERA_SCALES.length, 1)];
-        CARD_ALPHA = choice(c, KEY_CARD_ALPHA, CARD_ALPHA_PERCENT.length, 1);
+        if (!p.getBoolean("blitzer_card_maps_look", false)) {
+            // 2.29: the card looks like Maps' own -- once, its look as Maps is and opaque (both can be set again).
+            p.edit().putInt(KEY_CARD_LOOK, 0).putInt(KEY_CARD_ALPHA, 0).putBoolean("blitzer_card_maps_look", true).apply();
+        }
+        CARD_ALPHA = choice(c, KEY_CARD_ALPHA, CARD_ALPHA_PERCENT.length, 0);
         CHIP_POS = choice(c, KEY_CHIP_POS, 3, 1);
         MAX_AGE = choice(c, KEY_MAX_AGE, MAX_AGE_MINUTES.length, 0);
         int symbols = choice(c, KEY_SYMBOLS, 3, 2);
@@ -629,7 +637,7 @@ public final class BlitzerDe {
         POCKET = pref(c, KEY_POCKET);
         POCKET_PATTERN = choice(c, KEY_POCKET_PATTERN, 3, 0);
         POCKET_WHEN = choice(c, KEY_POCKET_WHEN, 2, 0);
-        CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 1);
+        CARD_LOOK = choice(c, KEY_CARD_LOOK, 3, 0);
         if (!p.getBoolean("blitzer_lines_back", false)) {
             // Up to 2.4.1 the crash guard switched the lines off for good when Maps closed while drawing: once on again.
             p.edit().putBoolean(KEY_CLOSURE_LINES, true).putBoolean("blitzer_lines_back", true).apply();
@@ -647,6 +655,8 @@ public final class BlitzerDe {
         CHIP_NAV_X = p.getFloat(KEY_CHIP_NAV_X, -1);
         CHIP_NAV_Y = p.getFloat(KEY_CHIP_NAV_Y, -1);
         CARD_MINI = pref(c, KEY_CARD_MINI);
+        CARD_BAND = pref(c, KEY_CARD_BAND);
+        CARD_QUIET = pref(c, KEY_CARD_QUIET);
         HAZARD_NOWARN = p.getInt(KEY_HAZARD_NOWARN, 0);
         SEARCH_X = p.getFloat(KEY_SEARCH_X, -1);
         SEARCH_Y = p.getFloat(KEY_SEARCH_Y, -1);

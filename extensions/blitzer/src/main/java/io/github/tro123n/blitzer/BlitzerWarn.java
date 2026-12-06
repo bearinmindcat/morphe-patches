@@ -244,7 +244,7 @@ final class BlitzerWarn {
             tooFast = cam.vmax > 0 && speedKmh > cam.vmax;
         }
         if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "warning: %s %.0f m, on route %s", what, hit.metres, hit.onRoute));
-        BlitzerBanner.show(cam.id, icon, what, more.toString(), speedLine, tooFast, hit.metres, color, loud);
+        BlitzerBanner.show(cam.id, icon, CardBrain.glyphOf(cam), what, more.toString(), speedLine, tooFast, hit.metres, color, loud);
         if (!loud) return;   // the card only
         String distance = BlitzerDe.distance(hit.metres);
         if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(cam.id, icon + " " + what, distance + " · " + more);
@@ -346,7 +346,7 @@ final class BlitzerWarn {
         int stretchColor = BlitzerDe.STRETCH_COLORS[BlitzerDe.STRETCH_COLOR];
         if (BlitzerDe.BADGE && here) {
             if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "ahead: %s %.0f m, on route %s", cam.code, hit.metres, hit.onRoute));
-            BlitzerBanner.badge(icon, hit.metres, BlitzerDe.BADGE_LIMIT && !cam.hazard() ? cam.vmax : 0, stretch, color, stretchColor);
+            BlitzerBanner.badge(icon, CardBrain.glyphOf(cam), hit.metres, BlitzerDe.BADGE_LIMIT && !cam.hazard() ? cam.vmax : 0, stretch, color, stretchColor);
         } else {
             BlitzerBanner.badgeHide();
         }
@@ -751,8 +751,8 @@ final class BlitzerWarn {
                 + (sectionLength > 0 ? BlitzerDe.t(" · noch ", " · ") + BlitzerDe.distance(Math.max(0, sectionLength - sectionDone))
                 + BlitzerDe.t("", " to go") : "") + (keep.isEmpty() ? "" : " · " + keep);
         boolean tooFast = sectionLimit > 0 && avg > sectionLimit;
-        BlitzerBanner.show(-1, BlitzerDe.EMOJI[BlitzerDe.G_SECTION], title, more, null, tooFast,
-                sectionLength > 0 ? Math.max(0, sectionLength - sectionDone) : sectionDone, tooFast ? 0xFFEA4335 : 0xFF34A853);
+        BlitzerBanner.show(-1, BlitzerDe.EMOJI[BlitzerDe.G_SECTION], Icons.SECTION, title, more, null, tooFast,
+                sectionLength > 0 ? Math.max(0, sectionLength - sectionDone) : sectionDone, tooFast ? 0xFFEA4335 : 0xFF34A853, true);
         return true;
     }
 
@@ -761,6 +761,7 @@ final class BlitzerWarn {
     private static void passed(BlitzerDe.Cam cam) {
         lastCam = null;
         lastMetres = Double.MAX_VALUE;
+        BlitzerBanner.passed(cam);   // a tick on the card for a moment
         count("pass", cam);
         if (!cam.hazard() && cam.vmax > 0 && speedKmh > cam.vmax) count("fast", cam);
         if (cam.group == BlitzerDe.G_SECTION && BlitzerDe.SECTION && !sectionOn) startSection(cam);

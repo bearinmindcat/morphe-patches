@@ -31,7 +31,7 @@ Ein Patch-Bundle für [Morphe](https://morphe.software), das **Blitzer.de** in G
 | 🚗 **Fahrmodus** | Ohne Route trotzdem wie auf einer Route gewarnt: per Knopf oder automatisch ab 20 km/h (einstellbar, standardmäßig aus). Der Patch erkennt aus den Straßen von OpenStreetMap, wo du wahrscheinlich hinfährst (3–10 km voraus), zeigt den Weg als blaue Linie mit eingefärbten letzten Metern vor jedem Blitzer (Farbe und Meter wie bei der Route), die Karte folgt dir. Knopf auf der Karte und/oder im Kästchen. |
 | ↔️ **Gegenrichtung** | Ab 20 km/h, mit und ohne Route: erkennt anhand der Straßen von OpenStreetMap deine Fahrbahn und warnt nicht vor Blitzern auf der Gegenfahrbahn (Autobahn, Straßen mit getrennten Fahrbahnen). Abschaltbar. |
 | 🛣️ **Route** | Was auf der gewählten Route liegt, mit Stau-Verzögerung; Vergleich der Alternativrouten; Route vor Blitzern einfärben; Sperrungen per Knopf umfahren. |
-| 🗂️ **Kästchen oben rechts** | Zeigt je nach Lage, was zählt: was im Bild ist, was auf der Route liegt, oder in der Navigation das Nächste. Antippen öffnet Schnellschalter und Listen; verschiebbar. |
+| 🗂️ **Kästchen oben rechts** | Sieht aus wie ein Teil von Maps: Maps' Farben (hell, dunkel, nachts dunkel), Google Sans, Maps' Symbole statt Emojis. Zeigt je nach Lage, was zählt: was im Bild ist, was auf der Route liegt und wie die anderen Routen abschneiden, oder in der Navigation das Nächste mit Entfernung und Fahrzeit, einen Streifen der nächsten Kilometer – und wenn auf 5 km nichts kommt, nur „Frei für 12 km“. Warnung mit Ring, der sich bis zum Blitzer schließt, und echtem Tempolimit-Schild. Antippen öffnet Schnellschalter und Listen, eine Zeile antippen ihre Details, lange drücken schaltet 1 Stunde stumm; in Ruhe ein runder Knopf wie die von Maps; verschiebbar. |
 | 📣 **Melden** | Auf der Karte gedrückt halten → „Hier melden“: Blitzer und Polizei an die Verkehrsredaktion von Blitzer.de (WhatsApp oder Telegram, wie auf [blitzer.de/melden](https://www.blitzer.de/melden/)); Gefahren über die Blitzer.de-App oder Maps' Melden-Knopf in der Navigation – die Redaktion nimmt nur Blitzer an. |
 | 📳 **Bildschirm aus** | Vibrationswarnung vor Blitzern und Kontrollen, auch mit ausgeschaltetem Bildschirm. |
 | 🔵 **Waze** | Waze-Meldungen blau dazu – braucht Waze mit bearinminds Patch „Share alerts with Maps“. |
@@ -46,6 +46,8 @@ Der Patch hat keine feste Liste von Maps-Versionen. Was eine Version nicht hergi
 ## Daten
 
 Blitzer und Gefahren kommen von [Blitzer.de](https://www.blitzer.de), Waze-Meldungen aus der Waze-App auf dem Handy. Der Fahrmodus nutzt Straßendaten © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende (ODbL) über Overpass; sie werden pro Gebiet einmal geladen und 30 Tage auf dem Handy gespeichert.
+
+Die Symbole im Kästchen sind Googles [Material Symbols](https://github.com/google/material-design-icons) (Apache License 2.0, siehe [licenses/material-symbols-LICENSE.txt](licenses/material-symbols-LICENSE.txt)); `tools/gen_icons.py` schreibt sie nach `Icons.java`. Die Schrift Google Sans kommt aus Maps selbst und ist nicht im Patch enthalten.
 
 ## Entwicklung
 
