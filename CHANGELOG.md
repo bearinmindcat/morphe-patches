@@ -1,3 +1,9 @@
+## [2.30.0](https://github.com/tro123N/morphe-patches/compare/v2.29.1...v2.30.0) (2026-12-06)
+
+### ✨ New Features
+
+* Maps' notice "Route geht durch: Umweltzone" is never shown (setting, on) ([ea19779](https://github.com/tro123N/morphe-patches/commit/ea1977963fc57411d7a88892e528aa52e7951122))
+
 ## [2.29.1](https://github.com/tro123N/morphe-patches/compare/v2.29.0...v2.29.1) (2026-12-06)
 
 ### 🐛 Bug Fixes
