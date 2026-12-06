@@ -176,6 +176,21 @@ public final class WazeHost {
         }
     }
 
+    /** From the patch: bearinmind's Customization screen, at its top -- Blitzer.de's settings, card on or off. */
+    public static void mainPage(Activity a, LinearLayout body) {
+        try {
+            boolean dark = (a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                    == Configuration.UI_MODE_NIGHT_YES;
+            LinearLayout open = row(a, dark, "📷 Blitzer.de", BlitzerDe.t(
+                    "Blitzer, Polizei, Gefahren, Warnungen, Kästchen, Fahrmodus, Höchstleistung – alle Einstellungen",
+                    "Cameras, police, hazards, warnings, card, drive mode, top performance -- all settings"));
+            open.setOnClickListener(v -> BlitzerSettings.open(a, null));
+            body.addView(open);
+        } catch (Throwable t) {
+            BlitzerDe.log("customization page: " + t);
+        }
+    }
+
     /** Called by the patch as bearinmind's Waze page builds its rows: ours first, in its look. */
     public static void page(Activity a, LinearLayout body) {
         try {

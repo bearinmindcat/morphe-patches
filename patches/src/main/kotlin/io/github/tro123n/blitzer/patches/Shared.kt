@@ -32,6 +32,7 @@ internal const val MUTE = "${PKG}Mute;"
 internal const val HOOKS = "${PKG}Hooks;"
 internal const val FOLLOW = "${PKG}Follow;"
 internal const val PERF = "${PKG}Perf;"
+internal const val UPDATE = "${PKG}Update;"
 internal const val IMMUTABLE_LIST = "Lcom/google/common/collect/ImmutableList;"
 
 /**

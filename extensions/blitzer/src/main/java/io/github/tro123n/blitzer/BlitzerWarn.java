@@ -275,6 +275,29 @@ final class BlitzerWarn {
         }
     }
 
+    /**
+     * A test warning, from the settings: a mobile camera 500 m ahead, 50 -- the chime, the voice and the vibration as
+     * set now, at the volume set. Returns what it did, for the note on the screen.
+     */
+    static String sample() {
+        BlitzerDe.Cam cam = new BlitzerDe.Cam(-777, 0, 0, "1", 50, 0, true, "", BlitzerDe.G_MOBILE, "");
+        java.util.List<String> did = new java.util.ArrayList<>();
+        if (BlitzerDe.CHIME) {
+            Chime.camera();
+            did.add(BlitzerDe.t("Ton", "chime"));
+        }
+        if (BlitzerDe.VOICE) {
+            BlitzerVoice.sayAfter(announcement(cam, 500), BlitzerDe.CHIME && !Mute.muted() ? Chime.CAMERA_MS : 0);
+            did.add(BlitzerDe.t("Ansage", "voice"));
+        }
+        if (BlitzerDe.VIBRATE) {
+            BlitzerVoice.vibrate(false);
+            did.add(BlitzerDe.t("Vibration", "vibration"));
+        }
+        if (did.isEmpty()) return BlitzerDe.t("Ton, Ansage und Vibration sind alle aus", "Chime, voice and vibration are all off");
+        return BlitzerDe.t("Probe: ", "Test: ") + String.join(", ", did) + (Mute.muted() ? BlitzerDe.t(" – stumm geschaltet!", " -- muted!") : "");
+    }
+
     /** Which way each camera measures, read from its description once (not at every fix while it is ahead). */
     private static final Map<Long, String[]> WAYS = new HashMap<>();
 

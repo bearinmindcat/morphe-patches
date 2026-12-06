@@ -17,8 +17,10 @@ import java.util.List;
 final class Direction {
     private Direction() {}
 
-    /** The setting (on by default). */
-    static volatile boolean ENABLED = true;
+    /** The setting (on by default); OpenStreetMap's direction of fixed cameras used too (on by default). */
+    static volatile boolean ENABLED = true, OSM_FACING = true;
+    /** How far OpenStreetMap's camera may be from Blitzer.de's to be the same one (metres). */
+    private static final double SAME_CAMERA = 35;
     /** From this speed on (m/s, 20 km/h): slower, the heading says too little. */
     static final float MIN_SPEED = 20f / 3.6f;
     /** How far a carriageway may lie from the camera to count as its road (metres). */
@@ -69,7 +71,18 @@ final class Direction {
         if (!fast || Double.isNaN(travel) || "closure".equals(cam.code)) return false;
         Roads.Graph g = Roads.graph();
         if (g == null) return false;
-        return otherSide(g, cam.lat, cam.lng, travel);
+        return otherSide(g, cam.lat, cam.lng, travel) || facesAway(g, cam, travel);
+    }
+
+    /**
+     * A fixed camera that OpenStreetMap says faces the way you drive: it photographs the traffic coming towards it --
+     * the other direction (fixed cameras in Germany take the driver from the front). Only for a camera mapped there
+     * with one direction ("direction=90", "NE"); an unmapped one or one for both ways stays.
+     */
+    static boolean facesAway(Roads.Graph g, BlitzerDe.Cam cam, double travel) {
+        if (!OSM_FACING || cam.group != BlitzerDe.G_FIXED || Double.isNaN(travel)) return false;
+        double dir = g.cameraFacing(cam.lat, cam.lng, SAME_CAMERA);
+        return !Double.isNaN(dir) && Roads.turn(dir, travel) <= 45;
     }
 
     /**
@@ -79,7 +92,7 @@ final class Direction {
     static boolean otherSideKnown(BlitzerDe.Cam cam, double travel) {
         if (!ENABLED || !BlitzerDe.ON || Double.isNaN(travel) || "closure".equals(cam.code)) return false;
         Roads.Graph g = Roads.graph();
-        return g != null && otherSide(g, cam.lat, cam.lng, travel);
+        return g != null && (otherSide(g, cam.lat, cam.lng, travel) || facesAway(g, cam, travel));
     }
 
     /** For a spot without a camera (Waze's alerts): see otherSide(Cam, double). */

@@ -93,7 +93,7 @@ public final class BlitzerDe {
             KEY_CHIP_NAV_X = "blitzer_card_nav_right", KEY_CHIP_NAV_Y = "blitzer_card_nav_top", KEY_CARD_MINI = "blitzer_card_mini",
             KEY_HAZARD_NOWARN = "blitzer_hazard_nowarn", KEY_MENU_FR = "blitzer_menu_fr",
             KEY_DRIVE = "blitzer_drive_mode", KEY_DRIVE_HOW = "blitzer_drive_how2", KEY_DRIVE_BUTTON_AT = "blitzer_drive_button_at2", KEY_DRIVE_LINE = "blitzer_drive_line", KEY_DRIVE_FOLLOW = "blitzer_drive_follow",
-            KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
+            KEY_DRIVE_AWAKE = "blitzer_drive_awake", KEY_DIRECTION = "blitzer_direction_filter", KEY_DIRECTION_OSM = "blitzer_direction_osm", KEY_DRIVE_X = "blitzer_drive_x", KEY_DRIVE_Y = "blitzer_drive_y";
 
     private static final Map<String, Boolean> DEFAULTS = new HashMap<>();
 
@@ -102,7 +102,7 @@ public final class BlitzerDe {
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
                 KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
-                KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE, KEY_DIRECTION};
+                KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE, KEY_DIRECTION, KEY_DIRECTION_OSM, SpeedLimit.KEY_SHOW};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
 
@@ -658,6 +658,10 @@ public final class BlitzerDe {
         Drive.FOLLOW = pref(c, KEY_DRIVE_FOLLOW);
         Drive.AWAKE = pref(c, KEY_DRIVE_AWAKE);
         Direction.ENABLED = pref(c, KEY_DIRECTION);
+        Direction.OSM_FACING = pref(c, KEY_DIRECTION_OSM);
+        SpeedLimit.SHOW = ON && pref(c, SpeedLimit.KEY_SHOW);
+        SpeedLimit.TONE_OVER = SpeedLimit.TONES[choice(c, SpeedLimit.KEY_TONE, SpeedLimit.TONES.length, 2)];
+        SpeedLimit.settingsChanged();
         DRIVE_X = p.getFloat(KEY_DRIVE_X, -1);
         DRIVE_Y = p.getFloat(KEY_DRIVE_Y, -1);
         EMOJI_FIXED = symbol(p, KEY_EMOJI + "fixed", SYMBOL_FIXED);

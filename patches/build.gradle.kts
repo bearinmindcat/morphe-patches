@@ -36,3 +36,18 @@ tasks {
         dependsOn("generatePatchesList")
     }
 }
+
+// The release's version, known to the patch: the extension compares it with the newest release (Update.java).
+val generatePatchVersion = tasks.register("generatePatchVersion") {
+    val out = layout.buildDirectory.dir("generated/patchVersion")
+    val v = project.version.toString()
+    inputs.property("version", v)
+    outputs.dir(out)
+    doLast {
+        val f = out.get().file("io/github/tro123n/blitzer/patches/PatchVersion.kt").asFile
+        f.parentFile.mkdirs()
+        f.writeText("package io.github.tro123n.blitzer.patches\n\ninternal const val PATCH_VERSION = \"$v\"\n")
+    }
+}
+
+kotlin.sourceSets.named("main") { kotlin.srcDir(generatePatchVersion) }

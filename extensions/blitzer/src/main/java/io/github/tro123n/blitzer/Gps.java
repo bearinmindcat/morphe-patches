@@ -232,6 +232,11 @@ final class Gps {
             BlitzerDe.log("drive mode: " + t);
         }
         try {
+            SpeedLimit.fix(l);   // OpenStreetMap's limit of the road under you
+        } catch (Throwable t) {
+            BlitzerDe.log("speed limit: " + t);
+        }
+        try {
             BlitzerDe.gps(l);
         } catch (Throwable t) {
             BlitzerDe.log("warn: " + t);

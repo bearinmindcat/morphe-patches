@@ -512,6 +512,12 @@ public final class BlitzerSettings extends Activity {
             statusSub.setText(BlitzerDe.status());
         });
         body.addView(statusRow);
+        String newer = Update.newer(this);
+        if (newer != null) {
+            blitzerAction(body, "🆕 " + BlitzerDe.f("Neue Version %s", "New version %s", newer),
+                    BlitzerDe.f("Installiert: %s · tippen: auf GitHub herunterladen und Maps neu patchen", "Installed: %s · tap: download on GitHub and patch Maps again",
+                            Update.installed()), () -> Update.open(this));
+        }
         blitzerAction(body, BlitzerDe.t("🧭 Einrichtung", "🧭 Setup"),
                 BlitzerDe.t("Die wichtigsten Einstellungen Schritt für Schritt: wovor warnen, wie, Fahrmodus, Hintergrund",
                         "The main settings step by step: what to warn about, how, drive mode, background"), () -> open(this, PAGE_BLITZER_SETUP));
@@ -669,6 +675,35 @@ public final class BlitzerSettings extends Activity {
     }
 
     // ---- the first-start setup ---------------------------------------------------------------------------
+
+    private static final int REQ_EXPORT = 41, REQ_IMPORT = 42;
+
+    @Override
+    protected void onActivityResult(int request, int result, android.content.Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        try {
+            if (request == REQ_EXPORT) {
+                try (java.io.OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    out.write(Backup.export(this).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                android.widget.Toast.makeText(this, BlitzerDe.t("Einstellungen gesichert", "Settings backed up"), android.widget.Toast.LENGTH_SHORT).show();
+            } else if (request == REQ_IMPORT) {
+                java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                    byte[] b = new byte[8192];
+                    for (int n; (n = in.read(b)) > 0 && buf.size() < (1 << 20); ) buf.write(b, 0, n);
+                }
+                int n = Backup.restore(this, new String(buf.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+                android.widget.Toast.makeText(this, BlitzerDe.f("%s Einstellungen eingelesen", "%s settings restored", n), android.widget.Toast.LENGTH_SHORT).show();
+                recreate();
+            }
+        } catch (Throwable t) {
+            BlitzerDe.log("backup: " + t);
+            android.widget.Toast.makeText(this, BlitzerDe.t("Das ging nicht: ", "That did not work: ") + t.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
 
     /** Kept once the setup was shown (it comes once, the first time Maps opens with the patch). */
     static final String KEY_SETUP_DONE = "blitzer_setup_done";
@@ -1055,6 +1090,10 @@ public final class BlitzerSettings extends Activity {
                 levelOverview(true), () -> open(this, PAGE_BLITZER_HAZARDS));
 
         heading(body, BlitzerDe.t("Ton und Ansage", "Chime and voice"));
+        blitzerAction(body, "▶️ " + BlitzerDe.t("Probewarnung abspielen", "Play a test warning"),
+                BlitzerDe.t("Spielt eine Warnung ab, wie sie unterwegs käme – mit Ton, Ansage und Vibration, so wie unten eingestellt. Zum Einstellen von Lautstärke und Stimme, ohne loszufahren",
+                        "Plays a warning as it would come on the way -- chime, voice and vibration as set below. To set volume and voice without driving"),
+                () -> android.widget.Toast.makeText(this, BlitzerWarn.sample(), android.widget.Toast.LENGTH_SHORT).show());
         blitzerSwitch(body, BlitzerDe.KEY_CHIME, BlitzerDe.t("Ton", "Chime"), null);
         blitzerSwitch(body, BlitzerDe.KEY_VOICE, BlitzerDe.t("Sprachansage", "Voice"),
                 BlitzerDe.t("„Mobiler Blitzer in 400 Metern, Tempo 50“; Musik wird leiser, still, wenn die Navigation stumm ist",
@@ -1063,10 +1102,19 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_VIBRATE, BlitzerDe.t("Vibration", "Vibration"), BlitzerDe.t("Bei Blitzern und Polizei, die gewarnt werden – nie bei Staus, Baustellen oder Sperrungen; auch im Hintergrund", "For cameras and police warned about -- never for jams, roadworks or closures; in the background too"));
         blitzerSwitch(body, BlitzerDe.KEY_FLASH, BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"),
                 BlitzerDe.t("Ein farbiger Rahmen blinkt dreimal; die Route in der Mitte bleibt frei", "A coloured frame blinks three times; the route in the middle stays clear"));
+        heading(body, "🚦 " + BlitzerDe.t("Tempolimit aus OpenStreetMap", "Speed limit from OpenStreetMap"));
+        blitzerSwitch(body, SpeedLimit.KEY_SHOW, BlitzerDe.t("Tempolimit-Schild auf der Karte", "Speed limit sign on the map"),
+                BlitzerDe.f("Für Straßen, auf denen Maps kein Tempolimit zeigt: ein rundes Schild links mit dem Limit der Straße, auf der du fährst, aus OpenStreetMap – rot, wenn du schneller bist. Verschieben: Schild halten und ziehen. Gerade: %s",
+                        "For roads where Maps shows no speed limit: a round sign on the left with the limit of the road you drive, from OpenStreetMap -- red when you are faster. Move it: hold and drag the sign. Now: %s",
+                        SpeedLimit.state()));
+        blitzerChoice(body, SpeedLimit.KEY_TONE, BlitzerDe.t("Ton bei zu schnell", "Chime when too fast"), SpeedLimit.toneLabels(), 2);
         heading(body, BlitzerDe.t("Fahrtrichtung", "Direction of travel"));
         blitzerSwitch(body, BlitzerDe.KEY_DIRECTION, BlitzerDe.t("Blitzer der Gegenrichtung weglassen", "Leave out cameras for the other direction"),
                 BlitzerDe.t("Ab 20 km/h, mit und ohne Route: Blitzer.de erkennt anhand der Straßen von OpenStreetMap, auf welcher Fahrbahn du fährst, und warnt nicht vor Blitzern und Gefahren auf der Gegenfahrbahn (Autobahn, Straßen mit getrennten Fahrbahnen). Auf normalen Straßen bleibt jeder Blitzer – Blitzer.de sagt nicht, in welche Richtung er misst. Beim ersten Mal in einer Gegend braucht es kurz Internet",
                         "From 20 km/h, with or without a route: Blitzer.de tells from OpenStreetMap's roads which carriageway you are on and does not warn about cameras and hazards on the other one (motorways, dual carriageways). On ordinary roads every camera stays -- Blitzer.de does not say which way it measures. The first time in an area it briefly needs internet"));
+        blitzerSwitch(body, BlitzerDe.KEY_DIRECTION_OSM, BlitzerDe.t("Blickrichtung fester Blitzer aus OpenStreetMap", "Direction of fixed cameras from OpenStreetMap"),
+                BlitzerDe.t("Auch auf normalen Straßen: wo ein fester Blitzer in OpenStreetMap mit seiner Blickrichtung eingetragen ist, wird nur in der Richtung gewarnt, die er misst (er blitzt den entgegenkommenden Verkehr von vorn). Selten falsch eingetragen – dann hier ausschalten",
+                        "On ordinary roads too: where a fixed camera is mapped in OpenStreetMap with the direction it faces, you are warned only in the direction it measures (it takes oncoming traffic from the front). Rarely mapped wrong -- then switch this off"));
         if (Direction.dropped() > 0) {
             TextView seen = new TextView(this);
             seen.setText(BlitzerDe.f("Seit dem Start %s Mal eine Warnung der Gegenrichtung weggelassen", "Left out a warning for the other direction %s times since the start", Direction.dropped()));
@@ -1455,6 +1503,37 @@ public final class BlitzerSettings extends Activity {
                     : BlitzerDe.t("An", "On"), android.widget.Toast.LENGTH_LONG).show();
         });
         if (BlitzerDe.PERF) body.addView(rowBase(BlitzerDe.t("Jetzt", "Now"), Perf.state()));
+        heading(body, "🆕 " + BlitzerDe.t("Updates", "Updates"));
+        Switch upd = new Switch(this);
+        upd.setChecked(Update.enabled(this));
+        body.addView(toggleRow(BlitzerDe.t("Nach neuen Versionen sehen", "Look for new versions"),
+                BlitzerDe.f("Zweimal am Tag fragt die App GitHub nach der neuesten Version dieses Patches (es wird nichts gesendet) und sagt Bescheid. Installiert: %s",
+                        "Twice a day the app asks GitHub for this patch's newest version (nothing is sent) and tells you. Installed: %s",
+                        Update.installed().isEmpty() ? "?" : Update.installed()), upd));
+        upd.setOnCheckedChangeListener((CompoundButton b, boolean on) -> BlitzerDe.prefs(this).edit().putBoolean(Update.KEY_CHECK, on).apply());
+
+        heading(body, "💾 " + BlitzerDe.t("Sichern", "Backup"));
+        blitzerAction(body, BlitzerDe.t("Einstellungen sichern", "Back up the settings"),
+                BlitzerDe.t("Alle Blitzer.de-Einstellungen als Datei, z. B. in Downloads – nach dem Neupatchen oder auf einem neuen Handy wieder einlesen",
+                        "All Blitzer.de settings as a file, e.g. in Downloads -- read back in after patching anew or on a new phone"), () -> {
+                    try {
+                        startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT)
+                                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("application/json")
+                                .putExtra(android.content.Intent.EXTRA_TITLE, "blitzer-einstellungen.json"), REQ_EXPORT);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+        blitzerAction(body, BlitzerDe.t("Einstellungen einlesen", "Restore the settings"),
+                BlitzerDe.t("Eine gesicherte Datei wählen: alles wird wie damals eingestellt", "Pick a backup file: everything is set as it was"), () -> {
+                    try {
+                        startActivityForResult(new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                                .addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("*/*"), REQ_IMPORT);
+                    } catch (Throwable t) {
+                        android.widget.Toast.makeText(this, String.valueOf(t), android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+
         heading(body, BlitzerDe.t("Automatisch neu laden", "Reload by itself"));
         blitzerChoice(body, BlitzerDe.KEY_INTERVAL, BlitzerDe.t("Alles neu laden (auch feste Blitzer und Baustellen)", "Reload everything (fixed cameras and roadworks too)"),
                 BlitzerDe.intervalLabels(), 2);

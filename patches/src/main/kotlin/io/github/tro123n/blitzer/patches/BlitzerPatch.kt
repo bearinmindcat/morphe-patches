@@ -277,6 +277,14 @@ val blitzerPatch = bytecodePatch(
 
     // After every patch of every bundle: bearinmind's settings classes are in the APK by then, when they are at all.
     finalize {
+        // The patch's own version, for the extension's look for a newer release.
+        replaceStub(UPDATE, "installed", emptyList(), "Ljava/lang/String;", 1, "const-string v0, \"$PATCH_VERSION\"\nreturn-object v0")
+        try {
+            hookCustomizationMain()
+            logger.info("Blitzer.de: bearinmind's Customization screen: ok")
+        } catch (e: Throwable) {
+            logger.info("Blitzer.de: bearinmind's Customization screen: ${reason(e)}")
+        }
         try {
             hookWazePage()
             logger.info("Blitzer.de: bearinmind's Waze page: ok")
@@ -293,6 +301,20 @@ private const val WAZE_HOST = "Lio/github/tro123n/blitzer/WazeHost;"
  * buildWazePage): its settings, and Waze's alerts only through Blitzer.de. Nothing when bearinmind's settings are not
  * in this Maps.
  */
+/**
+ * A "Blitzer.de" row at the top of bearinmind's Customization screen (buildMainPage): the settings stay reachable
+ * there with the card switched off.
+ */
+private fun BytecodePatchContext.hookCustomizationMain() {
+    val screen = mutableClassDefByOrNull("Lorg/ungoogled/ui/CustomizationActivity;")
+        ?: throw PatchException("bearinmind's settings are not in this Maps")
+    val page = screen.methods.firstOrNull {
+        it.name == "buildMainPage" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/widget/LinearLayout;")
+    } ?: throw PatchException("its main page not found")
+    if (page.implementation?.instructions?.any { it.methodRef()?.definingClass == WAZE_HOST && it.methodRef()?.name == "mainPage" } == true) return
+    page.addInstructions(0, "invoke-static/range {p0 .. p1}, $WAZE_HOST->mainPage(Landroid/app/Activity;Landroid/widget/LinearLayout;)V")
+}
+
 private fun BytecodePatchContext.hookWazePage() {
     val screen = mutableClassDefByOrNull("Lorg/ungoogled/ui/CustomizationActivity;")
         ?: throw PatchException("bearinmind's settings are not in this Maps")

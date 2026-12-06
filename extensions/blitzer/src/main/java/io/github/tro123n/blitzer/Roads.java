@@ -89,6 +89,10 @@ final class Roads {
         final long[][] nodes;
         final long[] nodeId;
         final double[] lat, lng;
+        /** Each way's speed limit along its nodes' order and against it (km/h, unsigned; 0: not tagged, 255: none). */
+        byte[] speedF = new byte[0], speedB = new byte[0];
+        /** OpenStreetMap's fixed speed cameras with one direction they face: positions and that bearing (degrees). */
+        double[] camLat = new double[0], camLng = new double[0], camDir = new double[0];
 
         Tile(long key, long[] wayId, byte[] rank, byte[] oneway, byte[] flags, String[] name, String[] ref, long[][] nodes,
              long[] nodeId, double[] lat, double[] lng) {
@@ -103,8 +107,9 @@ final class Roads {
         List<Long> wayIds = new ArrayList<>();
         List<long[]> wayNodes = new ArrayList<>();
         List<String> names = new ArrayList<>(), refs = new ArrayList<>();
-        ByteList ranks = new ByteList(), ones = new ByteList(), flags = new ByteList();
+        ByteList ranks = new ByteList(), ones = new ByteList(), flags = new ByteList(), speedF = new ByteList(), speedB = new ByteList();
         LongList nodeIds = new LongList();
+        DoubleList camLat = new DoubleList(), camLng = new DoubleList(), camDir = new DoubleList();
         DoubleList lats = new DoubleList(), lngs = new DoubleList();
         boolean elements = false;
         String remark = null;
@@ -121,7 +126,7 @@ final class Roads {
                     long id = 0;
                     double lat = Double.NaN, lng = Double.NaN;
                     long[] nodes = null;
-                    String highway = null, oneway = null, junction = null, name = "", ref = "";
+                    String highway = null, oneway = null, junction = null, name = "", ref = "", max = null, maxF = null, maxB = null, direction = null;
                     j.beginObject();
                     while (j.hasNext()) {
                         String f = j.nextName();
@@ -149,6 +154,10 @@ final class Roads {
                                         case "junction": junction = v; break;
                                         case "name": name = v; break;
                                         case "ref": ref = v; break;
+                                        case "maxspeed": max = v; break;
+                                        case "maxspeed:forward": maxF = v; break;
+                                        case "maxspeed:backward": maxB = v; break;
+                                        case "direction": direction = v; break;
                                         default: break;
                                     }
                                 }
@@ -164,6 +173,12 @@ final class Roads {
                             nodeIds.add(id);
                             lats.add(lat);
                             lngs.add(lng);
+                            double dir = "speed_camera".equals(highway) ? facing(direction) : Double.NaN;
+                            if (!Double.isNaN(dir)) {
+                                camLat.add(lat);
+                                camLng.add(lng);
+                                camDir.add(dir);
+                            }
                         }
                     } else if ("way".equals(type) && nodes != null && nodes.length >= 2 && highway != null) {
                         boolean link = highway.endsWith("_link");
@@ -178,6 +193,9 @@ final class Roads {
                         ones.add((byte) oneway(oneway, kind, round));
                         names.add(name);
                         refs.add(ref);
+                        int all = speed(max);
+                        speedF.add((byte) (maxF != null ? speed(maxF) : all));
+                        speedB.add((byte) (maxB != null ? speed(maxB) : all));
                     }
                 }
                 j.endArray();
@@ -192,8 +210,85 @@ final class Roads {
         int n = wayIds.size();
         long[] ids = new long[n];
         for (int i = 0; i < n; i++) ids[i] = wayIds.get(i);
-        return new Tile(key, ids, ranks.toArray(), ones.toArray(), flags.toArray(), names.toArray(new String[0]),
+        Tile t = new Tile(key, ids, ranks.toArray(), ones.toArray(), flags.toArray(), names.toArray(new String[0]),
                 refs.toArray(new String[0]), wayNodes.toArray(new long[0][]), nodeIds.toArray(), lats.toArray(), lngs.toArray());
+        t.speedF = speedF.toArray();
+        t.speedB = speedB.toArray();
+        t.camLat = camLat.toArray();
+        t.camLng = camLng.toArray();
+        t.camDir = camDir.toArray();
+        return t;
+    }
+
+    private static final String[] CARDINAL = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"};
+
+    /** A camera's direction=* as one bearing: "90", "NE"; NaN for none, several ("90;270"), "forward", "both". */
+    static double facing(String v) {
+        if (v == null) return Double.NaN;
+        v = v.trim().toUpperCase(java.util.Locale.ROOT);
+        int c = Arrays.asList(CARDINAL).indexOf(v);
+        if (c >= 0) return c * 22.5;
+        try {
+            double d = Double.parseDouble(v);
+            return d >= 0 && d <= 360 ? d % 360 : Double.NaN;
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    /** No limit (a German motorway without a sign): kept as 255. */
+    static final int UNLIMITED = 255;
+
+    /**
+     * OpenStreetMap's maxspeed in km/h: "50", "30 mph", "DE:urban", "none" (UNLIMITED); 0 when not tagged or not a
+     * number a driver goes by ("signals": a variable sign, "walk"). Several ("50;30"): the lowest.
+     */
+    static int speed(String v) {
+        if (v == null) return 0;
+        v = v.trim();
+        if (v.isEmpty()) return 0;
+        if (v.indexOf(';') >= 0) {
+            int low = 0;
+            for (String part : v.split(";")) {
+                int s = speed(part);
+                if (s > 0 && (low == 0 || s < low)) low = s;
+            }
+            return low;
+        }
+        if (v.equals("none")) return UNLIMITED;
+        int colon = v.indexOf(':');
+        if (colon == 2) {
+            String country = v.substring(0, 2), kind = v.substring(3);
+            switch (kind) {
+                case "urban": return country.equals("RU") ? 60 : 50;
+                case "rural":
+                    switch (country) {
+                        case "DE": case "AT": case "PL": case "CZ": case "SK": case "LU": case "BE": return 100;
+                        case "IT": case "HU": return 90;
+                        case "GB": return 96;
+                        default: return 80;
+                    }
+                case "motorway":
+                    switch (country) {
+                        case "DE": return UNLIMITED;
+                        case "CH": case "SE": case "GB": case "BE": case "ES": return 120;
+                        case "NL": return 100;
+                        default: return 130;
+                    }
+                case "trunk": return country.equals("FR") ? 110 : country.equals("DE") ? 0 : 100;
+                default: return 0;   // living street, zone, school: not a number to show
+            }
+        }
+        boolean mph = v.endsWith("mph");
+        String n = mph ? v.substring(0, v.length() - 3).trim() : v;
+        if (n.endsWith("km/h")) n = n.substring(0, n.length() - 4).trim();
+        try {
+            int s = Integer.parseInt(n);
+            if (mph) s = (int) Math.round(s * 1.609344);
+            return s > 0 && s < UNLIMITED ? s : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     /** +1: one way along the nodes' order, -1: against it, 0: both ways. Motorways and roundabouts are one-way unless tagged otherwise. */
@@ -225,6 +320,10 @@ final class Roads {
         final int[] segA, segB, segWay;
         private final Map<Long, int[]> grid;
         final Set<Long> tiles;
+        /** Each way's speed limit along and against its nodes' order (see Tile); empty in graphs made without them. */
+        byte[] speedF = new byte[0], speedB = new byte[0];
+        /** OpenStreetMap's speed cameras with one direction they face (see Tile). */
+        double[] camLat = new double[0], camLng = new double[0], camDir = new double[0];
         private final int[] stamp;
         private int stampNow;
 
@@ -314,6 +413,26 @@ final class Roads {
         }
 
         int rankOf(int way) { return rank[way]; }
+
+        /** The direction OpenStreetMap's nearest camera within [metres] of [lat],[lng] faces (degrees), or NaN. */
+        double cameraFacing(double lat, double lng, double metres) {
+            double best = metres, dir = Double.NaN;
+            for (int i = 0; i < camLat.length; i++) {
+                if (Math.abs(camLat[i] - lat) > 0.001) continue;
+                double d = BlitzerDe.metres(lat, lng, camLat[i], camLng[i]);
+                if (d <= best) {
+                    best = d;
+                    dir = camDir[i];
+                }
+            }
+            return dir;
+        }
+
+        /** The speed limit on [way] along its nodes' order ([forward]) or against it: km/h, 0 unknown, UNLIMITED. */
+        int speed(int way, boolean forward) {
+            byte[] s = forward ? speedF : speedB;
+            return s != null && way < s.length ? s[way] & 0xff : 0;
+        }
         boolean link(int way) { return (flags[way] & FLAG_LINK) != 0; }
         boolean round(int way) { return (flags[way] & FLAG_ROUND) != 0; }
 
@@ -349,7 +468,7 @@ final class Roads {
         }
         Set<Long> seenWays = new HashSet<>();
         LongList wayIds = new LongList();
-        ByteList rank = new ByteList(), flags = new ByteList(), oneway = new ByteList();
+        ByteList rank = new ByteList(), flags = new ByteList(), oneway = new ByteList(), speedF = new ByteList(), speedB = new ByteList();
         List<String> names = new ArrayList<>(), refs = new ArrayList<>();
         IntList segA = new IntList(), segB = new IntList(), segWay = new IntList();
         for (Tile t : tiles) {
@@ -362,6 +481,8 @@ final class Roads {
                 oneway.add(t.oneway[w]);
                 names.add(t.name[w]);
                 refs.add(t.ref[w]);
+                speedF.add(w < t.speedF.length ? t.speedF[w] : 0);
+                speedB.add(w < t.speedB.length ? t.speedB[w] : 0);
                 long[] ns = t.nodes[w];
                 int prev = -1;
                 for (long id : ns) {
@@ -401,9 +522,25 @@ final class Roads {
         }
         Set<Long> keys = new HashSet<>();
         for (Tile t : tiles) keys.add(t.key);
-        return new Graph(nodes, lat.toArray(), lng.toArray(), first, to, wayOf, segOf, ok, wayIds.size, rank.toArray(),
+        DoubleList cLat = new DoubleList(), cLng = new DoubleList(), cDir = new DoubleList();
+        Set<String> seenCams = new HashSet<>();
+        for (Tile t : tiles) {
+            for (int i = 0; i < t.camLat.length; i++) {
+                if (!seenCams.add(t.camLat[i] + "," + t.camLng[i])) continue;
+                cLat.add(t.camLat[i]);
+                cLng.add(t.camLng[i]);
+                cDir.add(t.camDir[i]);
+            }
+        }
+        Graph graph = new Graph(nodes, lat.toArray(), lng.toArray(), first, to, wayOf, segOf, ok, wayIds.size, rank.toArray(),
                 flags.toArray(), names.toArray(new String[0]), refs.toArray(new String[0]), wayIds.toArray(), segs,
                 segA.toArray(), segB.toArray(), segWay.toArray(), Collections.unmodifiableSet(keys));
+        graph.speedF = speedF.toArray();
+        graph.speedB = speedB.toArray();
+        graph.camLat = cLat.toArray();
+        graph.camLng = cLng.toArray();
+        graph.camDir = cDir.toArray();
+        return graph;
     }
 
     // ---- loading -------------------------------------------------------------------------------------
@@ -619,8 +756,12 @@ final class Roads {
         }
         lastAsked = System.currentTimeMillis();
         double[] b = box(key);
-        String q = String.format(Locale.ROOT, "[out:json][timeout:25];way[\"highway\"~\"%s\"](%.5f,%.5f,%.5f,%.5f);out body;>;out skel qt;",
-                FILTER[tierOf(key)], b[0], b[1], b[2], b[3]);
+        // The through roads' squares bring OpenStreetMap's speed cameras along (their direction for the filter).
+        String q = tierOf(key) == MAJOR
+                ? String.format(Locale.ROOT, "[out:json][timeout:25];(way[\"highway\"~\"%s\"](%.5f,%.5f,%.5f,%.5f);node[\"highway\"=\"speed_camera\"](%.5f,%.5f,%.5f,%.5f););out body;>;out skel qt;",
+                        FILTER[MAJOR], b[0], b[1], b[2], b[3], b[0], b[1], b[2], b[3])
+                : String.format(Locale.ROOT, "[out:json][timeout:25];way[\"highway\"~\"%s\"](%.5f,%.5f,%.5f,%.5f);out body;>;out skel qt;",
+                        FILTER[tierOf(key)], b[0], b[1], b[2], b[3]);
         byte[] body = FETCH.get(q);
         Tile t;
         try (Reader r = new InputStreamReader(new ByteArrayInputStream(body), StandardCharsets.UTF_8)) {
@@ -685,8 +826,9 @@ final class Roads {
         if (c == null) return null;
         File dir = new File(c.getFilesDir(), "blitzer_roads");
         double[] b = box(key);
-        return new File(dir, String.format(Locale.ROOT, "%d_%d_%d.json.gz", tierOf(key),
-                Math.round((b[0] + 90) / SIZE[tierOf(key)]), Math.round((b[1] + 180) / SIZE[tierOf(key)])));
+        // "c": the through roads' squares with OpenStreetMap's cameras (older copies without them are asked again).
+        return new File(dir, String.format(Locale.ROOT, "%d_%d_%d%s.json.gz", tierOf(key),
+                Math.round((b[0] + 90) / SIZE[tierOf(key)]), Math.round((b[1] + 180) / SIZE[tierOf(key)]), tierOf(key) == MAJOR ? "c" : ""));
     }
 
     private static void keep(File f, byte[] body) {

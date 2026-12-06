@@ -2805,6 +2805,7 @@ final class BlitzerBanner {
         if (!isMaps(a)) return;
         BlitzerSettings.maybeSetup(a);   // the first start with the patch: the setup, once
         FrameRate.performance(a);        // Höchstleistung (or its window mode given back)
+        Update.check(a);                 // a newer release of the patch
         if (!BlitzerDe.ON) return;
         try {
             ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
@@ -2963,6 +2964,8 @@ final class BlitzerBanner {
                 driveButton = new WeakReference<>(db);
                 driveLook(db);
             }
+            // OpenStreetMap's speed limit: a sign at the left (shown once a limit is known).
+            SpeedLimit.attach(a, decor, screenW, screenH);
         } catch (Throwable t) {
             BlitzerDe.log("map card: " + t);
         }
@@ -3145,7 +3148,7 @@ final class BlitzerBanner {
      * [v] follows a finger once it moves (when moving is on) and remembers where it was left, as parts of the
      * screen in [keyX] and [keyY]; a tap without moving is a click, a long press the long click.
      */
-    private static void draggable(Activity a, View v, String keyX, String keyY) {
+    static void draggable(Activity a, View v, String keyX, String keyY) {
         final int slop = android.view.ViewConfiguration.get(a).getScaledTouchSlop();
         final long longPress = android.view.ViewConfiguration.getLongPressTimeout();
         v.setOnTouchListener(new View.OnTouchListener() {
@@ -3234,10 +3237,10 @@ final class BlitzerBanner {
                             if (!card && BlitzerDe.KEY_DRIVE_X.equals(keyX)) {
                                 BlitzerDe.DRIVE_X = fx;
                                 BlitzerDe.DRIVE_Y = fy;
-                            } else if (!card) {
+                            } else if (!card && BlitzerDe.KEY_SEARCH_X.equals(keyX)) {
                                 BlitzerDe.SEARCH_X = fx;
                                 BlitzerDe.SEARCH_Y = fy;
-                            } else {
+                            } else if (card) {
                                 if (nav) {
                                     BlitzerDe.CHIP_NAV_X = fx;
                                     BlitzerDe.CHIP_NAV_Y = fy;
@@ -3285,7 +3288,7 @@ final class BlitzerBanner {
     }
 
     /** A moved view's place: [fx],[fy] parts of the screen; false when it was never moved. */
-    private static boolean placeMoved(FrameLayout.LayoutParams lp, int w, int h, float fx, float fy) {
+    static boolean placeMoved(FrameLayout.LayoutParams lp, int w, int h, float fx, float fy) {
         if (fx < 0 || fy < 0) return false;
         lp.gravity = Gravity.TOP | Gravity.LEFT;
         lp.leftMargin = Math.round(fx * w);
