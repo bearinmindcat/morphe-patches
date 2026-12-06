@@ -1245,6 +1245,7 @@ public final class BlitzerSettings extends Activity {
                 BlitzerDe.t("Mit dem Finger an eine andere Stelle ziehen; die Stelle bleibt gespeichert – für die Karte und für die Navigation je eine. Liegen Knöpfe von Maps darunter, weicht es von selbst aus",
                         "Drag it elsewhere with a finger; the place is kept -- one for the map, one for navigation. With Maps' buttons under it, it moves out of their way by itself"));
         blitzerChoice(body, BlitzerDe.KEY_CARD_SIZE, BlitzerDe.t("Größe des Kästchens", "Size of the card"), BlitzerDe.sizeLabels(), 1);
+        blitzerChoice(body, BlitzerDe.KEY_NAV_CAM_SIZE, BlitzerDe.t("Blitzer-Pins in der Navigation", "Camera pins while navigating"), BlitzerDe.navCamSizeLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_ALPHA, BlitzerDe.t("Deckkraft des Kästchens", "Card opacity"), BlitzerDe.alphaLabels(), 1);
         blitzerChoice(body, BlitzerDe.KEY_CARD_LOOK, BlitzerDe.t("Aussehen des Kästchens", "Look of the card"), BlitzerDe.cardLookLabels(), 1);
         blitzerAction(body, BlitzerDe.t("Positionen zurücksetzen", "Reset the positions"),

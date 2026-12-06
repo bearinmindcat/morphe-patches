@@ -297,9 +297,14 @@ final class NavPins {
         final int color, rank;
         /** What it is: a Blitzer.de camera or hazard, or one of Waze's alerts (a tap shows its details). */
         final Object what;
+        /** A camera or police of any kind (Blitzer.de's or Waze's): drawn larger (CAMERA_SCALE). */
+        final boolean camera;
 
         Cand(double lat, double lng, String text, int color, int rank, Object what) {
             this.lat = lat; this.lng = lng; this.text = text; this.color = color; this.rank = rank; this.what = what;
+            camera = what instanceof BlitzerDe.Cam ? !((BlitzerDe.Cam) what).hazard()
+                    : what instanceof WazeAlerts.Alert && (((WazeAlerts.Alert) what).kind == WazeAlerts.POLICE
+                    || ((WazeAlerts.Alert) what).kind == WazeAlerts.CAMERA);
         }
     }
 
@@ -531,7 +536,8 @@ final class NavPins {
             float x = px[i], y = py[i];
             // Far up the tilted map (near the horizon) a little smaller.
             float depth = sh > 0 ? Math.max(0f, Math.min(1f, (y - top) / sh)) : 1f;
-            float s = 0.62f + 0.38f * depth;
+            Cand c = l.get(pi[i]);
+            float s = (0.62f + 0.38f * depth) * (c.camera ? CAMERA_SCALE : 1f);
             float gap = base * s * 0.85f;
             boolean free = true;
             for (int j = 0; j < m; j++) {
@@ -540,7 +546,6 @@ final class NavPins {
                 if (dx * dx + dy * dy < g * g) { free = false; break; }
             }
             if (!free) continue;
-            Cand c = l.get(pi[i]);
             fx[m] = x; fy[m] = y; fs[m] = s; text[m] = c.text; color[m] = c.color; what[m] = c.what; m++;
         }
         // Far (small y) first, so the near ones lie on top.
@@ -655,6 +660,9 @@ final class NavPins {
 
     /** A pin's size: its round head, in dp. */
     private static final float BADGE_DP = 28;
+    /** Cameras' and police's pins while navigating: this much larger (the setting; hazards and closures stay). */
+    static volatile float CAMERA_SCALE = 1.5f;
+    static final float[] CAMERA_SCALES = {1f, 1.5f, 1.9f};
 
     private static final class Layer extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);

@@ -74,7 +74,7 @@ public final class BlitzerDe {
             KEY_FLASH = "blitzer_cameras_flash", KEY_HAZARDS = "blitzer_hazards2", KEY_HAZARD_WARN = "blitzer_hazards_warn",
             KEY_SPEEDING = "blitzer_speeding", KEY_SECOND = "blitzer_second", KEY_VOICE = "blitzer_voice", KEY_VOLUME = "blitzer_volume",
             KEY_CHIME = "blitzer_chime", KEY_VIBRATE = "blitzer_vibrate", KEY_SPEED_CARD = "blitzer_speed_card",
-            KEY_SECTION = "blitzer_section", KEY_CARD_POS = "blitzer_card_pos", KEY_CARD_SIZE = "blitzer_card_size",
+            KEY_SECTION = "blitzer_section", KEY_CARD_POS = "blitzer_card_pos", KEY_CARD_SIZE = "blitzer_card_size", KEY_NAV_CAM_SIZE = "blitzer_nav_cam_size",
             KEY_CARD_ALPHA = "blitzer_card_alpha", KEY_BACKGROUND = "blitzer_background", KEY_SERVICE = "blitzer_service",
             KEY_COUNTRIES = "blitzer_countries", KEY_MUTED = "blitzer_muted", KEY_MUTED_UNTIL = "blitzer_muted_until",
             KEY_CHIP = "blitzer_chip", KEY_CHIP_POS = "blitzer_chip_pos", KEY_NEW = "blitzer_new",
@@ -214,6 +214,10 @@ public final class BlitzerDe {
     /** Which messenger a report goes to Blitzer.de's traffic desk through (0: ask each time, with both buttons). */
     static String[] reportChannelLabels() {
         return new String[]{t("Jedes Mal fragen", "Ask each time"), t("WhatsApp", "WhatsApp"), t("Telegram", "Telegram")};
+    }
+
+    static String[] navCamSizeLabels() {
+        return new String[]{t("Normal", "Normal"), t("Groß", "Large"), t("Sehr groß", "Very large")};
     }
 
     static String[] sizeLabels() {
@@ -590,6 +594,7 @@ public final class BlitzerDe {
         VOLUME = choice(c, KEY_VOLUME, VOLUME_PERCENT.length, 0);
         CARD_POS = choice(c, KEY_CARD_POS, 3, 0);
         CARD_SIZE = choice(c, KEY_CARD_SIZE, 3, 1);
+        NavPins.CAMERA_SCALE = NavPins.CAMERA_SCALES[choice(c, KEY_NAV_CAM_SIZE, NavPins.CAMERA_SCALES.length, 1)];
         CARD_ALPHA = choice(c, KEY_CARD_ALPHA, CARD_ALPHA_PERCENT.length, 1);
         CHIP_POS = choice(c, KEY_CHIP_POS, 3, 1);
         MAX_AGE = choice(c, KEY_MAX_AGE, MAX_AGE_MINUTES.length, 0);
@@ -885,6 +890,15 @@ public final class BlitzerDe {
         if (ROUTE == null) return false;
         long now = System.currentTimeMillis();
         for (long k : routeTiles) if (!fresh(FETCHED, k, now, ROUTE_REFETCH)) return false;
+        return true;
+    }
+
+    /** Whether route [i] offered (0: the one shown) is downloaded along all of it; several routes: each its own squares. */
+    static boolean routeLoaded(int i) {
+        List<Set<Long>> alt = alternativeTiles;
+        if (alt == null || alt.size() < 2 || i >= alt.size()) return i == 0 ? routeLoaded() : true;
+        long now = System.currentTimeMillis();
+        for (long k : alt.get(i)) if (!fresh(FETCHED, k, now, ROUTE_REFETCH)) return false;
         return true;
     }
 
@@ -2685,11 +2699,16 @@ public final class BlitzerDe {
             here.addAll(hazardsOf(key));
             for (Cam cam : here) {
                 double[] best = null;
+                List<double[]> close = new ArrayList<>(2);
                 for (int i : near) {
                     double[] p = onSegment(cam.lat, cam.lng, line, cum, i);
                     if (best == null || p[0] < best[0]) best = p;
+                    if (p[0] <= ROUTE_MATCH_M) close.add(p);
                 }
                 if (best == null || best[0] > ROUTE_MATCH_M) continue;
+                // A route passing it twice (out and back past the same spot): the first pass, where it comes first --
+                // not the later one only because it is a few metres nearer.
+                for (double[] p : close) if (p[0] <= best[0] + 15 && p[1] < best[1] - 200) best = p;
                 // A closure counts only where the route drives along it, its way -- not one on a road across.
                 if ("closure".equals(cam.code) && !closedOn(cam, line)) continue;
                 along.put(cam.id, best[1]);

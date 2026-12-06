@@ -969,9 +969,12 @@ final class BlitzerBanner {
             return (showing ? BlitzerDe.t("Danach: ", "Then: ") : BlitzerDe.t("Nächstes: ", "Next: ")) + what;
         }
         // Choosing a route: what lies on it -- cameras, closures, roadworks, the rest, and the jams' delay.
+        // Choosing: the whole route counts (a camera at the start, by you, too); several offered: "Route 1".
         BlitzerDe.Route r = BlitzerDe.route();
-        int[] n = BlitzerDe.routeSummary(r, r == null ? 0 : Math.max(0, BlitzerWarn.progressOn(r)));
-        return BlitzerDe.t("Route: ", "Route: ") + summary(n, sep) + (BlitzerDe.routeLoaded() ? "" : " …");
+        int[] n = BlitzerDe.routeSummary(r, 0);
+        boolean several = BlitzerDe.ALTERNATIVES && BlitzerDe.ROUTES.size() > 1;
+        return (several ? BlitzerDe.t("Route 1: ", "Route 1: ") : BlitzerDe.t("Route: ", "Route: ")) + summary(n, sep)
+                + (BlitzerDe.routeLoaded(0) ? "" : " …");
     }
 
     /** The drive mode: what comes next on the way ahead -- or that it is clear, or why there is no way yet. */
@@ -1127,11 +1130,15 @@ final class BlitzerBanner {
                         all[i] = BlitzerDe.routeSummary(routes.get(i), 0);
                         if (better(all[i], all[best])) best = i;
                     }
+                    // A route whose squares are still loading counts nothing yet: "…", and no ✓ until all are in.
+                    boolean all_in = true;
+                    for (int i = 0; i < routes.size(); i++) all_in &= BlitzerDe.routeLoaded(i);
                     for (int i = 1; i < routes.size() && i <= 3; i++) {
-                        String line = BlitzerDe.t("Route ", "Route ") + (i + 1) + ": " + summary(all[i], " · ");
-                        rows.add(i == best ? colored("✓ " + line, b.ok()) : line);
+                        boolean in = BlitzerDe.routeLoaded(i);
+                        String line = BlitzerDe.t("Route ", "Route ") + (i + 1) + ": " + summary(all[i], " · ") + (in ? "" : " …");
+                        rows.add(all_in && i == best ? colored("✓ " + line, b.ok()) : line);
                     }
-                    if (best == 0) rows.add(colored("✓ " + BlitzerDe.t("Diese Route hat die wenigsten Blitzer", "This route has the fewest cameras"), b.ok()));
+                    if (all_in && best == 0) rows.add(colored("✓ " + BlitzerDe.t("Route 1 hat die wenigsten Blitzer", "Route 1 has the fewest cameras"), b.ok()));
                 }
             }
         }

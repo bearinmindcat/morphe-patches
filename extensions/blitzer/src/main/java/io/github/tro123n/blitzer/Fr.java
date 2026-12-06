@@ -741,6 +741,10 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Route 1: ", "Itinéraire 1 : ");
+        M.put("Route 1 hat die wenigsten Blitzer", "L’itinéraire 1 a le moins de radars");
+        M.put("Blitzer-Pins in der Navigation", "Repères des radars en navigation");
+        M.put("Sehr groß", "Très grand");
         M.put("Hältst du irgendwo auf der Karte gedrückt, erscheint dort „📣 Hier melden“: Blitzer, Polizei oder Gefahr wählen, und ein Blitzer geht mit einem Link zur Stelle an die Verkehrsredaktion von Blitzer.de – per WhatsApp oder Telegram, wie auf blitzer.de/melden beschrieben; abschicken tippst du selbst. Gefahren nimmt die Redaktion nicht an: die meldest du in der Blitzer.de-App oder in der Navigation über Maps' Melden-Knopf. Wo du gerade bist: im Kästchen „📣 Melden“", "Si tu maintiens le doigt quelque part sur la carte, « 📣 Hier melden » (signaler ici) apparaît : choisis radar, police ou danger ; un radar part avec un lien vers l’endroit à la rédaction trafic de Blitzer.de – par WhatsApp ou Telegram, comme décrit sur blitzer.de/melden ; c’est toi qui envoies. La rédaction ne prend pas les dangers : signale-les dans l’app Blitzer.de ou, en navigation, avec le bouton de signalement de Maps. Là où tu es : « 📣 Melden » dans l’encadré");
         M.put("Die Verkehrsredaktion von Blitzer.de nimmt per WhatsApp nur Blitzer an. Gefahren meldest du hier:", "La rédaction trafic de Blitzer.de ne prend que les radars par WhatsApp. Signale les dangers ici :");
         M.put("In der Blitzer.de-App melden", "Signaler dans l’app Blitzer.de");
