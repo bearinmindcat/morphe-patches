@@ -195,6 +195,11 @@ public class LookTest {
                         && Look.contrast(Look.LIGHT.onSurfaceVariant, Look.LIGHT.card) > 4.5 && Look.contrast(Look.DARK.onSurfaceVariant, Look.DARK.card) > 4.5);
         check("notes readable in amber on both", Look.contrast(Look.LIGHT.warning, Look.LIGHT.card) > 4.5 && Look.contrast(Look.DARK.warning, Look.DARK.card) > 4.5);
 
+        // ---- Maps' low emission zone notice ----
+        check("notice: Route geht durch: Umweltzone Duisburg", Notices.lezNotice("Route geht durch: Umweltzone Duisburg"));
+        check("notice: English", Notices.lezNotice("Route goes through: Greater London Low Emission Zone"));
+        check("notice: a place named so in a list is not it", !Notices.lezNotice("Umweltzone Duisburg") && !Notices.lezNotice("Route frei"));
+
         System.out.println(failed == 0 ? "ALL PASSED" : failed + " FAILED");
         if (failed > 0) System.exit(1);
     }

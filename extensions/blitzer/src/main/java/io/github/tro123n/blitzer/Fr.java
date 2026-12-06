@@ -741,6 +741,8 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Hinweis „Route geht durch Umweltzone“ ausblenden", "Masquer l’avis « L’itinéraire traverse une zone à faibles émissions »");
+        M.put("Maps' Hinweis beim Start der Navigation erscheint gar nicht erst; die Navigation geht direkt weiter", "L’avis de Maps au début de la navigation ne s’affiche pas du tout ; la navigation continue directement");
         M.put("Wie Maps (hell, dunkel, nachts dunkel)", "Comme Maps (clair, sombre, sombre la nuit)");
         M.put("Dunkel", "Sombre");
         M.put("< 1 Min.", "< 1 min");

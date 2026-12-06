@@ -103,7 +103,7 @@ public final class BlitzerDe {
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
                 KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
-                KEY_CARD_BAND, KEY_CARD_QUIET,
+                KEY_CARD_BAND, KEY_CARD_QUIET, Notices.KEY_NO_LEZ,
                 KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE, KEY_DIRECTION, KEY_DIRECTION_OSM};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
     }
@@ -656,6 +656,7 @@ public final class BlitzerDe {
         CHIP_NAV_Y = p.getFloat(KEY_CHIP_NAV_Y, -1);
         CARD_MINI = pref(c, KEY_CARD_MINI);
         CARD_BAND = pref(c, KEY_CARD_BAND);
+        Notices.NO_LEZ = pref(c, Notices.KEY_NO_LEZ);
         CARD_QUIET = pref(c, KEY_CARD_QUIET);
         HAZARD_NOWARN = p.getInt(KEY_HAZARD_NOWARN, 0);
         SEARCH_X = p.getFloat(KEY_SEARCH_X, -1);

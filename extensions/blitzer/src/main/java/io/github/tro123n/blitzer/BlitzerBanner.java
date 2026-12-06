@@ -259,6 +259,8 @@ final class BlitzerBanner {
             attachMapViews(a);
             // A tap on a pin shows its details.
             if (isMaps(a) && BlitzerDe.ON) PinTaps.install(a);
+            // Maps' notice "Route geht durch: Umweltzone …" never shown (its setting).
+            if (isMapsScreen(a)) Notices.install(a);
         } else if (host.get() == a) {
             removeAll();
             host = new WeakReference<>(null);

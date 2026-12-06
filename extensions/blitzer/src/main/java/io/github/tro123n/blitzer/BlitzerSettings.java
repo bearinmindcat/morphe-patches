@@ -1234,6 +1234,9 @@ public final class BlitzerSettings extends Activity {
                         "A new warning spreads the card over the screen for 5 seconds, then it stands exactly as before again"));
         blitzerSwitch(body, BlitzerDe.KEY_SPEED_CARD, BlitzerDe.t("Dein Tempo in der Warnung", "Your speed in the warning"),
                 BlitzerDe.t("Rot über dem Limit", "Red above the limit"));
+        blitzerSwitch(body, Notices.KEY_NO_LEZ, BlitzerDe.t("Hinweis „Route geht durch Umweltzone“ ausblenden", "Hide the notice \"Route goes through a low emission zone\""),
+                BlitzerDe.t("Maps' Hinweis beim Start der Navigation erscheint gar nicht erst; die Navigation geht direkt weiter",
+                        "Maps' notice at the start of navigation never shows; the navigation simply goes on"));
         blitzerSwitch(body, BlitzerDe.KEY_SECTION, BlitzerDe.t("Abschnittskontrolle: Durchschnitt", "Section control: average"),
                 BlitzerDe.t("Zeigt dein Durchschnittstempo bis zum Ende der Strecke", "Shows your average speed until the end of the section"));
 
