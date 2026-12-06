@@ -1,3 +1,9 @@
+## [2.25.1](https://github.com/tro123N/morphe-patches/compare/v2.25.0...v2.25.1) (2026-12-06)
+
+### 🐛 Bug Fixes
+
+* Protokoll zeigt, wann Maps' Routen ankommen und was der Patch dabei tut ([1ac4cd4](https://github.com/tro123N/morphe-patches/commit/1ac4cd439f0e9c9b735ab3e8d86fabcbef1767c3))
+
 ## [2.25.0](https://github.com/tro123N/morphe-patches/compare/v2.24.0...v2.25.0) (2026-12-06)
 
 ### ✨ New Features
