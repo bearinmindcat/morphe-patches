@@ -187,7 +187,7 @@ public final class BlitzerSettings extends Activity {
                 {"follow", BlitzerDe.t("Karte folgt im Fahrmodus", "Map follows in the drive mode")},
                 {"trip", BlitzerDe.t("Angetippte Route erkennen", "Knowing the route you tapped")},
                 {"powersave", BlitzerDe.t("Höchstleistung trotz Energiesparmodus", "Top performance despite battery saver")},
-                {"limits", BlitzerDe.t("Tempolimit von Google immer zeigen", "Always show Google's speed limit")},
+                {"limits", BlitzerDe.t("Tempolimit von Maps (Diagnose)", "Maps' speed limit (diagnosis)")},
                 {"route", BlitzerDe.t("Route einfärben", "Route colour")},
                 {"lines", BlitzerDe.t("Sperrungen als Linie", "Closures as lines")},
         };
@@ -208,6 +208,12 @@ public final class BlitzerSettings extends Activity {
         body.addView(now);
         live(() -> nowSub.setText(state()));
         buildFrameRate(body);
+        blitzerAction(body, "🚦 " + BlitzerDe.t("Tempolimit-Zustand ins Protokoll", "Speed limit state into the log"),
+                BlitzerDe.t("Was Maps gerade über sein Tempolimit-Schild weiß – während einer Navigation antippen, dann das Protokoll teilen",
+                        "What Maps knows about its speed limit sign now -- tap during a navigation, then share the log"), () -> {
+                    BlitzerDe.log("speed limit: " + Limits.dump());
+                    android.widget.Toast.makeText(this, BlitzerDe.t("Im Protokoll", "In the log"), android.widget.Toast.LENGTH_SHORT).show();
+                });
         blitzerAction(body, BlitzerDe.t("Protokoll teilen", "Share the log"), BlitzerDe.t("Für die Fehlersuche", "For troubleshooting"), () -> {
             try {
                 Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
@@ -269,7 +275,7 @@ public final class BlitzerSettings extends Activity {
             case "lines": return BlitzerDe.t(" (sobald Linien auf der Karte sind)", " (once lines are on the map)");
             case "follow": return BlitzerDe.t(" (sobald die Karte erscheint)", " (once the map shows)");
             case "trip": return BlitzerDe.t(" (mit der ersten Routenwahl)", " (with the first route choice)");
-            case "limits": return BlitzerDe.t(" (sobald Maps neu startet)", " (once Maps restarts)");
+            case "limits": return BlitzerDe.t(" (sobald Maps navigiert)", " (once Maps navigates)");
             case "powersave": return BlitzerDe.t(" (sobald Maps nach dem Energiesparmodus fragt)", " (once Maps asks about the battery saver)");
             default: return "";
         }
@@ -1105,13 +1111,6 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_FLASH, BlitzerDe.t("Bildschirmrand blinken", "Flash the screen edges"),
                 BlitzerDe.t("Ein farbiger Rahmen blinkt dreimal; die Route in der Mitte bleibt frei", "A coloured frame blinks three times; the route in the middle stays clear"));
         heading(body, "🚦 " + BlitzerDe.t("Tempolimit", "Speed limit"));
-        Switch google = new Switch(this);
-        google.setChecked(BlitzerDe.prefs(this).getBoolean(Limits.KEY, true));
-        body.addView(toggleRow(BlitzerDe.t("Tempolimit von Google immer zeigen", "Always show Google's speed limit"),
-                BlitzerDe.t("Maps' eigenes Tempolimit-Schild neben dem Tacho – Google schaltet es auf vielen Handys ab (ohne Navigation oder je nach Land). Wirkt nach einem Neustart von Maps",
-                        "Maps' own speed limit sign beside the speedometer -- Google switches it off on many phones (without navigation, or by country). Takes effect after Maps restarts")
-                        + (Hooks.has("limits") ? "" : BlitzerDe.t(" · in dieser Maps-Version nicht gefunden", " · not found in this Maps version")), google));
-        google.setOnCheckedChangeListener((CompoundButton b, boolean on) -> BlitzerDe.prefs(this).edit().putBoolean(Limits.KEY, on).apply());
         blitzerSwitch(body, SpeedLimit.KEY_SHOW, BlitzerDe.t("Zusätzliches Schild aus OpenStreetMap", "Extra sign from OpenStreetMap"),
                 BlitzerDe.f("Für Straßen, auf denen Maps kein Tempolimit zeigt: ein rundes Schild links mit dem Limit der Straße, auf der du fährst, aus OpenStreetMap – rot, wenn du schneller bist. Verschieben: Schild halten und ziehen. Gerade: %s",
                         "For roads where Maps shows no speed limit: a round sign on the left with the limit of the road you drive, from OpenStreetMap -- red when you are faster. Move it: hold and drag the sign. Now: %s",

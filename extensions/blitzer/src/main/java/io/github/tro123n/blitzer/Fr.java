@@ -741,6 +741,11 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("Tempolimit von Maps (Diagnose)", "Limitation de Maps (diagnostic)");
+        M.put(" (sobald Maps navigiert)", " (dès que Maps navigue)");
+        M.put("Tempolimit-Zustand ins Protokoll", "État de la limitation dans le journal");
+        M.put("Was Maps gerade über sein Tempolimit-Schild weiß – während einer Navigation antippen, dann das Protokoll teilen", "Ce que Maps sait de son panneau de limitation – toucher pendant une navigation, puis partager le journal");
+        M.put("Im Protokoll", "Dans le journal");
         M.put("Tempolimit von Google immer zeigen", "Toujours afficher la limitation de Google");
         M.put(" (sobald Maps neu startet)", " (dès que Maps redémarre)");
         M.put("Tempolimit", "Limitation de vitesse");

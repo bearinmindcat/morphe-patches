@@ -451,6 +451,7 @@ public final class Steer {
 
     /** From the navigation camera hook: guidance started or ended. */
     static void navigation(boolean on) {
+        if (on) Limits.navigationStarted();
         if (on) usePrefetched();
         Trip again = restartTrip;
         boolean restarting = again != null && System.currentTimeMillis() < restartUntil + 60_000;
