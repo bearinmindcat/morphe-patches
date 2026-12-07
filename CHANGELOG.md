@@ -1,3 +1,9 @@
+## [2.31.0](https://github.com/tro123N/morphe-patches/compare/v2.30.0...v2.31.0) (2026-12-07)
+
+### ✨ New Features
+
+* a skipped setup starts with the author's settings; the card follows "what shows where" everywhere ([aeffc37](https://github.com/tro123N/morphe-patches/commit/aeffc371bb23be497cde44f721b4d99f3d88668f))
+
 ## [2.30.0](https://github.com/tro123N/morphe-patches/compare/v2.29.1...v2.30.0) (2026-12-06)
 
 ### ✨ New Features
