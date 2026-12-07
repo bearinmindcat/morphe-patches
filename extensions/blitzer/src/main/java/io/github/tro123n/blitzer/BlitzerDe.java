@@ -893,6 +893,56 @@ public final class BlitzerDe {
         }
     }
 
+    /**
+     * Into the log: what Maps' threads are doing now -- every thread not idle (not parked in a pool, a looper or a
+     * queue), with its top frames. For a route that never comes: who waits on whom.
+     */
+    static void dumpThreads() {
+        try {
+            int shown = 0, idle = 0;
+            for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+                Thread th = e.getKey();
+                StackTraceElement[] st = e.getValue();
+                if (st.length == 0) continue;
+                boolean main = th == Looper.getMainLooper().getThread();
+                if (!main && th.getState() != Thread.State.BLOCKED && th.getState() != Thread.State.RUNNABLE && idleStack(st)) {
+                    idle++;
+                    continue;
+                }
+                if (!main && th.getState() == Thread.State.RUNNABLE && idleStack(st)) {
+                    idle++;
+                    continue;
+                }
+                StringBuilder b = new StringBuilder("  ").append(th.getName()).append(' ').append(th.getState()).append(": ");
+                for (int i = 0; i < Math.min(9, st.length); i++) {
+                    if (i > 0) b.append(" < ");
+                    b.append(st[i].getClassName()).append('.').append(st[i].getMethodName());
+                    if (st[i].getLineNumber() > 0) b.append(':').append(st[i].getLineNumber());
+                }
+                log(b.toString());
+                if (++shown >= 30) break;
+            }
+            log("  (" + idle + " threads idle)");
+        } catch (Throwable t) {
+            log("threads: " + t);
+        }
+    }
+
+    /** A stack waiting for work: parked in a pool, a looper, a queue or a socket's accept -- nothing stuck. */
+    private static boolean idleStack(StackTraceElement[] st) {
+        for (int i = 0; i < Math.min(st.length, 14); i++) {
+            String f = st[i].getClassName() + "." + st[i].getMethodName();
+            if (f.endsWith("MessageQueue.nativePollOnce") || f.endsWith("ThreadPoolExecutor.getTask")
+                    || f.endsWith("LinkedBlockingQueue.take") || f.endsWith("LinkedBlockingQueue.poll")
+                    || f.endsWith("SynchronousQueue.poll") || f.endsWith("SynchronousQueue.take")
+                    || f.endsWith("DelayedWorkQueue.take") || f.endsWith("ForkJoinPool.awaitWork")
+                    || f.endsWith("ForkJoinPool.runWorker") && i > 2 || f.endsWith("ReferenceQueue.remove")
+                    || f.endsWith("Daemons$Daemon.run") || f.endsWith("Binder.joinThreadPool")
+                    || f.startsWith("dalvik.system.VMRuntime") || f.endsWith("Object.wait") && i == 0 && st.length < 6) return true;
+        }
+        return false;
+    }
+
     /** One formatter for the log's times (used under LOG's lock only). */
     private static final SimpleDateFormat LOG_TIME = new SimpleDateFormat("HH:mm:ss", Locale.ROOT);
 

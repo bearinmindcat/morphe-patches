@@ -386,11 +386,15 @@ public final class Steer {
      */
     private static volatile boolean builderSeen;
 
+    /** Directions requests built since Maps started (for the log). */
+    private static volatile int built;
+
     static Object viasFrom(Object params, Object iterator) {
         Hooks.used(Hooks.DIRECTIONS);
+        built++;
         if (!builderSeen) {
             builderSeen = true;
-            BlitzerDe.log("steer: Maps builds its directions requests through the hook");
+            BlitzerDe.log("steer: Maps builds its directions requests through the hook (" + Thread.currentThread().getName() + ")");
         }
         List<Object> list = new ArrayList<>();
         if (iterator instanceof java.util.Iterator) {
@@ -560,10 +564,13 @@ public final class Steer {
         answered = false;
         MAIN.postDelayed(() -> {
             if (sessionAt == at && !answered) {
-                BlitzerDe.log("steer: no answer 20 s after the directions screen asked; steering " + on() + ", points "
-                        + (armed != null) + ", trip " + (current != null) + ", performance " + Perf.state());
+                BlitzerDe.log("steer: no answer 12 s after the directions screen asked; steering " + on() + ", points "
+                        + (armed != null) + ", trip " + (current != null) + ", performance " + Perf.state()
+                        + ", requests built " + built + ", Maps' threads now:");
+                // Where Maps' threads stand while the route does not come: which one waits on what (for the log).
+                BlitzerDe.dumpThreads();
             }
-        }, 20_000);
+        }, 12_000);
         session = new java.lang.ref.WeakReference<>(s);
         primary = 0;   // a new directions screen: Google's first route until you tap another
         usePrefetched();
@@ -606,6 +613,15 @@ public final class Steer {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /**
+     * Whether a directions screen asked within the last 30 s and has no answer yet: Maps is busy with the route, and
+     * new pins (a list of up to 2500 places it must lay out again) wait until it is in (Pins.refresh).
+     */
+    static boolean awaitingAnswer() {
+        long at = sessionAt;
+        return at > 0 && !answered && System.currentTimeMillis() - at < 30_000;
     }
 
     /** When the last directions screen asked, and whether an answer came since (for the log: a route that never loads). */

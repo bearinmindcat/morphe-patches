@@ -285,6 +285,12 @@ public final class Pins {
     static void refresh() {
         Object labels = generator.get();
         if (labels == null) return;
+        // A route asked for and not in yet: the pins (Maps lays all of them out again) wait for it, at most 30 s.
+        if (Steer.awaitingAnswer()) {
+            main.removeCallbacks(LATER);
+            main.postDelayed(LATER, 1000);
+            return;
+        }
         main.post(() -> {
             try {
                 long t0 = android.os.SystemClock.uptimeMillis();
@@ -295,6 +301,8 @@ public final class Pins {
             }
         });
     }
+
+    private static final Runnable LATER = Pins::refresh;
 
     /** Rewritten by the patch: the generator draws its place list again (through withPins). */
     static void redraw(Object labels) {}
