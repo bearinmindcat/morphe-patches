@@ -1,3 +1,9 @@
+## [2.31.2](https://github.com/tro123N/morphe-patches/compare/v2.31.1...v2.31.2) (2026-12-07)
+
+### 🐛 Bug Fixes
+
+* Route lädt: Pins warten, bis Maps' Antwort da ist; Thread-Stand im Protokoll ([7ab4895](https://github.com/tro123N/morphe-patches/commit/7ab4895af4e6840c57743e49a4c89e5231707167))
+
 ## [2.31.1](https://github.com/tro123N/morphe-patches/compare/v2.31.0...v2.31.1) (2026-12-07)
 
 ### 🐛 Bug Fixes
