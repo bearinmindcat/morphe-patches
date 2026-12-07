@@ -56,8 +56,21 @@ final class BlitzerVoice {
     private static final Runnable LATER = () -> {
         String t = later;
         later = null;
-        if (t != null) say(t);
+        // Muted meanwhile (the long press, the quick switch): not said after all.
+        if (t != null && BlitzerDe.MUTED_UNTIL <= System.currentTimeMillis()) say(t);
     };
+
+    /** Nothing more said: what is being said stops, what was to be said after the chime is dropped. Main thread. */
+    static void quiet() {
+        BlitzerDe.MAIN.removeCallbacks(LATER);
+        later = null;
+        pending = null;
+        try {
+            if (tts != null && ready) tts.stop();
+        } catch (Throwable ignored) {
+        }
+        release();
+    }
 
     static void say(String text) {
         if (Mute.muted()) return;
@@ -199,6 +212,9 @@ final class BlitzerVoice {
         return PendingIntent.getActivity(c, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
+    /** The language the channels were last made in (by their name's word), null: not yet in this run. */
+    private static volatile String channelsFor;
+
     /** What the warning notification is about now (a camera's id), 0: none. */
     private static long notified;
 
@@ -207,7 +223,12 @@ final class BlitzerVoice {
         Context c = App.context();
         if (c == null) return;
         try {
-            channels(c);
+            // The channels once per language (not at every fix the warning is written anew: two calls into Android each).
+            String lang = BlitzerDe.t("Warnungen", "warnings");
+            if (!lang.equals(channelsFor)) {
+                channels(c);
+                channelsFor = lang;
+            }
             // The same warning comes again with each fix (the metres): quietly. Another camera straight after it: the
             // old one goes first, so the new one pops up and sounds as its own (alert-once would keep it silent).
             if (key != notified) {
@@ -226,12 +247,19 @@ final class BlitzerVoice {
                     .build();
             NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.notify(NOTIFY_WARN, n);
+            posted = true;
         } catch (Throwable t) {
             BlitzerDe.log("notification: " + t);
         }
     }
 
+    /** A warning's notification posted and not taken back yet (true at the start: one may be left from before). */
+    private static volatile boolean posted = true;
+
     static void cancel() {
+        // Nothing posted since the last cancel: no call into Android (this comes at every fix while nothing is ahead).
+        if (!posted) return;
+        posted = false;
         notified = 0;
         Context c = App.context();
         if (c == null) return;

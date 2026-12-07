@@ -53,7 +53,8 @@ public final class BlitzerService extends Service {
 
     /** Once a minute: still moving? The notification's line; GPS slower, or a pause, after long standing. */
     private void tick() {
-        long still = SystemClock.elapsedRealtime() - Math.max(BlitzerWarn.movedAt(), startedAt);
+        // Crawling in a jam counts as moving (150 m on, however slowly).
+        long still = SystemClock.elapsedRealtime() - Math.max(Math.max(BlitzerWarn.movedAt(), BlitzerWarn.gotOnAt()), startedAt);
         if (!guard) {
             if (still > 20 * 60_000L) {
                 BlitzerDe.log("background: 20 minutes without moving, stopping");
@@ -103,6 +104,7 @@ public final class BlitzerService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        self = new java.lang.ref.WeakReference<>(this);
         // The screen going off while Maps is being left: the guard stays (the phone went into a pocket).
         screen = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
@@ -133,7 +135,10 @@ public final class BlitzerService extends Service {
         if (!running) startedAt = SystemClock.elapsedRealtime();
         try {
             BlitzerVoice.channels(this);
-            startForeground(NOTIFY_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            // The type is Android 10's; before it the two-argument call (the other one does not exist there: the
+            // service would stop at once and Android end Maps for not having started it in the foreground).
+            if (android.os.Build.VERSION.SDK_INT >= 29) startForeground(NOTIFY_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(NOTIFY_ID, notification());
         } catch (Throwable t) {
             BlitzerDe.log("background: " + t);
             stopSelf();
@@ -169,12 +174,26 @@ public final class BlitzerService extends Service {
         } else if (Drive.on()) {
             // The drive mode goes on behind another app: said so, with where it stands.
             b.setContentTitle("🚗 " + BlitzerDe.t("Fahrmodus – Blitzer.de warnt im Hintergrund", "Drive mode – Blitzer.de warns in the background"))
-                    .setContentText(Drive.stateText());
+                    .setContentText(Drive.stateText() + muted());
         } else {
             b.setContentTitle(BlitzerDe.t("Blitzer.de warnt im Hintergrund", "Blitzer.de warns in the background"))
-                    .setContentText(BlitzerDe.t("Tippen öffnet Maps", "Tap to open Maps"));
+                    .setContentText(BlitzerDe.t("Tippen öffnet Maps", "Tap to open Maps") + muted());
         }
         return b.build();
+    }
+
+    private static volatile java.lang.ref.WeakReference<BlitzerService> self = new java.lang.ref.WeakReference<>(null);
+
+    /** Running: its notification written again now (muted or not, say). Main thread. */
+    static void refreshNotification(Context c) {
+        BlitzerService s = self.get();
+        if (s != null && running) s.show();
+    }
+
+    /** " · 🔇 stumm bis 14:05" while the warnings are muted for a while, else "". */
+    private static String muted() {
+        long until = BlitzerDe.MUTED_UNTIL;
+        return until > System.currentTimeMillis() ? " · 🔇 " + BlitzerDe.t("stumm bis ", "muted until ") + BlitzerDe.clock(until) : "";
     }
 
     /** The notification again (its status line). */

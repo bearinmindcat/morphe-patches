@@ -422,11 +422,11 @@ public final class BlitzerDe {
     }
 
     static void setPref(Context c, String key, boolean value) {
-        prefs(c).edit().putBoolean(key, value).commit();
+        prefs(c).edit().putBoolean(key, value).apply();
     }
 
     static void setChoice(Context c, String key, int value) {
-        prefs(c).edit().putInt(key, value).commit();
+        prefs(c).edit().putInt(key, value).apply();
         settingsChanged(c);
     }
 
@@ -478,7 +478,7 @@ public final class BlitzerDe {
     static int[] setLevel(Context c, boolean hazards, int level, int mask) {
         int[] m = cascade(levels(c, hazards), level, mask);
         String[] k = levelKeys(hazards);
-        prefs(c).edit().putInt(k[0], m[0]).putInt(k[1], m[1]).putInt(k[2], m[2]).commit();
+        prefs(c).edit().putInt(k[0], m[0]).putInt(k[1], m[1]).putInt(k[2], m[2]).apply();
         settingsChanged(c);
         return m;
     }
@@ -488,7 +488,7 @@ public final class BlitzerDe {
     }
 
     static void setStringSet(Context c, String key, Set<String> value) {
-        prefs(c).edit().putStringSet(key, new HashSet<>(value)).commit();
+        prefs(c).edit().putStringSet(key, new HashSet<>(value)).apply();
         settingsChanged(c);
     }
 
@@ -600,8 +600,11 @@ public final class BlitzerDe {
         CARD_SIZE = choice(c, KEY_CARD_SIZE, 3, 1);
         NavPins.CAMERA_SCALE = NavPins.CAMERA_SCALES[choice(c, KEY_NAV_CAM_SIZE, NavPins.CAMERA_SCALES.length, 1)];
         if (!p.getBoolean("blitzer_card_maps_look", false)) {
-            // 2.29: the card looks like Maps' own -- once, its look as Maps is and opaque (both can be set again).
-            p.edit().putInt(KEY_CARD_LOOK, 0).putInt(KEY_CARD_ALPHA, 0).putBoolean("blitzer_card_maps_look", true).apply();
+            // 2.29: the card looks like Maps' own -- once, for who had the patch before: its look as Maps is and opaque
+            // (both can be set again). A new install only notes it: its setup (or the preset, skipped) decides.
+            SharedPreferences.Editor e = p.edit().putBoolean("blitzer_card_maps_look", true);
+            if (p.getBoolean(BlitzerSettings.KEY_SETUP_DONE, false)) e.putInt(KEY_CARD_LOOK, 0).putInt(KEY_CARD_ALPHA, 0);
+            e.apply();
         }
         CARD_ALPHA = choice(c, KEY_CARD_ALPHA, CARD_ALPHA_PERCENT.length, 0);
         CHIP_POS = choice(c, KEY_CHIP_POS, 3, 1);
@@ -727,6 +730,12 @@ public final class BlitzerDe {
     private static final int MAX_PINS = 2500, MAX_ROUTE_PINS = 400, MAX_HAZARD_PINS = 1500, MAX_TILES_KEPT = 800, MAX_VIEW_TILES = 64;
     /** Requests in 5 minutes: all of them; whole squares leave the last 35 to what is near (live), the offline download 60. */
     private static final int TILES_HEADROOM = 35, OFFLINE_HEADROOM = 60;
+    /**
+     * The far part of the route and the other routes offered leave the last 25 to what is urgent -- the next 15 km, the
+     * map's box, around you: they never use up the limit so the stretch just ahead has to wait (the card said
+     * "Limit, weiter in 7 min" while navigating).
+     */
+    private static final int ROUTE_HEADROOM = 25;
     private static final long BUDGET_WINDOW = 5 * 60_000L;
     /** Not final: the tests ask faster and without a limit. */
     private static int BUDGET = 160;
@@ -1634,11 +1643,13 @@ public final class BlitzerDe {
     }
 
     /** Whole squares and the offline download, held back while the budget is kept for what is near. */
-    private static volatile long tilesNotBefore;
+    private static volatile long tilesNotBefore, routeNotBefore;
 
     private static boolean held(Job j) {
         long now = System.currentTimeMillis();
-        return j.family == F_FIXED ? now < offlineNotBefore : j.prio >= P_TILES && now < tilesNotBefore;
+        if (j.family == F_FIXED) return now < offlineNotBefore;
+        if (j.prio == P_ROUTE) return now < routeNotBefore;
+        return j.prio >= P_TILES && now < tilesNotBefore;
     }
 
     /**
@@ -1674,6 +1685,8 @@ public final class BlitzerDe {
                         offlineNotBefore = System.currentTimeMillis() + wait;
                     } else if (wk.job.prio >= P_TILES) {
                         tilesNotBefore = System.currentTimeMillis() + wait;   // what is near may still ask
+                    } else if (wk.job.prio == P_ROUTE) {
+                        routeNotBefore = System.currentTimeMillis() + wait;   // the stretch ahead may still ask
                     } else {
                         budgetPause = true;
                         retryAt = System.currentTimeMillis() + wait;
@@ -1798,7 +1811,8 @@ public final class BlitzerDe {
     private static long budgetWait(Job j) {
         long now = System.currentTimeMillis();
         while (!SENT.isEmpty() && now - SENT.peekFirst() > BUDGET_WINDOW) SENT.pollFirst();
-        int cap = j.family == F_FIXED ? BUDGET - OFFLINE_HEADROOM : j.prio >= P_TILES ? BUDGET - TILES_HEADROOM : BUDGET;
+        int cap = j.family == F_FIXED ? BUDGET - OFFLINE_HEADROOM : j.prio >= P_TILES ? BUDGET - TILES_HEADROOM
+                : j.prio == P_ROUTE ? BUDGET - ROUTE_HEADROOM : BUDGET;
         if (SENT.size() < cap) return 0;
         // Until enough of the window's requests are older than 5 minutes.
         Long[] sent = SENT.toArray(new Long[0]);
@@ -2778,7 +2792,8 @@ public final class BlitzerDe {
         alternativeCounts = counts;
         double[] main = routeLine;
         List<Set<Long>> tiles = alternativeTiles;
-        if (main != null && main != alternativesTold && !Gps.navigatingNow()) {
+        // The card shows each route and how it compares already: the note only when the card's line is off.
+        if (main != null && main != alternativesTold && !Gps.navigatingNow() && !CHIP) {
             boolean complete = true;
             long now = System.currentTimeMillis();
             for (Set<Long> t : tiles) for (long k : t) if (!fresh(FETCHED, k, now, ROUTE_REFETCH)) complete = false;
@@ -2793,6 +2808,22 @@ public final class BlitzerDe {
                 if (c != null) android.widget.Toast.makeText(c, text, android.widget.Toast.LENGTH_LONG).show();
             });
         }
+    }
+
+    /**
+     * A short note -- only while one of Maps' screens is in front, never over another app you are in (navigating in
+     * the background, music, messages): then it goes into the log only. Any thread.
+     */
+    static void toastInMaps(String text, boolean longer) {
+        MAIN.post(() -> {
+            Context c = App.context();
+            if (c == null) return;
+            if (Gps.resumedCount() == 0) {
+                log("note (Maps not in front): " + text);
+                return;
+            }
+            android.widget.Toast.makeText(c, text, longer ? android.widget.Toast.LENGTH_LONG : android.widget.Toast.LENGTH_SHORT).show();
+        });
     }
 
     /** {metres from [lat],[lng] to segment [i] of [line], metres along the route to the nearest point of it}. */
@@ -2900,6 +2931,25 @@ public final class BlitzerDe {
         return (CARD_KINDS & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
     }
 
+    /**
+     * A kind the card shows ("Im Kästchen"), whenever it applies: for the card's lists of what lies ahead, which ask
+     * whether it applies once you get there themselves.
+     */
+    static boolean cardKind(Cam cam) {
+        if (cam.hazard()) return (CARD_HAZARDS & HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam);
+        return (CARD_KINDS & SHOW & (1 << cam.group)) != 0 && (!CONFIRMED_ONLY || cam.confirmed) && young(cam);
+    }
+
+    /** What the card shows of [list] ({cam, metres}): its own kinds, not the cameras never to warn about nor those dismissed. */
+    static List<Object[]> cardOnly(List<Object[]> list) {
+        List<Object[]> out = new ArrayList<>(list.size());
+        for (Object[] o : list) {
+            Cam cam = (Cam) o[0];
+            if (cardKind(cam) && !BlitzerWarn.muted(cam) && !BlitzerWarn.dismissed(cam)) out.add(o);
+        }
+        return out;
+    }
+
     /** Warned about: chime, voice, flashing, vibration, notification (muted cameras aside, see BlitzerWarn). Implies carded. */
     static boolean warnable(Cam cam) {
         if (cam.hazard()) return (WARN_HAZARDS & CARD_HAZARDS & HAZARDS & (1 << (cam.group - 100))) != 0 && young(cam) && applies(cam);
@@ -2989,6 +3039,11 @@ public final class BlitzerDe {
     /** For the map button: {in view (-1 when the view is unknown), around you, on the route}. */
     /** Cameras in view (-1: view unknown), around you, on the route; then the fixed ones in view and around you. */
     static int[] counts() {
+        return counts(false);
+    }
+
+    /** As above; [card]: only the kinds the card shows ("Im Kästchen"), as the card counts them. */
+    static int[] counts(boolean card) {
         View v = currentView();
         int inView = v == null ? -1 : 0, mine = 0, fixedInView = 0, fixedMine = 0, hazardsNear = 0;
         double[] g = gpsPosition();
@@ -2996,7 +3051,7 @@ public final class BlitzerDe {
         Set<Long> spots = new HashSet<>();
         for (long key : loadedKeys()) {
             for (Cam cam : merged(key)) {
-                if (!shown(cam)) continue;
+                if (!shown(cam) || (card && !cardKind(cam))) continue;
                 if (cam.hazard()) {
                     // Closures count on a route only (the card names them there), not around you.
                     if ("closure".equals(cam.code) || repeated(cam, spots)) continue;
@@ -3378,6 +3433,11 @@ public final class BlitzerDe {
      * -- the kinds shown on the map; closures, roadworks and jams only where they apply once you get there.
      */
     static int[] routeSummary(Route r, double from) {
+        return routeSummary(r, from, false);
+    }
+
+    /** As above; [card]: only the kinds the card shows ("Im Kästchen"), as the card counts them. */
+    static int[] routeSummary(Route r, double from, boolean card) {
         int[] n = new int[5];
         if (r == null) return n;
         Set<Long> spots = new HashSet<>();
@@ -3388,6 +3448,7 @@ public final class BlitzerDe {
             if (d < 0) continue;
             // The other carriageway (Direction) as in the list: the count and the list agree.
             if (Direction.active() && d < 8000 && Direction.otherSide(cam, BlitzerWarn.bearingAt(r, e.getValue()))) continue;
+            if (card && (!cardKind(cam) || BlitzerWarn.muted(cam))) continue;
             if (!cam.hazard()) {
                 if (shown(cam)) n[0]++;
                 continue;
@@ -3980,7 +4041,15 @@ public final class BlitzerDe {
         Calendar now = Calendar.getInstance(), then = Calendar.getInstance();
         then.setTimeInMillis(at);
         String clock = String.format(Locale.ROOT, "%02d:%02d", then.get(Calendar.HOUR_OF_DAY), then.get(Calendar.MINUTE));
-        int days = now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR) + 365 * (now.get(Calendar.YEAR) - then.get(Calendar.YEAR));
+        // Days between the two dates by their midnights (a leap year's 366th day, a summer-time night of 23 hours).
+        Calendar a = (Calendar) now.clone(), b = (Calendar) then.clone();
+        for (Calendar k : new Calendar[]{a, b}) {
+            k.set(Calendar.HOUR_OF_DAY, 0);
+            k.set(Calendar.MINUTE, 0);
+            k.set(Calendar.SECOND, 0);
+            k.set(Calendar.MILLISECOND, 0);
+        }
+        int days = (int) Math.round((a.getTimeInMillis() - b.getTimeInMillis()) / 86_400_000.0);
         if (days == 0) return clock;
         if (days == 1) return t("gestern ", "yesterday ") + clock;
         return then.get(Calendar.DAY_OF_MONTH) + "." + (then.get(Calendar.MONTH) + 1) + ". " + clock;
@@ -4055,8 +4124,9 @@ public final class BlitzerDe {
             else BlitzerService.stop(a);
         } else if (Gps.resumedCount() == 0) {
             if (BlitzerService.running && BlitzerService.guard) Pocket.mapsLeft();
-            // The drive mode warns on in the background like a navigation (until 20 minutes without moving).
-            else if ((SERVICE || Drive.on()) && !Gps.navigatingNow()) BlitzerService.start(a, false);
+            // The drive mode warns on in the background like a navigation (until 20 minutes without moving) -- when
+            // there is anything to warn about: with the notes on the way off, no GPS in the background for nothing.
+            else if ((SERVICE || (Drive.on() && ALERT && !BlitzerWarn.countryMuted())) && !Gps.navigatingNow()) BlitzerService.start(a, false);
         }
         if (resumed) Drive.resumed();
     }
@@ -4090,7 +4160,10 @@ public final class BlitzerDe {
 
     /** Tapped on the page: ask again now. */
     static void retryNow() {
-        if (!budgetPause) retryAt = 0;   // the request limit is blitzer.de's: never past it
+        // The request limit is blitzer.de's: never past it -- neither ours nor its own "too many requests" (429), which
+        // a tap again and again would only make longer.
+        boolean told = lastError != null && lastError.startsWith("HTTP 429");
+        if (!budgetPause && !told) retryAt = 0;
         failures = 0;
         lastPump = 0;
         pump();
@@ -4440,7 +4513,9 @@ public final class BlitzerDe {
         long wait = retryAt - now;
         if (wait > 0) {
             long sec = (wait + 999) / 1000;
-            String in = sec < 60 ? sec + t(" Sekunden", " seconds") : (sec + 59) / 60 + t(" Minuten", " minutes");
+            long min = (sec + 59) / 60;
+            String in = sec < 60 ? sec + (sec == 1 ? t(" Sekunde", " second") : t(" Sekunden", " seconds"))
+                    : min + (min == 1 ? t(" Minute", " minute") : t(" Minuten", " minutes"));
             if (budgetPause) b.append(" · ").append(t("Pause wegen des Anfrage-Limits von blitzer.de, weiter in ", "pausing for blitzer.de's request limit, again in ")).append(in);
             else b.append(" · ").append(t("Server antwortet nicht", "the server did not answer"))
                     .append(lastError != null ? " (" + lastError + ")" : "")

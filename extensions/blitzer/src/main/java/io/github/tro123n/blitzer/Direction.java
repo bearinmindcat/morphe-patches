@@ -32,8 +32,9 @@ final class Direction {
 
     /** Main thread, each fix (BlitzerWarn): fast enough or not; the roads around (and ahead of) you wanted. */
     static void fix(Location l, float speed, float heading) {
-        // Only while warnings can come (not off, not muted): else no roads are worth loading.
-        fast = ENABLED && BlitzerDe.ON && BlitzerDe.ALERT && BlitzerDe.MUTED_UNTIL <= System.currentTimeMillis() && speed >= MIN_SPEED;
+        // Only while warnings can come (not off): else no roads are worth loading. Muted for a while it stays: the card
+        // still shows what lies ahead (silently), and the other carriageway's cameras are no more yours then.
+        fast = ENABLED && BlitzerDe.ON && BlitzerDe.ALERT && speed >= MIN_SPEED;
         if (!fast || Drive.active()) return;   // the drive mode loads its own roads
         long now = SystemClock.elapsedRealtime();
         if (now - askedAt < 5000) return;

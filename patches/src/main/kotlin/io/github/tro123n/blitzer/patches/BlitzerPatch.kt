@@ -90,6 +90,22 @@ private val blitzerManifestPatch = resourcePatch(description = "Declares Blitzer
                 root.insertBefore(e, application)
             }
 
+            // Android 11 and later show Maps only the apps its manifest names: Blitzer.de's own app (the report and
+            // "open at the spot" buttons look for it) and the messengers beyond the two Maps names itself.
+            val queries = (manifest.getElementsByTagName("queries").item(0) as? Element)
+                ?: manifest.createElement("queries").also { root.insertBefore(it, application) }
+            val listed = queries.getElementsByTagName("package")
+                .let { l -> (0 until l.length).map { (l.item(it) as Element).getAttribute("android:name") }.toSet() }
+            for (p in listOf(
+                "de.blitzer", "de.blitzer.plus", "com.whatsapp", "com.whatsapp.w4b",
+                "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+            )) {
+                if (p in listed) continue
+                val e = manifest.createElement("package")
+                e.setAttribute("android:name", p)
+                queries.appendChild(e)
+            }
+
             if (!application.hasChildNamed("provider", INIT)) {
                 val provider = manifest.createElement("provider")
                 provider.setAttribute("android:name", INIT)

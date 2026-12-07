@@ -6,7 +6,6 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -84,6 +83,15 @@ public final class Steer {
         return t;
     });
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /**
+     * The route tapped, handed on (BlitzerDe.routes) on a thread of its own: WORK may be waiting seconds for BRouter
+     * (a way around), and the card and the warnings would keep the old route all that time.
+     */
+    private static final ExecutorService PICK = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "blitzer-route-pick");
+        t.setDaemon(true);
+        return t;
+    });
 
     /**
      * The directions screen's request session (wkn), from its start: its controller re-requests the
@@ -170,14 +178,26 @@ public final class Steer {
         for (Camera c : hits) if (c.kind == -1 || c.kind == -2) return true;
         return false;
     }
-    /** Trips already worked out (their pass-through points), and trips given up on. */
-    private static final Map<String, Trip> done = Collections.synchronizedMap(new HashMap<>());
+    /**
+     * Trips already worked out (their pass-through points), and trips given up on. At most the last 40: navigating,
+     * every reroute starts where you are -- a new trip each, with its whole way around kept.
+     */
+    private static final Map<String, Trip> done = Collections.synchronizedMap(new java.util.LinkedHashMap<String, Trip>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Trip> eldest) {
+            return size() > 40;
+        }
+    });
     /**
      * The trip whose steered route the directions screen shows now, and the one being navigated: Maps
      * sends its reroutes with no pass-through points, so the points still ahead are put back in.
      */
     private static volatile Trip steered, navTrip;
-    private static final Set<String> declined = Collections.synchronizedSet(new HashSet<>());
+    private static final Set<String> declined = Collections.synchronizedSet(Collections.newSetFromMap(
+            new java.util.LinkedHashMap<String, Boolean>(16, 0.75f, false) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 200;
+                }
+            }));
     private static volatile String told;
 
     /** Per-request and per-answer log lines, only with `adb shell setprop log.tag.UA DEBUG`. */
@@ -509,7 +529,7 @@ public final class Steer {
         }
         if (p < 0 || p == primary) return;
         primary = p;
-        WORK.execute(() -> {
+        PICK.execute(() -> {
             try {
                 List<double[]> drives = lastDrives;
                 if (drives == null || Gps.navigatingNow() || !BlitzerDe.ON) return;
@@ -1225,10 +1245,7 @@ public final class Steer {
     /** A note, every time (the card's button asked for it). */
     private static void tell(String text) {
         BlitzerDe.log("steer: " + text);
-        MAIN.post(() -> {
-            Context c = App.context();
-            if (c != null) Toast.makeText(c, "⛔ " + text, Toast.LENGTH_LONG).show();
-        });
+        BlitzerDe.toastInMaps("⛔ " + text, true);
     }
 
     /** A note, once per [key]: Maps refreshes its directions now and then, and each refresh comes back here. */
@@ -1238,10 +1255,7 @@ public final class Steer {
         BlitzerDe.log("steer: " + text);
         // Blitzer.de's closures alone: their sign; its cameras too: a camera.
         String icon = buttonNow() ? "⛔ " : blitzer() ? (BlitzerDe.AVOID ? "📷 " : "⛔ ") : "📹 ";
-        MAIN.post(() -> {
-            Context c = App.context();
-            if (c != null) Toast.makeText(c, icon + text, Toast.LENGTH_LONG).show();
-        });
+        BlitzerDe.toastInMaps(icon + text, true);
     }
 
     // ---- written by the patch against Maps' classes --------------------------------------------

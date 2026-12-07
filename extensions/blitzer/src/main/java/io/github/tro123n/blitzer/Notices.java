@@ -26,8 +26,8 @@ final class Notices {
     private static final String[] GO_ON = {"weiter", "continue", "continuer", "fortfahren", "resume"};
 
     private static WeakReference<View> installed = new WeakReference<>(null);
-    /** Notices already done (each is continued once). */
-    private static final WeakHashMap<View, Boolean> DONE = new WeakHashMap<>();
+    /** Notices done, and when (uptime): the same view shown again later -- Maps keeps its views -- is done again. */
+    private static final WeakHashMap<View, Long> DONE = new WeakHashMap<>();
 
     /** Whether [text] is the low emission zone notice ("Route geht durch: Umweltzone …", "Route goes through: … Low Emission Zone"). */
     static boolean lezNotice(CharSequence text) {
@@ -80,8 +80,10 @@ final class Notices {
 
     /** The notice's sheet away before it is drawn, and its "Weiter" pressed: the navigation goes on as after the countdown. */
     private static void hide(TextView text) {
-        if (DONE.containsKey(text)) return;
-        DONE.put(text, Boolean.TRUE);
+        long now = android.os.SystemClock.uptimeMillis();
+        Long at = DONE.get(text);
+        if (at != null && now - at < 3000) return;   // this one just now: its "Weiter" is on its way
+        DONE.put(text, now);
         View root = installed.get();
         int screen = root != null ? root.getWidth() : 0;
         // The sheet: the nearest view round the text as wide as most of the screen with a background of its own.

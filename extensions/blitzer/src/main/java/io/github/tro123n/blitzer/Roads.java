@@ -257,26 +257,46 @@ final class Roads {
         }
         if (v.equals("none")) return UNLIMITED;
         int colon = v.indexOf(':');
-        if (colon == 2) {
-            String country = v.substring(0, 2), kind = v.substring(3);
+        // A country's (or region's: "BE-VLG") implicit limit: "DE:urban", "AT:rural", "DE:zone30", "GB:nsl_single".
+        if (colon >= 2 && colon <= 6 && Character.isLetter(v.charAt(0)) && Character.isLetter(v.charAt(1))) {
+            String region = v.substring(0, colon).toUpperCase(java.util.Locale.ROOT), country = region.substring(0, 2);
+            String kind = v.substring(colon + 1).toLowerCase(java.util.Locale.ROOT);
+            if (kind.startsWith("zone")) {
+                // A zone's number ("zone30", "zone:20"): what the signs say there.
+                String digits = kind.replaceAll("[^0-9]", "");
+                try {
+                    int z = digits.isEmpty() ? 0 : Integer.parseInt(digits);
+                    return z > 0 && z < UNLIMITED ? z : 0;
+                } catch (NumberFormatException e) {
+                    return 0;
+                }
+            }
             switch (kind) {
-                case "urban": return country.equals("RU") ? 60 : 50;
+                case "urban": return country.equals("RU") ? 60 : country.equals("GB") ? 48 : 50;
                 case "rural":
+                    if (region.equals("BE-VLG")) return 70;
                     switch (country) {
-                        case "DE": case "AT": case "PL": case "CZ": case "SK": case "LU": case "BE": return 100;
-                        case "IT": case "HU": return 90;
+                        case "DE": case "AT": return 100;
+                        case "IT": case "HU": case "PL": case "CZ": case "SK": case "LU": case "BE": case "ES": case "PT":
+                        case "SI": case "HR": case "RU": return 90;
                         case "GB": return 96;
                         default: return 80;
                     }
+                case "nsl_single": return 96;    // Britain's national limit, 60 mph
+                case "nsl_dual": return 112;     // 70 mph
                 case "motorway":
                     switch (country) {
                         case "DE": return UNLIMITED;
-                        case "CH": case "SE": case "GB": case "BE": case "ES": return 120;
+                        case "CH": case "BE": case "ES": case "PT": return 120;
+                        case "GB": return 112;
+                        case "PL": case "BG": return 140;
                         case "NL": return 100;
+                        case "SE": case "NO": return 110;
                         default: return 130;
                     }
-                case "trunk": return country.equals("FR") ? 110 : country.equals("DE") ? 0 : 100;
-                default: return 0;   // living street, zone, school: not a number to show
+                case "expressway": return country.equals("PL") ? 120 : 0;
+                case "trunk": return country.equals("FR") || country.equals("IT") ? 110 : country.equals("DE") ? 0 : 100;
+                default: return 0;   // living street, school, bicycle road: not a number to show
             }
         }
         boolean mph = v.endsWith("mph");

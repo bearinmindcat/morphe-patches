@@ -53,6 +53,14 @@ final class BlitzerWarn {
         return movedAt;
     }
 
+    /** Where you last got 150 m on from, and when (elapsedRealtime): however slowly -- a jam is a drive too. */
+    private static Location gotOnFrom;
+    private static volatile long gotOnAt;
+
+    static long gotOnAt() {
+        return gotOnAt;
+    }
+
     /** Your speed at the last fix, km/h. */
     static float speed() {
         return speedKmh;
@@ -166,11 +174,19 @@ final class BlitzerWarn {
             moving = true;
             movedAt = SystemClock.elapsedRealtime();
         }
+        if (!l.hasAccuracy() || l.getAccuracy() <= 40f) {
+            if (gotOnFrom == null || gotOnFrom.distanceTo(l) > 150f) {
+                if (gotOnFrom != null) gotOnAt = SystemClock.elapsedRealtime();
+                gotOnFrom = l;
+            }
+        }
         section(l);
-        if (!BlitzerDe.ALERT || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) {
+        if (!BlitzerDe.ALERT) {
             clear();
             return;
         }
+        // Muted for a while: the card still shows what lies ahead -- silently (no chime, voice, buzz, flash or glow).
+        boolean silent = BlitzerDe.MUTED_UNTIL > System.currentTimeMillis();
         country(l);
         if (countryMuted()) {
             clear();
@@ -191,11 +207,13 @@ final class BlitzerWarn {
         // No route of Maps': the drive mode's way ahead is one (Drive); else the line you are driving along.
         if (hit == null) hit = driveHit(l, ahead);
         if (hit == null && !Float.isNaN(heading)) hit = headingHit(l, heading, reach);
-        // The camera warned about last is behind you now.
+        // The camera warned about last is behind you now -- also when the last fix had it 80 m or more ahead (fast, or
+        // fixes far apart): then by where it lies from you now.
+        boolean lastBehind = lastCam != null && lastMetres >= 80 && behind(l, lastCam, heading);
         // One fix off the route or without a heading (the GPS wanders): what is shown stays, unless it was just passed.
-        if (hit == null && lastCam != null && lastMetres >= 80 && ++missed < 3) return;
+        if (hit == null && lastCam != null && lastMetres >= 80 && !lastBehind && ++missed < 3) return;
         missed = 0;
-        if (lastCam != null && (hit == null || hit.cam.id != lastCam.id) && lastMetres < 80) passed(lastCam);
+        if (lastCam != null && (hit == null || hit.cam.id != lastCam.id) && (lastMetres < 80 || lastBehind)) passed(lastCam);
         if (hit == null) {
             lastCam = null;
             lastMetres = Double.MAX_VALUE;
@@ -208,18 +226,19 @@ final class BlitzerWarn {
         lastMetres = hit.metres;
         // In the card only (the setting "Warnen" off for its kind): shown there silently -- no chime, voice,
         // flashing, vibration, glow or notification.
-        boolean loud = BlitzerDe.warnable(cam);
+        boolean loud = BlitzerDe.warnable(cam) && !silent;
         String icon = BlitzerDe.emojiOf(cam), what = BlitzerDe.title(cam);
         int color = color(cam);
-        badge(cam, icon, hit, color, loud);
+        // Only when speeding: under the limit (plus the tolerance), no card, no sound -- and no glowing edges either.
+        int tolerance = BlitzerDe.SPEEDING_TOLERANCE[BlitzerDe.SPEEDING];
+        boolean underLimit = tolerance >= 0 && !cam.hazard() && cam.vmax > 0 && speedKmh <= cam.vmax + tolerance;
+        badge(cam, icon, hit, color, loud && !underLimit);
         // Further ahead than the warning distance: the badge only.
         if (hit.metres > reachFor(cam, reach)) {
             sectionOrHideCard();
             return;
         }
-        // Only when speeding: under the limit (plus the tolerance), no card and no sound.
-        int tolerance = BlitzerDe.SPEEDING_TOLERANCE[BlitzerDe.SPEEDING];
-        if (tolerance >= 0 && !cam.hazard() && cam.vmax > 0 && speedKmh <= cam.vmax + tolerance) {
+        if (underLimit) {
             sectionOrHideCard();
             return;
         }
@@ -268,11 +287,21 @@ final class BlitzerWarn {
         } else if (!cam.hazard() && secondDue(cam.id, hit.metres) && secondDone.add(cam.id)) {
             boolean second = BlitzerDe.SECOND > 0 && hit.metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND];
             if (second && BlitzerDe.CHIME) Chime.camera();
-            if (second && BlitzerDe.VOICE) BlitzerVoice.sayAfter(BlitzerDe.t("Noch ", "") + spoken(hit.metres) + BlitzerDe.t("", " to go"),
+            if (second && BlitzerDe.VOICE) BlitzerVoice.sayAfter(BlitzerDe.t("Noch ", "") + spoken(hit.metres, true) + BlitzerDe.t("", " to go"),
                     BlitzerDe.CHIME && !Mute.muted() ? Chime.CAMERA_MS : 0);
             boolean guard = Pocket.warn(cam, true);
             if (second && !guard && BlitzerDe.VIBRATE) BlitzerVoice.vibrate(true);
         }
+    }
+
+    /** Whether [cam] lies behind you at fix [l] (driving [heading], NaN: not known): within 40 m, or back and near. */
+    private static boolean behind(Location l, BlitzerDe.Cam cam, float heading) {
+        float[] r = new float[2];
+        Location.distanceBetween(l.getLatitude(), l.getLongitude(), cam.lat, cam.lng, r);
+        if (r[0] < 40) return true;
+        if (Float.isNaN(heading)) return false;
+        double off = Math.abs(((r[1] - heading) % 360 + 540) % 360 - 180);
+        return off > 110 && r[0] < 250;   // well back, and near (a hairpin's far side ahead is neither)
     }
 
     /**
@@ -287,7 +316,11 @@ final class BlitzerWarn {
             did.add(BlitzerDe.t("Ton", "chime"));
         }
         if (BlitzerDe.VOICE) {
-            BlitzerVoice.sayAfter(announcement(cam, 500), BlitzerDe.CHIME && !Mute.muted() ? Chime.CAMERA_MS : 0);
+            // The test speaks also while the warnings are muted for a while (that holds back only real warnings' voice).
+            String said = announcement(cam, 500);
+            long after = BlitzerDe.CHIME && !Mute.muted() ? Chime.CAMERA_MS : 0;
+            if (after > 0) BlitzerDe.MAIN.postDelayed(() -> BlitzerVoice.say(said), after);
+            else BlitzerVoice.say(said);
             did.add(BlitzerDe.t("Ansage", "voice"));
         }
         if (BlitzerDe.VIBRATE) {
@@ -318,9 +351,13 @@ final class BlitzerWarn {
      * the screen-off guard's near pattern 200 m before it -- unless the first warning came that close already.
      */
     private static boolean secondDue(long id, double metres) {
-        if (BlitzerDe.SECOND > 0 && metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND]) return true;
-        if (!Pocket.on() || metres > Pocket.NEAR_METRES) return false;
         Double first = firstAt.get(id);
+        // The first warning came that close already (you turned into the road just before it): no second one a
+        // second later -- it would chime and speak twice in a row.
+        if (BlitzerDe.SECOND > 0 && metres <= BlitzerDe.SECOND_METRES[BlitzerDe.SECOND]) {
+            return first == null || first > BlitzerDe.SECOND_METRES[BlitzerDe.SECOND] + 80;
+        }
+        if (!Pocket.on() || metres > Pocket.NEAR_METRES) return false;
         return first == null || first > Pocket.NEAR_METRES + 80;
     }
 
@@ -402,13 +439,22 @@ final class BlitzerWarn {
         return BlitzerDe.nameOf(cam) + BlitzerDe.t(" in ", " in ") + spoken(metres) + limit;
     }
 
+    /** "400 Metern", "1,5 Kilometern": after "in" (the warning). */
     private static String spoken(double metres) {
+        return spoken(metres, false);
+    }
+
+    /** As above; [left]: after "Noch" (the second warning) -- "Noch 200 Meter", not "Noch 200 Metern". */
+    private static String spoken(double metres, boolean left) {
         if (metres >= 1000) {
             String km = String.format(Locale.GERMANY, "%.1f", metres / 1000).replace(",0", "");
-            return BlitzerDe.f("%s Kilometern", "%s kilometres", BlitzerDe.GERMAN ? km : km.replace(',', '.'));
+            // "in 1 Kilometer", not "in 1 Kilometern" (one kilometre, not kilometres).
+            if (km.equals("1")) return BlitzerDe.t("1 Kilometer", "1 kilometre");
+            String n = BlitzerDe.GERMAN ? km : km.replace(',', '.');
+            return left ? BlitzerDe.f("%s Kilometer", "%s kilometres", n) : BlitzerDe.f("%s Kilometern", "%s kilometres", n);
         }
         long m = Math.max(50, Math.round(metres / 50) * 50);
-        return BlitzerDe.f("%s Metern", "%s metres", m);
+        return left ? BlitzerDe.f("%s Meter", "%s metres", m) : BlitzerDe.f("%s Metern", "%s metres", m);
     }
 
     // ---- which route you are on ---------------------------------------------------------------
@@ -651,6 +697,8 @@ final class BlitzerWarn {
     private static double sectionDone, sectionLength;
     private static int sectionLimit;
     private static Location sectionLast;
+    /** The camera that ends the section running or just over: passing it starts no new one. */
+    private static long sectionEndId = Long.MIN_VALUE;
 
     private static void startSection(BlitzerDe.Cam cam) {
         sectionOn = true;
@@ -663,12 +711,16 @@ final class BlitzerWarn {
         BlitzerDe.Route r = BlitzerDe.route();
         if (r == null || !r.along.containsKey(cam.id)) r = Drive.route();
         Double from = r == null ? null : r.along.get(cam.id);
+        sectionEndId = Long.MIN_VALUE;
         if (r != null && from != null) {
             double best = Double.MAX_VALUE;
             for (Map.Entry<Long, Double> e : r.along.entrySet()) {
                 BlitzerDe.Cam c = r.cams.get(e.getKey());
                 double d = e.getValue() - from;
-                if (c != null && c.group == BlitzerDe.G_SECTION && c.id != cam.id && d > 200 && d < 25_000 && d < best) best = d;
+                if (c != null && c.group == BlitzerDe.G_SECTION && c.id != cam.id && d > 200 && d < 25_000 && d < best) {
+                    best = d;
+                    sectionEndId = c.id;
+                }
             }
             if (best < Double.MAX_VALUE) sectionLength = best;
         }
@@ -691,14 +743,17 @@ final class BlitzerWarn {
         }
         long ms = SystemClock.elapsedRealtime() - sectionStart;
         boolean done = sectionLength > 0 ? sectionDone >= sectionLength + 50 : sectionDone > 15_000 || ms > 20 * 60_000L;
-        if (done) {
-            sectionOn = false;
-            String avg = Math.round(average()) + " km/h";
-            BlitzerDe.log("section control done, average " + avg);
-            Context c = App.context();
-            if (c != null) android.widget.Toast.makeText(c, BlitzerDe.t("Abschnittskontrolle vorbei · Ø ", "Section control over · average ") + avg,
-                    android.widget.Toast.LENGTH_LONG).show();
-        }
+        // A section whose length is known but left (a turn off it, the GPS lost for long): over after twice its time.
+        if (!done && sectionLength > 0 && ms > Math.max(20 * 60_000L, (long) (sectionLength / 8.0 * 1000) * 2)) done = true;
+        if (done) sectionOver();
+    }
+
+    private static void sectionOver() {
+        if (!sectionOn) return;
+        sectionOn = false;
+        String avg = Math.round(average()) + " km/h";
+        BlitzerDe.log("section control done, average " + avg);
+        BlitzerDe.toastInMaps(BlitzerDe.t("Abschnittskontrolle vorbei · Ø ", "Section control over · average ") + avg, true);
     }
 
     private static double average() {
@@ -764,7 +819,9 @@ final class BlitzerWarn {
         BlitzerBanner.passed(cam);   // a tick on the card for a moment
         count("pass", cam);
         if (!cam.hazard() && cam.vmax > 0 && speedKmh > cam.vmax) count("fast", cam);
-        if (cam.group == BlitzerDe.G_SECTION && BlitzerDe.SECTION && !sectionOn) startSection(cam);
+        // The end of the section just driven (it may be over a fix before its camera counts as passed) starts none.
+        if (cam.group == BlitzerDe.G_SECTION && BlitzerDe.SECTION && !sectionOn && cam.id != sectionEndId) startSection(cam);
+        if (cam.id == sectionEndId && sectionOn && sectionDone >= sectionLength - 300) sectionOver();
     }
 
     /** Today's and all-time counts: "warn", "pass", "fast". */
@@ -842,7 +899,12 @@ final class BlitzerWarn {
             int n = 0;
             for (String t : (p.getString(key, "") + "," + now).split(",")) {
                 if (t.isEmpty()) continue;
-                long at = Long.parseLong(t);
+                long at;
+                try {
+                    at = Long.parseLong(t.trim());
+                } catch (NumberFormatException e) {
+                    continue;   // a broken entry: left out, the counting goes on
+                }
                 if (now - at > 14L * 24 * 3600_000L) continue;
                 kept.append(kept.length() > 0 ? "," : "").append(at);
                 n++;
@@ -850,40 +912,72 @@ final class BlitzerWarn {
             p.edit().putString(key, kept.toString()).apply();
             if (n < 3) return;
             p.edit().putBoolean(asked, true).apply();
-            String kind = BlitzerDe.groupName(cam.group);
-            // Warned about: the warning goes (the card keeps it, silently). In the card only: out of the card too.
             boolean loud = BlitzerDe.warnable(cam);
-            new android.app.AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle(BlitzerDe.t("Mitgelernt", "Learnt"))
-                    .setMessage(loud
-                            ? BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Davor nicht mehr warnen (kein Ton, keine Ansage)? "
-                                    + "Im Kästchen und auf der Karte bleiben sie; ändern unter „Was wo erscheint“.",
-                            "You dismissed \"%1$s\" %2$s times now. Stop warning about it (no chime, no voice)? "
-                                    + "It stays in the card and on the map; change it under \"What shows where\".", kind, n)
-                            : BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Nicht mehr im Kästchen zeigen? "
-                                    + "Auf der Karte bleiben sie; ändern unter „Was wo erscheint“.",
-                            "You dismissed \"%1$s\" %2$s times now. Stop showing it in the card? "
-                                    + "It stays on the map; change it under \"What shows where\".", kind, n))
-                    .setPositiveButton(loud ? BlitzerDe.t("Nicht mehr warnen", "Stop warning") : BlitzerDe.t("Nicht mehr im Kästchen", "Not in the card"),
-                            (d, w) -> stopWarning(a, cam, loud))
-                    .setNegativeButton(BlitzerDe.t("Weiter warnen", "Keep warning"), null)
-                    .show();
+            // Driving: no dialog over the map now -- asked the next time Maps shows its map standing (learnLater).
+            if (Gps.navigatingNow() || speedKmh > 15) {
+                p.edit().putString(KEY_LEARN_LATER, cam.group + "," + n + "," + (loud ? 1 : 0)).apply();
+                BlitzerDe.log("learn: " + BlitzerDe.groupName(cam.group) + " asked about once you stand");
+                return;
+            }
+            ask(a, cam.group, n, loud);
         } catch (Throwable t) {
             BlitzerDe.log("learn: " + t);
         }
+    }
+
+    /** A question learnt while driving, waiting to be asked: "group,times,loud". */
+    private static final String KEY_LEARN_LATER = "blitzer_learn_later";
+
+    /** Maps' map shown, standing and not navigating: the question learnt on the way, now. Main thread. */
+    static void learnLater(android.app.Activity a) {
+        if (a == null || a.isFinishing() || Gps.navigatingNow() || speedKmh > 15) return;
+        try {
+            SharedPreferences p = BlitzerDe.prefs(a);
+            String later = p.getString(KEY_LEARN_LATER, null);
+            if (later == null) return;
+            p.edit().remove(KEY_LEARN_LATER).apply();
+            String[] f = later.split(",");
+            if (f.length < 3) return;
+            ask(a, Integer.parseInt(f[0]), Integer.parseInt(f[1]), "1".equals(f[2]));
+        } catch (Throwable t) {
+            BlitzerDe.log("learn later: " + t);
+        }
+    }
+
+    /** "Mitgelernt": stop warning about kind [group] ([loud]), else stop showing it in the card -- [n] dismissals. */
+    private static void ask(android.app.Activity a, int group, int n, boolean loud) {
+        String kind = BlitzerDe.groupName(group);
+        // Warned about: the warning goes (the card keeps it, silently). In the card only: out of the card too.
+        // Light or dark as Maps looks now (it was always dark, glaring against Maps' light map).
+        int theme = BlitzerBanner.mapsDark(a) ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert;
+        new android.app.AlertDialog.Builder(a, theme)
+                .setTitle(BlitzerDe.t("Mitgelernt", "Learnt"))
+                .setMessage(loud
+                        ? BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Davor nicht mehr warnen (kein Ton, keine Ansage)? "
+                                + "Im Kästchen und auf der Karte bleiben sie; ändern unter „Was wo erscheint“.",
+                        "You dismissed \"%1$s\" %2$s times now. Stop warning about it (no chime, no voice)? "
+                                + "It stays in the card and on the map; change it under \"What shows where\".", kind, n)
+                        : BlitzerDe.f("Du hast „%1$s“ jetzt %2$s-mal weggeklickt. Nicht mehr im Kästchen zeigen? "
+                                + "Auf der Karte bleiben sie; ändern unter „Was wo erscheint“.",
+                        "You dismissed \"%1$s\" %2$s times now. Stop showing it in the card? "
+                                + "It stays on the map; change it under \"What shows where\".", kind, n))
+                .setPositiveButton(loud ? BlitzerDe.t("Nicht mehr warnen", "Stop warning") : BlitzerDe.t("Nicht mehr im Kästchen", "Not in the card"),
+                        (d, w) -> stopWarning(a, group, loud))
+                .setNegativeButton(BlitzerDe.t("Weiter warnen", "Keep warning"), null)
+                .show();
     }
 
     /**
      * [cam]'s kind no longer warned about ([loud]), else no longer in the card -- in the settings themselves ("Was wo
      * erscheint"), so what was learnt is what the settings show, nowhere else.
      */
-    private static void stopWarning(android.content.Context c, BlitzerDe.Cam cam, boolean loud) {
-        boolean hazards = cam.hazard();
-        int bit = 1 << (hazards ? cam.group - 100 : cam.group);
+    private static void stopWarning(android.content.Context c, int group, boolean loud) {
+        boolean hazards = group >= 100;
+        int bit = 1 << (hazards ? group - 100 : group);
         int level = loud ? 2 : 1;
         int[] m = BlitzerDe.levels(c, hazards);
         BlitzerDe.setLevel(c, hazards, level, m[level] & ~bit);
-        BlitzerDe.log("learnt: " + BlitzerDe.groupName(cam.group) + (loud ? " no longer warned about" : " no longer in the card"));
+        BlitzerDe.log("learnt: " + BlitzerDe.groupName(group) + (loud ? " no longer warned about" : " no longer in the card"));
     }
 
     // ---- muting ------------------------------------------------------------------------------
@@ -934,9 +1028,16 @@ final class BlitzerWarn {
 
     /** No warnings for [minutes]; 0 = on again. */
     static void muteAll(Context c, int minutes) {
-        BlitzerDe.prefs(c).edit().putLong(BlitzerDe.KEY_MUTED_UNTIL, minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0).commit();
+        BlitzerDe.prefs(c).edit().putLong(BlitzerDe.KEY_MUTED_UNTIL, minutes > 0 ? System.currentTimeMillis() + minutes * 60_000L : 0).apply();
         BlitzerDe.settingsChanged(c);
-        if (minutes > 0) clear();
+        // Muted: what is being said stops, the edges stop glowing; the card goes on showing what lies ahead, silently.
+        if (minutes > 0) {
+            BlitzerVoice.quiet();
+            BlitzerVoice.cancel();
+            BlitzerBanner.glow(false, 0);
+        }
+        // The guard's notification says it (muted until, or vibrating again).
+        BlitzerService.refreshNotification(c);
     }
 
     /** The camera on the card now, for its menu. */
@@ -969,8 +1070,9 @@ final class BlitzerWarn {
                 List<android.location.Address> a = new android.location.Geocoder(c, Locale.ROOT).getFromLocation(lat, lng, 1);
                 if (a != null && !a.isEmpty() && a.get(0).getCountryCode() != null) {
                     country = a.get(0).getCountryCode().toUpperCase(Locale.ROOT);
-                    countryTile = key;
                 }
+                // Asked for this square: an empty answer too (at sea, a border river) -- not asked again at every fix.
+                countryTile = key;
             } catch (Throwable t) {
                 BlitzerDe.log("country: " + t);
                 countryTile = key;   // no geocoder answer: asked again in the next square

@@ -235,7 +235,20 @@ final class BlitzerText {
 
     /** [way] (from direction(), German) in the language chosen: French reads "Direction Köln", "les deux sens", ... */
     static String local(String way) {
-        if (!Fr.ON || way == null || way.isEmpty()) return way;
+        if (way == null || way.isEmpty()) return way;
+        if (!Fr.ON && !BlitzerDe.GERMAN) {
+            // English: not the German words of Blitzer.de's description.
+            if (way.startsWith("Richtung ")) return "towards " + way.substring(9);
+            switch (way) {
+                case "beide Richtungen": return "both directions";
+                case "stadteinwärts": case "orteinwärts": case "ortseinwärts": return "into town";
+                case "stadtauswärts": case "ortsauswärts": return "out of town";
+                case "landeinwärts": return "inland";
+                case "landauswärts": return "outwards";
+                default: return way;
+            }
+        }
+        if (!Fr.ON) return way;
         if (way.startsWith("Richtung ")) return "direction " + way.substring(9);
         switch (way) {
             case "beide Richtungen": return "les deux sens";

@@ -3,7 +3,6 @@ package io.github.tro123n.blitzer;
 import android.app.Activity;
 import android.app.Dialog;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
@@ -27,6 +26,7 @@ final class Details {
     static void show(Activity a, BlitzerDe.Cam cam) {
         if (a == null || cam == null || a.isFinishing()) return;
         try {
+            pal = palette(a);
             Trace.event("details: " + cam.code + " " + cam.id);
             Dialog d = new Dialog(a);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -34,7 +34,7 @@ final class Details {
             sheet.setOrientation(LinearLayout.VERTICAL);
             sheet.setPadding(dp(a, 22), dp(a, 18), dp(a, 22), dp(a, 22));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF202124);
+            bg.setColor(pal.card);
             float r = dp(a, 24);
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             bg.setStroke(dp(a, 2), accent(cam));
@@ -42,10 +42,10 @@ final class Details {
 
             // What it is, with its symbol, and where.
             TextView kind = text(a, 13, true, accent(cam));
-            kind.setText(BlitzerDe.emojiOf(cam) + "  " + BlitzerDe.nameOf(cam).toUpperCase(java.util.Locale.GERMANY));
+            kind.setText(Glyph.decorate(BlitzerDe.emojiOf(cam) + "  " + BlitzerDe.nameOf(cam).toUpperCase(java.util.Locale.GERMANY), false, pal.dark));
             sheet.addView(kind);
             String where = cam.where.isEmpty() ? BlitzerDe.t("Ort unbekannt", "Place unknown") : cam.where;
-            TextView place = text(a, 22, true, 0xFFFFFFFF);
+            TextView place = text(a, 22, true, pal.onSurface);
             place.setText(where);
             place.setPadding(0, dp(a, 4), 0, dp(a, 14));
             sheet.addView(place);
@@ -84,21 +84,21 @@ final class Details {
             // What Blitzer.de says about it.
             String about = (cam.desc + (cam.note.isEmpty() || cam.note.equals(cam.desc) ? "" : (cam.desc.isEmpty() ? "" : "\n") + cam.note)).trim();
             if (!about.isEmpty()) {
-                TextView h = text(a, 15, true, 0xFFFFFFFF);
+                TextView h = text(a, 15, true, pal.onSurface);
                 h.setText(BlitzerDe.t("Beschreibung", "Description"));
                 h.setPadding(0, dp(a, 14), 0, dp(a, 6));
                 sheet.addView(h);
-                TextView body = text(a, 15, false, 0xFFE8EAED);
+                TextView body = text(a, 15, false, pal.onSurface);
                 body.setText(about);
                 GradientDrawable bubble = new GradientDrawable();
-                bubble.setColor(0xFF303134);
+                bubble.setColor(pal.cardHigh);
                 bubble.setCornerRadius(dp(a, 16));
                 body.setBackground(bubble);
                 body.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
                 sheet.addView(body);
             }
 
-            TextView src = text(a, 12, false, 0xFF9AA0A6);
+            TextView src = text(a, 12, false, pal.onSurfaceVariant);
             src.setText(BlitzerDe.t("Quelle: blitzer.de · Kommentare und Bestätigen gibt es in der Blitzer.de-App",
                     "Source: blitzer.de · comments and confirming are in the Blitzer.de app"));
             src.setPadding(0, dp(a, 14), 0, dp(a, 12));
@@ -113,7 +113,7 @@ final class Details {
                 d.dismiss();
                 BlitzerBanner.openAt(a, cam.lat, cam.lng);
             });
-            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), 0xFF3C4043, false);
+            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), pal.cardHighest, false);
             close.setOnClickListener(v -> d.dismiss());
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(a, 48), 1f);
             bl.rightMargin = dp(a, 10);
@@ -155,6 +155,7 @@ final class Details {
     static void list(Activity a, String title, java.util.List<Object[]> route, boolean ahead) {
         if (a == null || route == null || route.isEmpty() || a.isFinishing()) return;
         try {
+            pal = palette(a);
             Trace.event("list: " + title + ", " + route.size());
             Dialog d = new Dialog(a);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -162,11 +163,11 @@ final class Details {
             sheet.setOrientation(LinearLayout.VERTICAL);
             sheet.setPadding(dp(a, 18), dp(a, 18), dp(a, 18), dp(a, 18));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF202124);
+            bg.setColor(pal.card);
             float r = dp(a, 24);
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             sheet.setBackground(bg);
-            TextView head = text(a, 20, true, 0xFFFFFFFF);
+            TextView head = text(a, 20, true, pal.onSurface);
             head.setText(title + " (" + route.size() + ")");
             head.setPadding(dp(a, 4), 0, 0, dp(a, 10));
             sheet.addView(head);
@@ -184,18 +185,18 @@ final class Details {
                 if (a.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true) && ripple.resourceId != 0) {
                     row.setBackgroundResource(ripple.resourceId);
                 }
-                TextView icon = text(a, 22, false, 0xFFFFFFFF);
-                icon.setText(BlitzerDe.emojiOf(cam));
+                TextView icon = text(a, 22, false, pal.onSurface);
+                icon.setText(Glyph.decorate(BlitzerDe.emojiOf(cam), true, pal.dark));   // Maps' symbol on its kind's disc, as in the card
                 LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(a, 40), ViewGroup.LayoutParams.WRAP_CONTENT);
                 row.addView(icon, il);
                 LinearLayout texts = new LinearLayout(a);
                 texts.setOrientation(LinearLayout.VERTICAL);
-                TextView what = text(a, 15, true, 0xFFFFFFFF);
+                TextView what = text(a, 15, true, pal.onSurface);
                 what.setText(BlitzerDe.title(cam));
                 what.setMaxLines(2);
                 texts.addView(what);
                 String when = BlitzerDe.shortTime(cam);
-                TextView more = text(a, 13, false, 0xFFBDC1C6);
+                TextView more = text(a, 13, false, pal.onSurfaceVariant);
                 String sure = BlitzerDe.trustLabel(cam);
                 more.setText(BlitzerDe.distance(metres) + (ahead ? BlitzerDe.t(" voraus", " ahead") : BlitzerDe.t(" entfernt", " away"))
                         + (when.isEmpty() ? "" : " · " + when) + (sure.isEmpty() ? "" : " · " + sure)
@@ -213,7 +214,7 @@ final class Details {
                 });
                 rows.addView(row);
                 View rule = new View(a);
-                rule.setBackgroundColor(0x1FFFFFFF);
+                rule.setBackgroundColor(pal.outlineVariant);
                 rows.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1))));
             }
             ScrollView list = new ScrollView(a);
@@ -223,7 +224,7 @@ final class Details {
                     View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
             sheet.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.min(most, rows.getMeasuredHeight())));
 
-            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), 0xFF3C4043, false);
+            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), pal.cardHighest, false);
             close.setOnClickListener(v -> d.dismiss());
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48));
             cl.topMargin = dp(a, 14);
@@ -238,6 +239,7 @@ final class Details {
     static void showWaze(Activity a, WazeAlerts.Alert w) {
         if (a == null || w == null || a.isFinishing()) return;
         try {
+            pal = palette(a);
             Trace.event("details: waze " + w.kind + " " + w.id);
             Dialog d = new Dialog(a);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -245,16 +247,16 @@ final class Details {
             sheet.setOrientation(LinearLayout.VERTICAL);
             sheet.setPadding(dp(a, 22), dp(a, 18), dp(a, 22), dp(a, 22));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF202124);
+            bg.setColor(pal.card);
             float r = dp(a, 24);
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-            bg.setStroke(dp(a, 2), 0xFF8AB4F8);
+            bg.setStroke(dp(a, 2), pal.primary);
             sheet.setBackground(bg);
-            TextView kind = text(a, 13, true, 0xFF8AB4F8);
+            TextView kind = text(a, 13, true, pal.primary);
             kind.setText(WazeAlerts.emoji(w) + "  WAZE");
             sheet.addView(kind);
             String title = WazeAlerts.name(w);
-            TextView place = text(a, 22, true, 0xFFFFFFFF);
+            TextView place = text(a, 22, true, pal.onSurface);
             place.setText(title);
             place.setPadding(0, dp(a, 4), 0, dp(a, 10));
             sheet.addView(place);
@@ -262,20 +264,20 @@ final class Details {
             String own = w.title == null ? "" : w.title.trim(), desc = w.description == null ? "" : w.description.trim();
             String about = (own.equals(title) ? "" : own) + (desc.isEmpty() || desc.equals(own) ? "" : (own.isEmpty() || own.equals(title) ? "" : "\n") + desc);
             if (!about.trim().isEmpty()) {
-                TextView body = text(a, 15, false, 0xFFE8EAED);
+                TextView body = text(a, 15, false, pal.onSurface);
                 body.setText(about);
                 GradientDrawable bubble = new GradientDrawable();
-                bubble.setColor(0xFF303134);
+                bubble.setColor(pal.cardHigh);
                 bubble.setCornerRadius(dp(a, 16));
                 body.setBackground(bubble);
                 body.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
                 sheet.addView(body);
             }
-            TextView src = text(a, 12, false, 0xFF9AA0A6);
+            TextView src = text(a, 12, false, pal.onSurfaceVariant);
             src.setText(BlitzerDe.t("Quelle: Waze (über die Waze-App auf diesem Handy)", "Source: Waze (through the Waze app on this phone)"));
             src.setPadding(0, dp(a, 14), 0, dp(a, 12));
             sheet.addView(src);
-            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), 0xFF3C4043, false);
+            TextView close = button(a, BlitzerDe.t("Schließen", "Close"), pal.cardHighest, false);
             close.setOnClickListener(v -> d.dismiss());
             sheet.addView(close, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 48)));
             sheetWindow(d, sheet);
@@ -300,19 +302,27 @@ final class Details {
     }
 
     /** The sheet's colour: red for closures, amber for other hazards, orange for mobile, blue for fixed. */
+    /** The colour of [cam]'s kind, as the card draws it (red what comes and goes, amber fixed, blue hazards ...). */
     private static int accent(BlitzerDe.Cam cam) {
-        if ("closure".equals(cam.code)) return 0xFFEA4335;
-        if (cam.hazard()) return 0xFFFBBC04;
-        return BlitzerDe.fixed(cam) ? 0xFF8AB4F8 : 0xFFFF8A3D;
+        int c = CardBrain.category(CardBrain.glyphOf(cam));
+        return Look.categoryColor(c == Look.CAT_NONE ? Look.CAT_BLUE : c, pal.dark);
+    }
+
+    /** The sheets' colours: Maps' own, light or dark as Maps is now. */
+    private static Look.Palette pal = Look.DARK;
+
+    private static Look.Palette palette(Activity a) {
+        // As Maps looks now: dark in its dark mode, and navigating at night (its navigation turns dark then).
+        return Look.of(BlitzerBanner.mapsDark(a));
     }
 
     private static View fact(Activity a, String[] f) {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setPadding(0, 0, dp(a, 8), dp(a, 12));
-        TextView label = text(a, 13, false, 0xFF9AA0A6);
+        TextView label = text(a, 13, false, pal.onSurfaceVariant);
         label.setText(f[0]);
-        TextView value = text(a, 18, true, 0xFFFFFFFF);
+        TextView value = text(a, 18, true, pal.onSurface);
         value.setText(f[1]);
         col.addView(label);
         col.addView(value);
@@ -320,7 +330,7 @@ final class Details {
     }
 
     private static TextView button(Activity a, String label, int color, boolean strong) {
-        TextView b = text(a, 15, true, strong ? 0xFF202124 : 0xFFFFFFFF);
+        TextView b = text(a, 15, true, strong ? Look.on(color) : pal.onSurface);
         b.setText(label);
         b.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
@@ -335,7 +345,8 @@ final class Details {
         TextView t = new TextView(a);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        // Google Sans from Maps, as the card and Maps' own sheets.
+        t.setTypeface(bold ? Look.textMedium(a) : Look.text(a));
         return t;
     }
 

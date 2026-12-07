@@ -47,6 +47,9 @@ final class DriveNav {
         } else if (startedAt > 0 && now - startedAt < MIN_GAP_MS) {
             return;
         }
+        // Only with Maps on the screen: a new destination would pull Maps over the app you are in (music, messages).
+        // The navigation running goes on meanwhile; back in Maps, the next way moves it on.
+        if (Gps.resumedCount() == 0) return;
         go(endLat, endLng);
     }
 
@@ -55,6 +58,7 @@ final class DriveNav {
             Context c = BlitzerBanner.mapsNow();
             if (c == null) c = App.context();
             if (c == null || Drive.STYLE != 1 || !Drive.on() || endedByHand) return;
+            if (Gps.resumedCount() == 0) return;   // gone behind another app meanwhile (see consider)
             try {
                 Intent i = new Intent(Intent.ACTION_VIEW,
                         Uri.parse(String.format(Locale.ROOT, "google.navigation:q=%.6f,%.6f&mode=d", lat, lng)))

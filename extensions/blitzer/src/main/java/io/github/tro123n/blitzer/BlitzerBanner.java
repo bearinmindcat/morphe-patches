@@ -194,9 +194,13 @@ final class BlitzerBanner {
         CardView b = box.get();
         if (b == null || covered || !BlitzerDe.CHIP || b.getParent() == null || b.getVisibility() != View.VISIBLE) return false;
         wazeLine = "🔵 " + emoji + " " + what + " · " + BlitzerDe.distance(metres);
-        wazeUntil = SystemClock.uptimeMillis() + 20_000;
+        // 20 seconds -- or until a little after you get there, driving: its metres would stand there after it is passed.
+        long ms = 20_000;
+        float mps = BlitzerWarn.speed() / 3.6f;
+        if (mps > 3) ms = Math.max(4000, Math.min(ms, Math.round(metres / mps * 1000) + 3000));
+        wazeUntil = SystemClock.uptimeMillis() + ms;
         BlitzerDe.MAIN.removeCallbacks(WAZE_END);
-        BlitzerDe.MAIN.postDelayed(WAZE_END, 20_000);
+        BlitzerDe.MAIN.postDelayed(WAZE_END, ms);
         Trace.event("card: waze " + what + " in " + Math.round(metres) + " m");
         line(b);
         if (!isOpen(b.alert)) pulse(b);
@@ -672,6 +676,15 @@ final class BlitzerBanner {
         return Gps.navigatingNow() && nightHere();
     }
 
+    /**
+     * Whether Maps looks dark now: its dark mode, or navigating after sunset where you drive (Maps' navigation turns
+     * dark then) -- for the sheets over it (a pin's details, a report), not to glare white at night.
+     */
+    static boolean mapsDark(Activity a) {
+        if ((a.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES) return true;
+        return Gps.navigatingNow() && nightHere();
+    }
+
     private static long nightAt;
     private static boolean nightNow;
 
@@ -772,7 +785,12 @@ final class BlitzerBanner {
             inkAll(b, p.onSurface, p.onSurfaceVariant);
             shownMetres = -1;
             if (counter != null) counter.cancel();
-            if (closed) line(b);
+            if (closed) {
+                line(b);
+                // The small lines and the strip as they are without it, at once (not at the next update).
+                lastChipUpdate = 0;
+                dataChanged();
+            }
             b.setContentDescription("Blitzer.de: " + CardBrain.spoken(b.main.getText()));
             return;
         }
@@ -953,6 +971,11 @@ final class BlitzerBanner {
     /** Navigating (or in the drive mode) with nothing within 5 km: the card is one quiet line ("Frei für 12 km"). */
     private static boolean quiet;
 
+    /** Quiet as the card shows it now: never while it warns, shows a button or its actions (at once, not at the next update). */
+    private static boolean quietNow() {
+        return quiet && !alertOn && !aheadOn && !avoidOn && !reportOn && !panelOpen && !hintOn;
+    }
+
     /**
      * Quiet or not, as the way ahead is (CardBrain.quiet: nothing nearer than 5 km; back in full once something is
      * nearer than 3 km). Never while it warns, shows a button or its actions.
@@ -960,7 +983,7 @@ final class BlitzerBanner {
     private static void quietCheck(CardView b) {
         boolean want = false;
         int m = mode();
-        if (BlitzerDe.CARD_QUIET && BlitzerDe.ON && BlitzerDe.MAP && (m == M_NAV || m == M_DRIVE) && !alertOn && !aheadOn
+        if (BlitzerDe.CARD_QUIET && BlitzerDe.ON && (m == M_NAV || m == M_DRIVE) && !alertOn && !aheadOn
                 && !avoidOn && !reportOn && !panelOpen && !hintOn && (m == M_DRIVE ? Drive.route() != null : BlitzerDe.routeLive())) {
             List<Object[]> next = upcoming(b);
             want = CardBrain.quiet(quiet, next.isEmpty() ? -1 : (Double) next.get(0)[1]);
@@ -996,11 +1019,19 @@ final class BlitzerBanner {
         }
     }
 
-    /** BlitzerDe.routeList, once per update. */
+    /**
+     * What lies on the route ahead as the card shows it -- only the kinds chosen for the card ("Im Kästchen"), not the
+     * cameras never to warn about nor those dismissed -- worked out once per update.
+     */
     private static List<Object[]> routeList() {
-        if (updating == 0) return BlitzerDe.routeList();
-        if (routeMemo == null) routeMemo = BlitzerDe.routeList();
+        if (updating == 0) return BlitzerDe.cardOnly(BlitzerDe.routeList());
+        if (routeMemo == null) routeMemo = BlitzerDe.cardOnly(BlitzerDe.routeList());
         return routeMemo;
+    }
+
+    /** The drive mode's way ahead as the card shows it (its kinds, see routeList). */
+    private static List<Object[]> driveList() {
+        return BlitzerDe.cardOnly(BlitzerDe.driveList());
     }
 
     /** BlitzerDe.freshness, once per update. */
@@ -1091,7 +1122,7 @@ final class BlitzerBanner {
     /** The freshness line as it shows now: quiet, only when something is wrong with it (amber, red: muted, offline ...). */
     private static CharSequence statusNow() {
         CharSequence st = statusLine();
-        return quiet && !trouble(st) ? "" : st;
+        return quietNow() && !trouble(st) ? "" : st;
     }
 
     /** The freshness dot's colours: fresh, older, loading, a problem, too far out. */
@@ -1202,9 +1233,15 @@ final class BlitzerBanner {
         if (!BlitzerDe.ON) return "Blitzer.de " + BlitzerDe.t("aus", "off");
         if (passLine != null && SystemClock.uptimeMillis() < passUntil) return colored(passLine, b.ok());
         if (wazeLine != null && SystemClock.uptimeMillis() < wazeUntil) return wazeLine;
-        if (!BlitzerDe.MAP) return CardBrain.CAMS + " " + BlitzerDe.t("Pins aus · antippen", "pins off · tap");
         String sep = BlitzerDe.CHIP_VERTICAL ? "\n" : SEP;
         int m = mode();
+        // The pins off: on the map that is what to say; with a route or driving, the card goes on as ever (the pins
+        // are the map's, the card and the warnings stay -- as the setting says).
+        if (!BlitzerDe.MAP && m == M_MAP) return CardBrain.CAMS + " " + BlitzerDe.t("Pins aus · antippen", "pins off · tap");
+        // "Hinweise und Warnungen unterwegs" off, or a country chosen for no warnings: nothing of what lies ahead (as the
+        // switch says; the warnings themselves stop there too) -- what is in view, as on the map; never "Route frei"
+        // for a route nobody looked along.
+        if (!aheadAllowed() && (m == M_NAV || m == M_DRIVE)) return around(sep);
         if (m == M_DRIVE) return driveLine(b);
         if (m == M_MAP || !BlitzerDe.routeLive()) return around(sep);
         if (m == M_NAV) {
@@ -1217,9 +1254,12 @@ final class BlitzerBanner {
         }
         // Choosing a route: what lies on it -- cameras, closures, roadworks, the rest, and the jams' delay.
         // Choosing: the whole route counts (a camera at the start, by you, too); several offered: "Route 1".
-        BlitzerDe.Route r = BlitzerDe.route();
-        int[] n = BlitzerDe.routeSummary(r, 0);
-        boolean several = BlitzerDe.ALTERNATIVES && BlitzerDe.ROUTES.size() > 1;
+        // The route Maps shows first ("Route 1", the others below compared with it) -- not the one the last fix lay
+        // on: at the start all of them do, and the line said "Route 1" with another route's numbers.
+        List<BlitzerDe.Route> routes = BlitzerDe.ROUTES;
+        BlitzerDe.Route r = routes.isEmpty() ? BlitzerDe.route() : routes.get(0);
+        int[] n = BlitzerDe.routeSummary(r, 0, true);
+        boolean several = BlitzerDe.ALTERNATIVES && routes.size() > 1;
         return (several ? BlitzerDe.t("Route 1: ", "Route 1: ") : BlitzerDe.t("Route: ", "Route: ")) + summary(n, sep)
                 + (BlitzerDe.routeLoaded(0) ? "" : " …");
     }
@@ -1232,7 +1272,7 @@ final class BlitzerBanner {
     private static CharSequence nextLine(CardView b, String prefix, List<Object[]> next) {
         boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
         double at = (Double) next.get(0)[1];
-        if (quiet && !showing) return colored(prefix + "✓ " + CardBrain.clearFor(at), b.ok());
+        if (quietNow() && !showing) return colored(prefix + "✓ " + CardBrain.clearFor(at), b.ok());
         BlitzerDe.Cam cam = (BlitzerDe.Cam) next.get(0)[0];
         String what = BlitzerDe.emojiOf(cam) + (cam.vmax > 0 && !cam.hazard() ? " " + cam.vmax : "") + " · " + BlitzerDe.distance(at);
         if (showing) return prefix + BlitzerDe.t("Danach: ", "Then: ") + what;
@@ -1271,11 +1311,17 @@ final class BlitzerBanner {
     }
 
     /** What comes on the route after the warning the card shows (all of it without one): {cam, metres}, nearest first. */
+    /** Whether the card may tell what lies ahead: the notes on the way on, not in a country chosen for no warnings. */
+    private static boolean aheadAllowed() {
+        return BlitzerDe.ALERT && !BlitzerWarn.countryMuted();
+    }
+
     private static List<Object[]> upcoming(CardView b) {
+        if (!aheadAllowed()) return new ArrayList<>();   // notes on the way off: nothing ahead in the card
         boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
         double past = showing ? (alertOn && BlitzerDe.CARD ? aMetres : hMetres) + 30 : -1;
         List<Object[]> next = new ArrayList<>();
-        for (Object[] o : mode() == M_DRIVE ? BlitzerDe.driveList() : routeList()) if ((Double) o[1] > past) next.add(o);
+        for (Object[] o : mode() == M_DRIVE ? driveList() : routeList()) if ((Double) o[1] > past) next.add(o);
         return next;
     }
 
@@ -1337,10 +1383,10 @@ final class BlitzerBanner {
      */
     private static void fillBand(CardView b) {
         int m = mode();
-        boolean want = BlitzerDe.CARD_BAND && BlitzerDe.ON && BlitzerDe.MAP && (m == M_NAV || m == M_DRIVE) && !quiet && !mini
+        boolean want = BlitzerDe.CARD_BAND && BlitzerDe.ON && aheadAllowed() && (m == M_NAV || m == M_DRIVE) && !quietNow() && !mini
                 && !builtCompact && !covered && (m == M_DRIVE ? Drive.route() != null : BlitzerDe.routeLive());
         if (want) {
-            List<Object[]> all = m == M_DRIVE ? BlitzerDe.driveList() : routeList();
+            List<Object[]> all = m == M_DRIVE ? driveList() : routeList();
             int n = Math.min(all.size(), 12);
             double[] metres = new double[n];
             int[] glyphs = new int[n], colors = new int[n];
@@ -1413,8 +1459,8 @@ final class BlitzerBanner {
     private static List<CharSequence> rowsNow(CardView b, List<BlitzerDe.Cam> cams) {
         List<CharSequence> rows = new ArrayList<>();
         int m = mode();
-        if (quiet) return rows;
-        if (BlitzerDe.ON && BlitzerDe.MAP && (BlitzerDe.routeLive() || m == M_DRIVE)) {
+        if (quietNow()) return rows;
+        if (BlitzerDe.ON && (BlitzerDe.routeLive() || m == M_DRIVE)) {
             if (m == M_NAV || m == M_DRIVE) {
                 double[] sec = BlitzerWarn.sectionNow();
                 // The section control's own card shows it already, with its gauge.
@@ -1458,7 +1504,7 @@ final class BlitzerBanner {
                     int[][] all = new int[routes.size()][];
                     int best = 0;
                     for (int i = 0; i < routes.size(); i++) {
-                        all[i] = BlitzerDe.routeSummary(routes.get(i), 0);
+                        all[i] = BlitzerDe.routeSummary(routes.get(i), 0, true);
                         if (better(all[i], all[best])) best = i;
                     }
                     // A route whose squares are still loading counts nothing yet: "…", and no ✓ until all are in.
@@ -1498,7 +1544,7 @@ final class BlitzerBanner {
 
     /** The cameras (fixed and mobile apart) and hazards in view -- or around you while the view is not known. */
     private static String around(String sep) {
-        int[] n = BlitzerDe.counts();
+        int[] n = BlitzerDe.counts(true);
         boolean inView = n[0] >= 0;
         List<String> parts = new ArrayList<>();
         if (BlitzerDe.BY_KIND) {
@@ -1519,7 +1565,7 @@ final class BlitzerBanner {
     /** The freshness line, with a small car at its end while the drive mode is on -- unless the main line already starts with one. */
     private static CharSequence statusLine() {
         CharSequence s = freshLine();
-        if (!Drive.on() || (mode() == M_DRIVE && BlitzerDe.ON && BlitzerDe.MAP)) return s;
+        if (!Drive.on() || (mode() == M_DRIVE && BlitzerDe.ON)) return s;
         SpannableStringBuilder t = new SpannableStringBuilder(s);
         if (t.length() > 0) t.append(" · ");
         return t.append(CardBrain.CAR);
@@ -1566,10 +1612,10 @@ final class BlitzerBanner {
         try {
             if (mode() != M_MAP && BlitzerDe.routeLive()) {
                 BlitzerDe.Route r = BlitzerDe.route();
-                int n = BlitzerDe.routeSummary(r, r == null ? 0 : Math.max(0, BlitzerWarn.progressOn(r)))[0];
+                int n = BlitzerDe.routeSummary(r, r == null ? 0 : Math.max(0, BlitzerWarn.progressOn(r)), true)[0];
                 return " · " + n + BlitzerDe.t(" auf der Route gespeichert", " on the route, kept");
             }
-            int[] c = BlitzerDe.counts();
+            int[] c = BlitzerDe.counts(true);
             int n = Math.max(0, c[0] >= 0 ? c[0] : c[1]);
             return " · " + n + (c[0] >= 0 ? BlitzerDe.t(" im Bild gespeichert", " in view, kept") : BlitzerDe.t(" in der Nähe gespeichert", " nearby, kept"));
         } catch (Throwable t) {
@@ -1695,7 +1741,7 @@ final class BlitzerBanner {
 
     /** The small card's face: the cameras in view on a badge, the freshness's dot, the drive mode's car while it is on. */
     private static void miniFace(CardView b) {
-        int[] n = BlitzerDe.counts();
+        int[] n = BlitzerDe.counts(true);
         int cams = Math.max(0, n[0] >= 0 ? n[0] : n[1]);
         int color = dotColor(statusLine());
         b.face.set(Drive.on() ? Icons.CAR : Icons.CAMERA_FIXED, cams, color);
@@ -3253,7 +3299,11 @@ final class BlitzerBanner {
         lp.bottomMargin = 0;
         lp.rightMargin = dp(c, 10);
         lp.topMargin = Math.round(screenH * BlitzerDe.BADGE_TOP[Math.max(0, Math.min(BlitzerDe.BADGE_TOP.length - 1, BlitzerDe.BADGE_POS))]);
+        homeTop = lp.topMargin;
     }
+
+    /** The card's top where it was put (its place, or where it was dragged): grown taller it moves up, smaller back to it. */
+    private static int homeTop = -1;
 
     /** The screen turned or the window changed size: the card's width and place worked out for it again. */
     private static final View.OnLayoutChangeListener RESIZED = (v, l, t, r, btm, ol, ot, or, ob) -> {
@@ -3302,6 +3352,7 @@ final class BlitzerBanner {
     private static void attachMapViews(Activity a) {
         if (!isMaps(a)) return;
         BlitzerSettings.maybeSetup(a);   // the first start with the patch: the setup, once
+        BlitzerWarn.learnLater(a);       // a question learnt while driving, now that Maps shows its map standing
         FrameRate.performance(a);        // Höchstleistung (or its window mode given back)
         Update.check(a);                 // a newer release of the patch
         if (!BlitzerDe.ON) return;
@@ -3636,6 +3687,23 @@ final class BlitzerBanner {
      * Reporting and confirming need Blitzer.de's own app (its server takes reports only from it): opens the app
      * when installed, else blitzer.de.
      */
+    /**
+     * Starts Blitzer.de's app (Plus first); false when neither is on the phone. Started without asking the package
+     * manager first: a copy of Maps whose manifest does not name the app (a root mount install) is not shown it, but
+     * may still start it.
+     */
+    static boolean launchApp(Activity a) {
+        for (String pkg : new String[]{"de.blitzer.plus", "de.blitzer"}) {
+            try {
+                a.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
     /** Blitzer.de's app when installed (Plus first), else null. */
     static String blitzerApp(Activity a) {
         for (String pkg : new String[]{"de.blitzer.plus", "de.blitzer"}) {
@@ -3668,6 +3736,8 @@ final class BlitzerBanner {
             report(a);
             return;
         }
+        // Not seen (a copy of Maps whose manifest does not name it): started all the same, if it is there.
+        if (launchApp(a)) return;
         try {
             a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.blitzer.de/karte/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Throwable t) {
@@ -3676,16 +3746,7 @@ final class BlitzerBanner {
     }
 
     static void report(Activity a) {
-        for (String pkg : new String[]{"de.blitzer.plus", "de.blitzer"}) {
-            try {
-                Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (i.resolveActivity(a.getPackageManager()) == null) continue;
-                a.startActivity(i);
-                return;
-            } catch (Throwable ignored) {
-            }
-        }
+        if (launchApp(a)) return;
         try {
             a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.blitzer.de/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Throwable t) {
@@ -3705,7 +3766,7 @@ final class BlitzerBanner {
         v.setOnTouchListener(new View.OnTouchListener() {
             private float downX, downY;
             private int startX, startY;
-            private boolean moving, longDone;
+            private boolean moving, longDone, slid;
             private Runnable pending;
 
             @Override
@@ -3728,6 +3789,7 @@ final class BlitzerBanner {
                         startY = view.getTop() + Math.round(view.getTranslationY());
                         moving = false;
                         longDone = false;
+                        slid = false;
                         view.setPressed(true);
                         if (view.isLongClickable()) {
                             pending = () -> {
@@ -3741,6 +3803,13 @@ final class BlitzerBanner {
                         return true;
                     case android.view.MotionEvent.ACTION_MOVE: {
                         float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                        if (!moving && !longDone && !slid && !BlitzerDe.DRAG && Math.hypot(dx, dy) > slop) {
+                            // Moving it is switched off: a finger sliding over it is neither a tap nor a long press
+                            // (held on, it muted the warnings for an hour).
+                            slid = true;
+                            view.setPressed(false);
+                            if (pending != null) view.removeCallbacks(pending);
+                        }
                         if (!moving && !longDone && BlitzerDe.DRAG && Math.hypot(dx, dy) > slop) {
                             moving = true;
                             view.setPressed(false);
@@ -3767,7 +3836,7 @@ final class BlitzerBanner {
                         view.setPressed(false);
                         if (pending != null) view.removeCallbacks(pending);
                         if (view == box.get()) dragging = false;
-                        if (longDone) return true;
+                        if (longDone || slid) return true;
                         if (!moving) {
                             view.performClick();
                             return true;
@@ -3835,6 +3904,7 @@ final class BlitzerBanner {
         lp.bottomMargin = 0;
         lp.rightMargin = Math.max(0, Math.min(Math.max(0, w - cardWidth), Math.round((1 - Math.min(1f, fx)) * w)));
         lp.topMargin = Math.max(0, Math.round(fy * h));
+        homeTop = lp.topMargin;
         return true;
     }
 
@@ -3896,9 +3966,13 @@ final class BlitzerBanner {
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
             if ((lp.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.BOTTOM) return;   // grows upwards anyway
             int ph = ((View) b.getParent()).getHeight();
-            int over = lp.topMargin + b.getHeight() - (ph - dp(b.getContext(), 8));
-            if (ph == 0 || over <= 0 || lp.topMargin == 0) return;
-            lp.topMargin = Math.max(0, lp.topMargin - over);
+            if (ph == 0) return;
+            // As high as it must be to end above the screen's bottom -- and back down to its own place once it is
+            // smaller again (it used to stay up for good after the actions or a long warning had opened).
+            int home = homeTop >= 0 ? homeTop : lp.topMargin;
+            int want = Math.max(0, Math.min(home, ph - dp(b.getContext(), 8) - b.getHeight()));
+            if (want == lp.topMargin) return;
+            lp.topMargin = want;
             b.setLayoutParams(lp);
         } catch (Throwable t) {
             BlitzerDe.log("card bottom: " + t);

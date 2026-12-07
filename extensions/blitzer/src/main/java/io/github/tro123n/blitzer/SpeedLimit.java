@@ -71,7 +71,8 @@ final class SpeedLimit {
 
     /** The roads around you, when nothing else loads them (the drive mode does while it is on). */
     private static void want(double lat, double lng, double heading) {
-        if (Drive.on() || fixAt - neededAt < 15_000) return;
+        // The drive mode loads them only while it works -- not while Maps navigates or a route is chosen.
+        if (Drive.working() || fixAt - neededAt < 15_000) return;
         neededAt = fixAt;
         Roads.Graph g = Roads.graph();
         if (g != null && g.covers(lat, lng, Roads.MAJOR) && g.covers(lat, lng, Roads.MINOR) && !Roads.loading()) {
@@ -150,7 +151,8 @@ final class SpeedLimit {
         chimedFor = limit;
         chimedAt = fixAt;
         try {
-            if (System.currentTimeMillis() >= BlitzerDe.MUTED_UNTIL) Chime.speeding();
+            // Quiet as Blitzer.de's warnings are: muted for a while, warnings off, or in a country chosen to be quiet.
+            if (System.currentTimeMillis() >= BlitzerDe.MUTED_UNTIL && BlitzerDe.ALERT && !BlitzerWarn.countryMuted()) Chime.speeding();
         } catch (Throwable t) {
             BlitzerDe.log("speed limit chime: " + t);
         }
@@ -193,6 +195,13 @@ final class SpeedLimit {
         FrameRate.neutral(v);
         sign = new WeakReference<>(v);
         show();
+    }
+
+    /** "Positionen zurücksetzen": the sign goes, and the next screen of Maps puts it back where it starts. Main thread. */
+    static void forget() {
+        Sign v = sign.get();
+        if (v != null && v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v);
+        sign = new WeakReference<>(null);
     }
 
     /** The settings changed. */

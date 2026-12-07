@@ -19,7 +19,6 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -178,29 +177,29 @@ public final class WazeAlerts {
     }
 
     public static void setStartWaze(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_START, on).commit();
+        prefs(c).edit().putBoolean(KEY_START, on).apply();
         refresh(c);
     }
 
     public static void setEnabled(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_ON, on).commit();
+        prefs(c).edit().putBoolean(KEY_ON, on).apply();
         refresh(c);
         Pins.refresh();
     }
 
     public static void setOnMap(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_MAP, on).commit();
+        prefs(c).edit().putBoolean(KEY_MAP, on).apply();
         refresh(c);
         Pins.refresh();
     }
 
     public static void setChime(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_CHIME, on).commit();
+        prefs(c).edit().putBoolean(KEY_CHIME, on).apply();
         refresh(c);
     }
 
     public static void setKinds(Context c, int mask) {
-        prefs(c).edit().putInt(KEY_SHOWN, mask & ALL_KINDS).commit();
+        prefs(c).edit().putInt(KEY_SHOWN, mask & ALL_KINDS).apply();
         refresh(c);
         Pins.refresh();
     }
@@ -220,11 +219,15 @@ public final class WazeAlerts {
     /** At every Activity attach and after a change in Waze & external data source: re-reads the settings. */
     static void refresh(Context c) {
         // With Blitzer.de on too, Waze's alerts come besides, marked blue; one Blitzer.de has as well shows once (its own).
+        boolean wasMap = MAP;
+        int wasKinds = KINDS;
         ON = enabled(c);
         MAP = ON && onMap(c);
         CHIME = ON && chime(c);
         START = ON && startWaze(c);
         KINDS = kinds(c);
+        // Other kinds chosen (on Blitzer.de's page): the pins follow at once, not with Waze's next list.
+        if (MAP != wasMap || KINDS != wasKinds) MAIN.post(Pins::refresh);
         Context app = c.getApplicationContext();
         if (!tracking && app instanceof Application) {
             tracking = true;
@@ -613,8 +616,10 @@ public final class WazeAlerts {
      */
     private static void alert(Location l) {
         if (!CHIME) return;
-        // Blitzer.de's warnings muted (an hour, a country chosen, or off): Waze's chime keeps quiet with them.
-        if (blitzerOn() && (!BlitzerDe.ALERT || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis() || BlitzerWarn.countryMuted())) return;
+        // Blitzer.de's warnings off or a country chosen quiet: Waze keeps quiet with them. Muted for an hour: shown on
+        // the card still, without the chime (as Blitzer.de's own then).
+        if (blitzerOn() && (!BlitzerDe.ALERT || BlitzerWarn.countryMuted())) return;
+        boolean silent = blitzerOn() && BlitzerDe.MUTED_UNTIL > System.currentTimeMillis();
         List<Alert> list = alerts, still = kept;
         if (list.isEmpty() && still.isEmpty()) {
             return;
@@ -647,6 +652,8 @@ public final class WazeAlerts {
         all.addAll(still);
         for (Alert a : all) {
             if ((KINDS & (1 << a.kind)) == 0) continue;
+            // Blitzer.de's own kind for it not in the card ("Was wo erscheint"): no note on the way for Waze's either.
+            if (!blitzerLevel(a.kind, false)) continue;
             Location.distanceBetween(l.getLatitude(), l.getLongitude(), a.lat, a.lng, result);
             double d = result[0];
             // Within the distance Waze itself warns at (kept to 300 m .. 1.5 km), else 20 seconds away.
@@ -682,16 +689,37 @@ public final class WazeAlerts {
         if (at != null && now - at < 10 * 60 * 1000L) return;
         if (alerted.size() > 200) alerted.values().removeIf(t -> now - t > 10 * 60 * 1000L);
         alerted.put(best.id, now);
-        note("ahead: " + label(best) + ", " + Math.round(bestDistance) + " m");
-        Chime.alert();
+        // The chime only where Blitzer.de warns about its own kind too ("🔔 Warnen"); in the card only: silent.
+        boolean warned = blitzerLevel(best.kind, true);
+        note("ahead: " + label(best) + ", " + Math.round(bestDistance) + " m" + (silent ? " (muted)" : warned ? "" : " (card only)"));
+        if (!silent && warned) Chime.alert();
         // On Blitzer.de's card, blue, for a while; a note only where there is no card to show it.
         boolean onCard = false;
         try {
             onCard = BlitzerBanner.wazeAhead(KIND_EMOJI[best.kind], name(best), bestDistance);
         } catch (Throwable ignored) {
         }
-        Context c = App.context();
-        if (!onCard && c != null) Toast.makeText(c, KIND_EMOJI[best.kind] + " " + name(best), Toast.LENGTH_LONG).show();
+        if (!onCard) BlitzerDe.toastInMaps(KIND_EMOJI[best.kind] + " " + name(best), true);
+    }
+
+    /**
+     * With Blitzer.de on: whether its own kind for a Waze alert of [kind] is in the card ([warn]: warned about) under
+     * "Was wo erscheint" -- police as its police checks, cameras as its cameras, jams, accidents, closures and roadworks,
+     * other hazards as its hazards. So a closure taken out of the card is out of it from Waze too.
+     */
+    static boolean blitzerLevel(int kind, boolean warn) {
+        if (!blitzerOn()) return true;
+        int cams = warn ? BlitzerDe.WARN_KINDS : BlitzerDe.CARD_KINDS;
+        int haz = (warn ? BlitzerDe.WARN_HAZARDS : BlitzerDe.CARD_HAZARDS) & BlitzerDe.HAZARDS;
+        switch (kind) {
+            case POLICE: return (cams & (1 << BlitzerDe.G_POLICE)) != 0;
+            case CAMERA: return (cams & BlitzerDe.SHOW_ALL & ~(1 << BlitzerDe.G_POLICE)) != 0;
+            case JAM: return (haz & 1) != 0;                                      // "20" jam
+            case CRASH: return (haz & (1 << 1)) != 0;                             // "21" accident
+            case CLOSURE: return (haz & ((1 << 2) | (1 << 6) | (1 << 8))) != 0;   // roadworks, a day's roadworks, closure
+            case HAZARD: return (haz & ((1 << 3) | (1 << 4) | (1 << 5) | (1 << 7))) != 0;   // danger, ice, fog, broken down
+            default: return (haz & ((1 << 3) | (1 << 9))) != 0;                  // danger, traffic messages
+        }
     }
 
     /** Waze's own title ("Police reported ahead"), else the kind. */

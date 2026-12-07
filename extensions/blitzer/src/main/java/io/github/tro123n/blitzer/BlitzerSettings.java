@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -49,6 +50,30 @@ public final class BlitzerSettings extends Activity {
     protected void onResume() {
         super.onResume();
         front = true;
+    }
+
+    /** On the setup page, and whether it was gone through to its end ("Los geht's"). */
+    private boolean onSetup, setupFinished;
+
+    /**
+     * Leaving the setup before its end -- "Überspringen", the ✕, the back gesture: the preset wherever nothing was
+     * chosen yet (Preset); what was chosen on the pages gone through stays.
+     */
+    @Override
+    public void finish() {
+        if (onSetup) {
+            boolean skipped = !setupFinished;
+            onSetup = false;
+            Preset.closed(this);
+            if (skipped) {
+                try {
+                    Preset.skipped(this);
+                } catch (Throwable t) {
+                    BlitzerDe.log("preset: " + t);
+                }
+            }
+        }
+        super.finish();
     }
 
     @Override
@@ -99,6 +124,9 @@ public final class BlitzerSettings extends Activity {
         headerTitle = title;
         // The setup comes once: shown is enough (skipped or finished); it can be started again on the main page.
         if (PAGE_BLITZER_SETUP.equals(page)) BlitzerDe.prefs(this).edit().putBoolean(KEY_SETUP_DONE, true).apply();
+        onSetup = PAGE_BLITZER_SETUP.equals(page);
+        // Left open and never closed (Maps ended meanwhile): the next start counts it as skipped (Preset.leftOpen).
+        if (onSetup) Preset.opened(this);
         header.addView(title, new FrameLayout.LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL));
         ImageView close = new ImageView(this);
         int closeRes = getResources().getIdentifier("gs_close_vd_theme_24", "drawable", getPackageName());
@@ -286,7 +314,8 @@ public final class BlitzerSettings extends Activity {
         boolean phoneOff = false;
         try {
             android.location.LocationManager lm = (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
-            phoneOff = lm != null && !lm.isLocationEnabled();
+            phoneOff = lm != null && !(android.os.Build.VERSION.SDK_INT >= 28 ? lm.isLocationEnabled()
+                    : lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER));
         } catch (Throwable ignored) {
         }
         // How old the fix is, too: a fix of an hour ago is no position now.
@@ -397,7 +426,10 @@ public final class BlitzerSettings extends Activity {
         LinearLayout row = rowBase(label, moved ? BlitzerDe.t("Selbst verschoben", "Moved by you") : labels[BlitzerDe.choice(this, key, labels.length, fallback)]);
         TextView sub = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
         row.setOnClickListener(v -> choose(label, labels, BlitzerDe.choice(this, key, labels.length, fallback), which -> {
-            BlitzerDe.prefs(this).edit().remove(keyX).remove(keyY).commit();
+            SharedPreferences.Editor e = BlitzerDe.prefs(this).edit().remove(keyX).remove(keyY);
+            // The card's own place while navigating (moved there apart) goes too: the place chosen counts everywhere.
+            if (BlitzerDe.KEY_CHIP_X.equals(keyX)) e.remove(BlitzerDe.KEY_CHIP_NAV_X).remove(BlitzerDe.KEY_CHIP_NAV_Y);
+            e.apply();
             BlitzerDe.setChoice(this, key, which);
             sub.setText(labels[which]);
         }));
@@ -579,10 +611,13 @@ public final class BlitzerSettings extends Activity {
     private int searchPage(LinearLayout into, String page, String q) {
         LinearLayout all = new LinearLayout(this);
         all.setOrientation(LinearLayout.VERTICAL);
+        searching++;
         try {
             buildBlitzerPage(all, page);
         } catch (Throwable t) {
             return 0;
+        } finally {
+            searching--;
         }
         java.util.List<View> hits = new java.util.ArrayList<>();
         for (int i = 0; i < all.getChildCount(); i++) {
@@ -727,7 +762,8 @@ public final class BlitzerSettings extends Activity {
         setupAskedThisRun = true;
         if (BlitzerDe.prefs(a).getBoolean(KEY_SETUP_DONE, false)) return;
         BlitzerDe.MAIN.postDelayed(() -> {
-            if (a.isFinishing() || a.isDestroyed() || Gps.resumedCount() == 0) {
+            // Not over a navigation or while driving (Maps opened on the way, a link to a place): next time Maps shows.
+            if (a.isFinishing() || a.isDestroyed() || Gps.resumedCount() == 0 || Gps.navigatingNow() || BlitzerWarn.speed() > 15) {
                 setupAskedThisRun = false;   // next time Maps shows
                 return;
             }
@@ -958,7 +994,10 @@ public final class BlitzerSettings extends Activity {
         back.setTextColor(pick);
         back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         back.setPadding(dp(8), dp(12), dp(8), dp(12));
-        back.setOnClickListener(v -> { if (step == 0) finish(); else setupGo(body, step - 1); });
+        back.setOnClickListener(v -> {
+            if (step == 0) finish();   // skipped: the preset (see finish)
+            else setupGo(body, step - 1);
+        });
         nav.addView(back, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView next = new TextView(this);
         boolean last = step == SETUP_STEPS - 1;
@@ -971,7 +1010,14 @@ public final class BlitzerSettings extends Activity {
         nb.setCornerRadius(dp(24));
         nb.setColor(pick);
         next.setBackground(nb);
-        next.setOnClickListener(v -> { if (last) finish(); else setupGo(body, step + 1); });
+        next.setOnClickListener(v -> {
+            if (last) {
+                setupFinished = true;
+                finish();
+            } else {
+                setupGo(body, step + 1);
+            }
+        });
         nav.addView(next);
         body.addView(nav);
     }
@@ -998,7 +1044,7 @@ public final class BlitzerSettings extends Activity {
                 BlitzerDe.t("Zeichnet die Blitzer während der Navigation selbst über die Karte – so bleiben sie auch weit herausgezoomt sichtbar",
                         "Draws the cameras over the map while navigating, so they stay visible when zoomed far out"));
         if (BlitzerDe.pinZoomHooked()) {
-            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 3);
+            blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 4);
         }
         String[] modes = BlitzerDe.symbolModeLabels();
         int mode = BlitzerDe.choice(this, BlitzerDe.KEY_SYMBOLS, modes.length, 2);
@@ -1081,8 +1127,8 @@ public final class BlitzerSettings extends Activity {
                                 "The closed stretch as a red line between its two ⛔, as on Blitzer.de. Only with \"Closure\" on the map")
                         : BlitzerDe.t("Gerade nicht: ", "Not now: ") + linesProblem);
         blitzerSwitch(body, BlitzerDe.KEY_AVOID_BUTTON, BlitzerDe.t("Knopf „Sperrung umfahren“ im Kästchen", "\"Avoid the closure\" button on the card"),
-                BlitzerDe.t("Liegt auf der gewählten Route eine Sperrung, zeigt das Kästchen einen Knopf: ein Tipp, und Google plant die Route drumherum (in der Navigation startet sie dafür kurz neu). Nur mit gewählter Route, nur auf Tipp",
-                        "When a closure lies on the chosen route, the card shows a button: one tap and Google plans the route around it (while navigating, it starts again for that). Only with a route chosen, only when tapped"));
+                BlitzerDe.t("Liegt auf der gewählten Route eine Sperrung, zeigt das Kästchen einen Knopf: ein Tipp, und Google plant die Route drumherum (in der Navigation startet sie dafür kurz neu). Nur mit gewählter Route, nur auf Tipp, und nur, wenn Sperrungen oben unter „Im Kästchen“ gewählt sind",
+                        "When a closure lies on the chosen route, the card shows a button: one tap and Google plans the route around it (while navigating, it starts again for that). Only with a route chosen, only when tapped, and only with closures ticked under \"In the card\" above"));
         blitzerSwitch(body, BlitzerDe.KEY_AVOID_CLOSURES, BlitzerDe.t("Sperrungen von selbst umfahren (ohne Knopf)", "Steer around closures by itself (no button)"),
                 BlitzerDe.t("Aus: nur der Knopf im Kästchen umfährt. An: fährt Googles Route durch eine Sperrung (in gesperrter Richtung), plant Google sie von selbst drumherum, wenn es höchstens die Hälfte länger dauert. Für den Umweg gehen Start, Ziel und die Sperrung an brouter.de",
                         "Off: only the card's button steers around. On: when Google's route runs through a closure (the closed way), Google plans around it by itself if it takes at most half again as long. For the detour, start, end and the closure go to brouter.de"));
@@ -1175,11 +1221,15 @@ public final class BlitzerSettings extends Activity {
         java.util.Set<String> chosen = BlitzerDe.stringSet(this, BlitzerDe.KEY_COUNTRIES);
         int countryMask = 0;
         for (int i = 0; i < codes.length; i++) if (chosen.contains(codes[i])) countryMask |= 1 << i;
-        int startMask = countryMask;
+        // The choice as it is now: a second time in the dialog shows what was picked the first time (not the page's start).
+        int[] nowMask = {countryMask};
         LinearLayout countries = rowBase(BlitzerDe.t("Keine Warnungen in", "No warnings in"), countryMask == 0 ? BlitzerDe.t("Keinem Land", "No country") : BlitzerDe.summary(countryMask, names));
         TextView countriesSub = (TextView) ((LinearLayout) countries.getChildAt(0)).getChildAt(1);
-        countries.setOnClickListener(v -> chooseMany(BlitzerDe.t("Keine Warnungen in", "No warnings in"), names, startMask, mask -> {
+        countries.setOnClickListener(v -> chooseMany(BlitzerDe.t("Keine Warnungen in", "No warnings in"), names, nowMask[0], mask -> {
+            nowMask[0] = mask;
             java.util.Set<String> set = new java.util.HashSet<>();
+            // Countries not offered here (kept from a backup, say) stay as they were.
+            for (String kept : BlitzerDe.stringSet(this, BlitzerDe.KEY_COUNTRIES)) if (!java.util.Arrays.asList(codes).contains(kept)) set.add(kept);
             for (int i = 0; i < codes.length; i++) if ((mask & (1 << i)) != 0) set.add(codes[i]);
             BlitzerDe.setStringSet(this, BlitzerDe.KEY_COUNTRIES, set);
             countriesSub.setText(mask == 0 ? BlitzerDe.t("Keinem Land", "No country") : BlitzerDe.summary(mask, names));
@@ -1263,7 +1313,9 @@ public final class BlitzerSettings extends Activity {
                             .remove(BlitzerDe.KEY_CHIP_NAV_X).remove(BlitzerDe.KEY_CHIP_NAV_Y)
                             .remove(BlitzerDe.KEY_BADGE_X).remove(BlitzerDe.KEY_BADGE_Y)
                             .remove(BlitzerDe.KEY_SEARCH_X).remove(BlitzerDe.KEY_SEARCH_Y)
-                            .remove(BlitzerDe.KEY_DRIVE_X).remove(BlitzerDe.KEY_DRIVE_Y).commit();
+                            .remove(BlitzerDe.KEY_DRIVE_X).remove(BlitzerDe.KEY_DRIVE_Y)
+                            .remove(SpeedLimit.KEY_X).remove(SpeedLimit.KEY_Y).apply();
+                    SpeedLimit.forget();   // the speed limit sign too (it can be dragged as well)
                     BlitzerDe.settingsChanged(this);
                     android.widget.Toast.makeText(this, BlitzerDe.t("Zurückgesetzt", "Reset"), android.widget.Toast.LENGTH_SHORT).show();
                 });
@@ -1465,8 +1517,8 @@ public final class BlitzerSettings extends Activity {
             Switch chime = new Switch(this);
             chime.setChecked(WazeAlerts.chime(this));
             body.addView(toggleRow(BlitzerDe.t("Ton und Hinweis bei Waze-Meldung voraus", "Chime and note for a Waze alert ahead"),
-                    BlitzerDe.t("Einmal je Meldung, wenn sie auf deiner Strecke vor dir liegt; der Hinweis steht 20 Sekunden blau im Kästchen",
-                            "Once for each, when it lies ahead on your way; the note shows blue on the card for 20 seconds"), chime));
+                    BlitzerDe.t("Einmal je Meldung, wenn sie auf deiner Strecke vor dir liegt; der Hinweis steht 20 Sekunden blau im Kästchen. Wie bei Blitzer.de unter „Was wo erscheint“: nur Arten, die im Kästchen stehen, Ton nur, wo „Warnen“ an ist",
+                            "Once for each, when it lies ahead on your way; the note shows blue on the card for 20 seconds. As Blitzer.de's under \"What shows where\": only kinds in the card, a chime only where \"Warn\" is on"), chime));
             chime.setOnCheckedChangeListener((CompoundButton b, boolean checked) -> WazeAlerts.setChime(this, checked));
             Switch start = new Switch(this);
             start.setChecked(WazeAlerts.startWaze(this));
@@ -1665,13 +1717,16 @@ public final class BlitzerSettings extends Activity {
             android.widget.EditText input = new android.widget.EditText(this);
             input.setText(now[which]);
             input.setSingleLine(true);
+            // A symbol, not a sentence: longer text would stand in every pin and the card (an emoji with its joiners fits).
+            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(16)});
             new AlertDialog.Builder(this, dark ? android.R.style.Theme_DeviceDefault_Dialog_Alert : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                     .setTitle(names[which])
                     .setMessage(BlitzerDe.t("Ein Emoji eingeben; leer = Standard", "Type an emoji; empty = default"))
                     .setView(input)
                     .setPositiveButton("OK", (d, w) -> {
                         String e = input.getText().toString().trim();
-                        BlitzerDe.prefs(this).edit().putString(key, e.isEmpty() ? null : e).commit();
+                        if (e.codePointCount(0, e.length()) > 8) e = e.substring(0, e.offsetByCodePoints(0, 8));
+                        BlitzerDe.prefs(this).edit().putString(key, e.isEmpty() ? null : e).apply();
                         BlitzerDe.settingsChanged(this);
                         recreate();
                     })
@@ -1680,8 +1735,13 @@ public final class BlitzerSettings extends Activity {
         });
     }
 
+    /** Pages built only to be searched (each letter typed builds them all again): their rows are not kept up to date. */
+    private int searching;
+
     /** Runs [update] every second while this screen is open. */
     private void live(Runnable update) {
+        // Built for the search: a loop each would run on for every letter typed, writing to rows thrown away.
+        if (searching > 0) return;
         Handler h = new Handler(Looper.getMainLooper());
         h.postDelayed(new Runnable() {
             @Override

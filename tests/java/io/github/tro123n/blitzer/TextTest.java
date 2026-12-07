@@ -145,6 +145,9 @@ public class TextTest {
         Fr.ON = false;
         DownloadTest.check("French not chosen: German", BlitzerDe.t("Sprache", "Language").equals("Sprache")
                 && BlitzerText.local("Richtung Köln").equals("Richtung Köln") && BlitzerText.delay(762, true).equals("+12 Min."));
+        BlitzerDe.GERMAN = false;
+        DownloadTest.check("English: the way a camera measures in English", BlitzerText.local("Richtung Köln").equals("towards Köln")
+                && BlitzerText.local("beide Richtungen").equals("both directions") && BlitzerText.local("stadtauswärts").equals("out of town"));
         BlitzerDe.GERMAN = german;
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);

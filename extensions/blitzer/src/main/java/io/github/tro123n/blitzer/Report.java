@@ -8,7 +8,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.location.Location;
@@ -282,11 +281,12 @@ final class Report {
         dismissChip();
         if (a == null || a.isFinishing()) return;
         try {
-            TextView t = text(a, 15, true, 0xFFFFFFFF);
-            t.setText("📣 " + BlitzerDe.t("Hier melden", "Report here"));
+            pal = palette(a);
+            TextView t = text(a, 15, true, pal.onSurface);
+            t.setText(Glyph.decorate("📣 " + BlitzerDe.t("Hier melden", "Report here"), false, pal.dark));
             t.setPadding(dp(a, 18), dp(a, 11), dp(a, 18), dp(a, 11));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xEB202124);   // dark and a little see-through, like the card
+            bg.setColor(Look.alpha(pal.card, 0.95f));   // Maps' card colour, as the card
             bg.setCornerRadius(dp(a, 24));
             bg.setStroke(dp(a, 2), ACCENT);
             t.setBackground(bg);
@@ -382,12 +382,13 @@ final class Report {
         }
 
         void show() {
+            pal = palette(a);
             d.requestWindowFeature(Window.FEATURE_NO_TITLE);
             LinearLayout sheet = new LinearLayout(a);
             sheet.setOrientation(LinearLayout.VERTICAL);
             sheet.setPadding(dp(a, 20), dp(a, 18), dp(a, 20), dp(a, 18));
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(0xFF202124);
+            bg.setColor(pal.card);
             float r = dp(a, 24);
             bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
             bg.setStroke(dp(a, 2), ACCENT);
@@ -396,7 +397,7 @@ final class Report {
             TextView head = text(a, 13, true, ACCENT);
             head.setText("📣  " + BlitzerDe.t("BEI BLITZER.DE MELDEN", "REPORT TO BLITZER.DE"));
             sheet.addView(head);
-            place = text(a, 18, true, 0xFFFFFFFF);
+            place = text(a, 18, true, pal.onSurface);
             place.setPadding(0, dp(a, 4), 0, dp(a, 12));
             sheet.addView(place);
             showPlace();
@@ -406,7 +407,7 @@ final class Report {
             sheet.addView(body);
             kinds();
 
-            TextView foot = text(a, 12, false, 0xFF9AA0A6);
+            TextView foot = text(a, 12, false, pal.onSurfaceVariant);
             foot.setText(BlitzerDe.t("Geht an die Verkehrsredaktion von Blitzer.de, wie auf blitzer.de/melden beschrieben – ohne die Blitzer.de-App. "
                             + "Abschicken tippst du im Messenger selbst.",
                     "Goes to Blitzer.de's traffic desk, as blitzer.de/melden describes -- no Blitzer.de app needed. "
@@ -465,7 +466,7 @@ final class Report {
         /** First: what is there. */
         void kinds() {
             body.removeAllViews();
-            TextView h = text(a, 15, true, 0xFFFFFFFF);
+            TextView h = text(a, 15, true, pal.onSurface);
             h.setText(BlitzerDe.t("Was ist da?", "What is there?"));
             h.setPadding(0, 0, 0, dp(a, 8));
             body.addView(h);
@@ -473,12 +474,12 @@ final class Report {
             Object[] guess = mine ? BlitzerWarn.guess(BlitzerWarn.speeds(90_000)) : null;
             if (guess != null) {
                 final int k = (Integer) guess[0];
-                TextView tip = text(a, 14, true, 0xFFFFFFFF);
+                TextView tip = text(a, 14, true, pal.onSurface);
                 tip.setText(BlitzerDe.t("Vorschlag: ", "Suggestion: ") + KINDS[k][0] + " " + BlitzerDe.t(KINDS[k][1], KINDS[k][2])
                         + "\n" + guess[1]);
                 tip.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
                 GradientDrawable tb = new GradientDrawable();
-                tb.setColor(0xFF3C2A1E);
+                tb.setColor(Look.mix(pal.card, ACCENT, 0.16f));
                 tb.setStroke(dp(a, 2), ACCENT);
                 tb.setCornerRadius(dp(a, 16));
                 tip.setBackground(tb);
@@ -505,14 +506,14 @@ final class Report {
                 tile.setGravity(Gravity.CENTER);
                 tile.setPadding(dp(a, 4), dp(a, 8), dp(a, 4), dp(a, 8));
                 GradientDrawable tb = new GradientDrawable();
-                tb.setColor(0xFF303134);
+                tb.setColor(pal.cardHigh);
                 tb.setCornerRadius(dp(a, 16));
                 tile.setBackground(tb);
                 tile.setClickable(true);
-                TextView icon = text(a, 26, false, 0xFFFFFFFF);
+                TextView icon = text(a, 26, false, pal.onSurface);
                 icon.setText(KINDS[i][0]);
                 icon.setGravity(Gravity.CENTER);
-                TextView name = text(a, 12, true, 0xFFE8EAED);
+                TextView name = text(a, 12, true, pal.onSurface);
                 name.setText(BlitzerDe.t(KINDS[i][1], KINDS[i][2]));
                 name.setGravity(Gravity.CENTER);
                 name.setMaxLines(2);
@@ -538,7 +539,7 @@ final class Report {
             LinearLayout chosen = new LinearLayout(a);
             chosen.setOrientation(LinearLayout.HORIZONTAL);
             chosen.setGravity(Gravity.CENTER_VERTICAL);
-            TextView what = text(a, 17, true, 0xFFFFFFFF);
+            TextView what = text(a, 17, true, pal.onSurface);
             what.setText(k[0] + "  " + BlitzerDe.t(k[1], k[2]));
             chosen.addView(what, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             TextView change = text(a, 14, true, ACCENT);
@@ -553,7 +554,7 @@ final class Report {
             }
 
             if (takesLimit(kind)) {
-                TextView lh = text(a, 13, false, 0xFF9AA0A6);
+                TextView lh = text(a, 13, false, pal.onSurfaceVariant);
                 lh.setText(BlitzerDe.t("Tempolimit (wenn bekannt)", "Speed limit (if known)"));
                 lh.setPadding(0, dp(a, 10), 0, dp(a, 6));
                 body.addView(lh);
@@ -562,7 +563,7 @@ final class Report {
                 final TextView[] all = new TextView[LIMITS.length];
                 for (int i = 0; i < LIMITS.length; i++) {
                     final int value = LIMITS[i];
-                    TextView c = text(a, 15, true, 0xFFFFFFFF);
+                    TextView c = text(a, 15, true, pal.onSurface);
                     c.setText(value == 0 ? "?" : String.valueOf(value));
                     c.setGravity(Gravity.CENTER);
                     c.setMinWidth(dp(a, 44));
@@ -591,13 +592,13 @@ final class Report {
             field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             field.setImeOptions(EditorInfo.IME_ACTION_DONE);
             field.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-            field.setTextColor(0xFFFFFFFF);
-            field.setHintTextColor(0xFF9AA0A6);
+            field.setTextColor(pal.onSurface);
+            field.setHintTextColor(pal.onSurfaceVariant);
             field.setHint("f".equals(k[3])
                     ? BlitzerDe.t("Fahrtrichtung, z. B. Richtung Zentrum (wenn bekannt)", "Direction, e.g. towards the centre (if known)")
                     : BlitzerDe.t("Hinweis (freiwillig), z. B. hinter der Brücke", "Note (optional), e.g. past the bridge"));
             GradientDrawable fb = new GradientDrawable();
-            fb.setColor(0xFF303134);
+            fb.setColor(pal.cardHigh);
             fb.setCornerRadius(dp(a, 14));
             field.setBackground(fb);
             field.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
@@ -615,13 +616,13 @@ final class Report {
             body.addView(field, fl);
 
             // Exactly what goes out.
-            TextView ph = text(a, 13, false, 0xFF9AA0A6);
+            TextView ph = text(a, 13, false, pal.onSurfaceVariant);
             ph.setText(BlitzerDe.t("Diese Nachricht geht raus:", "This message goes out:"));
             ph.setPadding(0, dp(a, 12), 0, dp(a, 6));
             body.addView(ph);
-            preview = text(a, 13, false, 0xFFE8EAED);
+            preview = text(a, 13, false, pal.onSurface);
             GradientDrawable pb = new GradientDrawable();
-            pb.setColor(0xFF303134);
+            pb.setColor(pal.cardHigh);
             pb.setCornerRadius(dp(a, 14));
             preview.setBackground(pb);
             preview.setPadding(dp(a, 12), dp(a, 10), dp(a, 12), dp(a, 10));
@@ -630,7 +631,8 @@ final class Report {
 
             // How it goes out. The chosen messenger (settings) is the one big button; "ask each time" shows both.
             boolean wa = installed(a, "com.whatsapp") || installed(a, "com.whatsapp.w4b");
-            boolean tg = installed(a, "org.telegram.messenger");
+            boolean tg = installed(a, "org.telegram.messenger") || installed(a, "org.telegram.messenger.web")
+                    || installed(a, "org.thunderdog.challegram");
             int channel = BlitzerDe.REPORT_CHANNEL;
             LinearLayout.LayoutParams r1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             r1.topMargin = dp(a, 14);
@@ -645,9 +647,9 @@ final class Report {
             } else {
                 LinearLayout row1 = new LinearLayout(a);
                 row1.setOrientation(LinearLayout.HORIZONTAL);
-                TextView bw = button(a, "WhatsApp", wa || !tg ? 0xFF25D366 : 0xFF3C4043, wa || !tg);
+                TextView bw = button(a, "WhatsApp", wa || !tg ? 0xFF25D366 : pal.cardHighest, wa || !tg);
                 bw.setOnClickListener(v -> send(0));
-                TextView bt = button(a, "Telegram", tg || !wa ? 0xFF2AABEE : 0xFF3C4043, tg || !wa);
+                TextView bt = button(a, "Telegram", tg || !wa ? 0xFF2AABEE : pal.cardHighest, tg || !wa);
                 bt.setOnClickListener(v -> send(1));
                 LinearLayout.LayoutParams l1 = new LinearLayout.LayoutParams(0, dp(a, 48), 1f);
                 l1.rightMargin = dp(a, 10);
@@ -655,7 +657,7 @@ final class Report {
                 row1.addView(bt, new LinearLayout.LayoutParams(0, dp(a, 48), 1f));
                 body.addView(row1, r1);
             }
-            TextView bk = button(a, BlitzerDe.t("Text kopieren", "Copy text"), 0xFF3C4043, false);
+            TextView bk = button(a, BlitzerDe.t("Text kopieren", "Copy text"), pal.cardHighest, false);
             bk.setOnClickListener(v -> send(3));
             LinearLayout.LayoutParams r2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 44));
             r2.topMargin = dp(a, 10);
@@ -667,7 +669,7 @@ final class Report {
          * ways that reach others: Blitzer.de's app, and Maps' own report while navigating (others in Maps see it).
          */
         void hazardWays() {
-            TextView why = text(a, 13, false, 0xFF9AA0A6);
+            TextView why = text(a, 13, false, pal.onSurfaceVariant);
             why.setText(BlitzerDe.t("Die Verkehrsredaktion von Blitzer.de nimmt per WhatsApp nur Blitzer an. Gefahren meldest du hier:",
                     "Blitzer.de's traffic desk takes only speed cameras by WhatsApp. Report hazards here:"));
             why.setPadding(0, dp(a, 10), 0, dp(a, 4));
@@ -679,8 +681,7 @@ final class Report {
             inApp.setOnClickListener(v -> {
                 BlitzerDe.log("report: " + KINDS[kind][1] + " via the Blitzer.de app");
                 d.dismiss();
-                if (app) {
-                    BlitzerBanner.report(a);
+                if (BlitzerBanner.launchApp(a)) {
                     toast(a, BlitzerDe.t("In der App: Plus-Knopf unten rechts → ", "In the app: plus button at the bottom right → ")
                             + BlitzerDe.t(KINDS[kind][1], KINDS[kind][2]));
                 } else if (!open(a, "market://details?id=de.blitzer")) {
@@ -692,7 +693,7 @@ final class Report {
             body.addView(inApp, l1);
 
             boolean nav = Gps.navigatingNow();
-            TextView inMaps = button(a, "🗺️ " + BlitzerDe.t("In Google Maps melden", "Report in Google Maps"), nav ? 0xFF1A73E8 : 0xFF3C4043, nav);
+            TextView inMaps = button(a, "🗺️ " + BlitzerDe.t("In Google Maps melden", "Report in Google Maps"), nav ? 0xFF1A73E8 : pal.cardHighest, nav);
             inMaps.setOnClickListener(v -> {
                 if (!nav) {
                     toast(a, BlitzerDe.t("Google Maps nimmt Meldungen nur während einer Navigation an", "Google Maps takes reports only while navigating"));
@@ -706,7 +707,7 @@ final class Report {
             l2.topMargin = dp(a, 10);
             body.addView(inMaps, l2);
             if (!nav) {
-                TextView hint = text(a, 12, false, 0xFF9AA0A6);
+                TextView hint = text(a, 12, false, pal.onSurfaceVariant);
                 hint.setText(BlitzerDe.t("Nur während einer Navigation – dann sehen es auch andere in Maps", "Only while navigating -- then others in Maps see it too"));
                 hint.setPadding(0, dp(a, 6), 0, 0);
                 body.addView(hint);
@@ -717,10 +718,10 @@ final class Report {
             for (int i = 0; i < all.length; i++) {
                 boolean on = LIMITS[i] == limit;
                 GradientDrawable g = new GradientDrawable();
-                g.setColor(on ? ACCENT : 0xFF303134);
+                g.setColor(on ? ACCENT : pal.cardHigh);
                 g.setCornerRadius(dp(a, 18));
                 all[i].setBackground(g);
-                all[i].setTextColor(on ? 0xFF202124 : 0xFFFFFFFF);
+                all[i].setTextColor(on ? Look.on(ACCENT) : pal.onSurface);
             }
         }
 
@@ -770,7 +771,7 @@ final class Report {
         }
     }
 
-    /** Whether [pkg] is on the phone (Maps may see WhatsApp and Telegram: its manifest asks for them). */
+    /** Whether [pkg] is on the phone (Maps sees the messengers its manifest names; the patch adds the rest). */
     private static boolean installed(Context c, String pkg) {
         try {
             c.getPackageManager().getPackageInfo(pkg, 0);
@@ -841,7 +842,8 @@ final class Report {
     }
 
     private static TextView button(Activity a, String label, int color, boolean strong) {
-        TextView b = text(a, 15, true, strong ? 0xFF202124 : 0xFFFFFFFF);
+        // On a coloured button the words that read on it (dark on WhatsApp's green, white on Maps' blue).
+        TextView b = text(a, 15, true, strong ? Look.on(color) : pal.onSurface);
         b.setText(label);
         b.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
@@ -856,8 +858,16 @@ final class Report {
         TextView t = new TextView(a);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(bold ? Look.textMedium(a) : Look.text(a));
         return t;
+    }
+
+    /** The sheet's colours: Maps' own, light or dark as Maps is now. */
+    private static Look.Palette pal = Look.DARK;
+
+    private static Look.Palette palette(Activity a) {
+        // As Maps looks now: dark in its dark mode, and navigating at night (its navigation turns dark then).
+        return Look.of(BlitzerBanner.mapsDark(a));
     }
 
     private static int dp(Context a, int v) {

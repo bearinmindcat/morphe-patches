@@ -276,6 +276,10 @@ final class Pocket {
             // Counted next time.
         }
         if (Gps.slowNow()) s.append(BlitzerDe.t(" · Stillstand: GPS spart Akku", " · standing: GPS saves battery"));
+        // Muted for a while: it does not vibrate until then -- said where it says it vibrates.
+        if (BlitzerDe.MUTED_UNTIL > System.currentTimeMillis()) {
+            s.append(" · 🔇 ").append(BlitzerDe.t("stumm bis ", "muted until ")).append(BlitzerDe.clock(BlitzerDe.MUTED_UNTIL));
+        }
         return s.toString();
     }
 
@@ -295,7 +299,10 @@ final class Pocket {
         }
         try {
             android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
-            if (lm != null && !lm.isLocationEnabled()) {
+            // Android 9 says it in one call; before, GPS being off says it.
+            boolean enabled = lm == null || (android.os.Build.VERSION.SDK_INT >= 28 ? lm.isLocationEnabled()
+                    : lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER));
+            if (!enabled) {
                 out.add(BlitzerDe.t("Der Standort ist am Handy ausgeschaltet (Schnelleinstellungen)", "Location is switched off on the phone (quick settings)"));
             }
         } catch (Throwable ignored) {

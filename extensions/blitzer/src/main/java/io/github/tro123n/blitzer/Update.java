@@ -24,7 +24,7 @@ final class Update {
             KEY_LOOKED = "blitzer_update_looked_at";
     static final String RELEASES = "https://github.com/tro123N/morphe-patches/releases/latest";
     private static final String API = "https://api.github.com/repos/tro123N/morphe-patches/releases/latest";
-    private static boolean running;
+    private static volatile boolean running;
 
     /** Rewritten by the patch: the version patched in ("2.24.0"); "" in the tests. */
     static String installed() {
@@ -71,20 +71,35 @@ final class Update {
                         Activity m = BlitzerBanner.mapsNow();
                         if (m != null) tell(m);
                     });
+                } else {
+                    // GitHub said no (its limit of 60 an hour, say): asked again in an hour, not at every screen.
+                    BlitzerDe.log("update: GitHub answered " + h.getResponseCode());
+                    retryInAnHour(app);
                 }
                 h.disconnect();
             } catch (Throwable t) {
                 BlitzerDe.log("update: " + t);
+                retryInAnHour(app);
             } finally {
                 running = false;
             }
         }, "blitzer-update").start();
     }
 
+    /** Looked for without an answer: the next look in an hour (the 12 hours' wait, 11 of them gone). */
+    private static void retryInAnHour(Context app) {
+        try {
+            BlitzerDe.prefs(app).edit().putLong(KEY_LOOKED, System.currentTimeMillis() - 11 * 3600_000L).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** A newer version not told yet: a note on the map, once. */
     private static void tell(Activity a) {
         String v = newer(a);
         if (v == null || v.equals(BlitzerDe.prefs(a).getString(KEY_TOLD, ""))) return;
+        // Not while driving: told the next time Maps shows its map standing.
+        if (Gps.navigatingNow() || BlitzerWarn.speed() > 15) return;
         BlitzerDe.prefs(a).edit().putString(KEY_TOLD, v).apply();
         android.widget.Toast.makeText(a, BlitzerDe.f("🆕 Blitzer.de-Patch %s ist da – Einstellungen → Blitzer.de", "🆕 Blitzer.de patch %s is out -- Settings → Blitzer.de", v),
                 android.widget.Toast.LENGTH_LONG).show();

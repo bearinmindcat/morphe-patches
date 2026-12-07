@@ -19,7 +19,9 @@ final class Backup {
 
     /** Kept for the patch itself, not a choice: never written into nor read from a file. */
     private static boolean internal(String key) {
+        // What bearinmind's Waze switches were before ours took them over: this phone's own, never another's.
         return key.startsWith("blitzer_stats") || key.contains("guard") || key.contains("crash") || key.contains("_last")
+                || key.startsWith("waze_their_") || key.equals(Preset.KEY_PENDING) || key.equals("blitzer_learn_later")
                 || key.contains("cache") || key.equals(BlitzerSettings.KEY_SETUP_DONE) || key.contains("muted_until")
                 || key.startsWith("blitzer_update_") && !key.equals(Update.KEY_CHECK);
     }
@@ -74,6 +76,12 @@ final class Backup {
             n++;
         }
         e.commit();
+        // "bearinmind's Waze off" from the file: its switches go off now too (else only at Maps' next start).
+        try {
+            WazeHost.apply(c);
+        } catch (Throwable t) {
+            BlitzerDe.log("backup waze: " + t);
+        }
         BlitzerDe.settingsChanged(c);
         return n;
     }

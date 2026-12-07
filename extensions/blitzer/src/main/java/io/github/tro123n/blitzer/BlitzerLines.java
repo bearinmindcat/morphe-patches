@@ -334,8 +334,8 @@ public final class BlitzerLines {
     static List<double[]> stretches(BlitzerDe.Route r) {
         List<double[]> out = new ArrayList<>();
         int length = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
-        if (r == null || length <= 0 || stretchColour() == 0 || !BlitzerDe.ON || !BlitzerDe.ALERT
-                || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis() || BlitzerWarn.countryMuted()) return out;
+        // Muted for a while: shown still (muting silences, it does not hide).
+        if (r == null || length <= 0 || stretchColour() == 0 || !BlitzerDe.ON || !BlitzerDe.ALERT || BlitzerWarn.countryMuted()) return out;
         List<Double> at = new ArrayList<>();
         for (Map.Entry<Long, Double> e : r.along.entrySet()) {
             BlitzerDe.Cam cam = r.cams.get(e.getKey());

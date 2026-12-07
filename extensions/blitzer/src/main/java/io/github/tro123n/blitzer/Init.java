@@ -36,13 +36,27 @@ public final class Init extends ContentProvider {
     public static void application(Context c) {
         try {
             if (c == null) return;
-            if (android.os.Build.VERSION.SDK_INT >= 28) {
-                String process = android.app.Application.getProcessName();
-                if (process != null && !process.equals(c.getPackageName())) return;
-            }
+            String process = android.os.Build.VERSION.SDK_INT >= 28 ? android.app.Application.getProcessName() : processName();
+            if (process != null && !process.equals(c.getPackageName())) return;
             App.start(c);
         } catch (Throwable t) {
             android.util.Log.e(App.TAG, "not started", t);
+        }
+    }
+
+    /**
+     * This process's name before Android 9 (which says it in one call): from /proc -- Maps runs a few processes of its
+     * own (":learning_bg", ":primes_lifeboat" ...), none of them with a screen to warn on. Null when unknown.
+     */
+    private static String processName() {
+        try (java.io.FileInputStream in = new java.io.FileInputStream("/proc/self/cmdline")) {
+            byte[] b = new byte[256];
+            int n = in.read(b), end = 0;
+            while (end < Math.max(0, n) && b[end] != 0) end++;
+            String name = new String(b, 0, end, java.nio.charset.StandardCharsets.UTF_8).trim();
+            return name.isEmpty() ? null : name;
+        } catch (Throwable t) {
+            return null;
         }
     }
 

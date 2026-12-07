@@ -741,6 +741,13 @@ final class Fr {
         M.put("🛣️ Route", "🛣️ Itinéraire");
         M.put("🩺 Diagnose und Hilfe", "🩺 Diagnostic et aide");
         M.put("Fahrtrichtung", "Sens de circulation");
+        M.put("1 Kilometer", "1 kilomètre");
+        M.put("%s Kilometer", "%s kilomètres");
+        M.put("%s Meter", "%s mètres");
+        M.put(" Sekunde", " seconde");
+        M.put(" Minute", " minute");
+        M.put("Einmal je Meldung, wenn sie auf deiner Strecke vor dir liegt; der Hinweis steht 20 Sekunden blau im Kästchen. Wie bei Blitzer.de unter „Was wo erscheint“: nur Arten, die im Kästchen stehen, Ton nur, wo „Warnen“ an ist", "Une fois par alerte, quand elle se trouve devant toi sur ton trajet ; la note reste 20 secondes en bleu dans l’encadré. Comme pour Blitzer.de sous « Ce qui s'affiche où » : seulement les types affichés dans l’encadré, le son seulement là où « Avertir » est activé");
+        M.put("Liegt auf der gewählten Route eine Sperrung, zeigt das Kästchen einen Knopf: ein Tipp, und Google plant die Route drumherum (in der Navigation startet sie dafür kurz neu). Nur mit gewählter Route, nur auf Tipp, und nur, wenn Sperrungen oben unter „Im Kästchen“ gewählt sind", "Si une fermeture se trouve sur l’itinéraire choisi, l’encadré affiche un bouton : un appui, et Google planifie l’itinéraire autour (en navigation, elle redémarre brièvement pour cela). Seulement avec un itinéraire choisi, seulement sur appui, et seulement si les fermetures sont cochées plus haut sous « Dans l'encadré »");
         M.put("Hinweis „Route geht durch Umweltzone“ ausblenden", "Masquer l’avis « L’itinéraire traverse une zone à faibles émissions »");
         M.put("Maps' Hinweis beim Start der Navigation erscheint gar nicht erst; die Navigation geht direkt weiter", "L’avis de Maps au début de la navigation ne s’affiche pas du tout ; la navigation continue directement");
         M.put("Wie Maps (hell, dunkel, nachts dunkel)", "Comme Maps (clair, sombre, sombre la nuit)");

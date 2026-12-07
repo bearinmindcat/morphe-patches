@@ -361,9 +361,12 @@ public final class BlitzerRoute {
         return ranges.isEmpty() ? null : ranges;
     }
 
-    /** As for the badge: warnings on, not muted, not in a country chosen to stay silent. */
+    /**
+     * As for the badge: warnings on, not in a country chosen to stay silent. Muted for a while it stays: muting
+     * silences, what is shown stays (the badge colours the last metres then too).
+     */
     private static boolean active() {
-        return BlitzerDe.ON && BlitzerDe.ALERT && BlitzerDe.MUTED_UNTIL <= System.currentTimeMillis() && !BlitzerWarn.countryMuted();
+        return BlitzerDe.ON && BlitzerDe.ALERT && !BlitzerWarn.countryMuted();
     }
 
     // ---- the line and its cameras ------------------------------------------------------------

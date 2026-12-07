@@ -53,6 +53,7 @@ final class App {
         try {
             Gps.refresh(a);
             WazeHost.apply(a);
+            Preset.leftOpen(a);
         } catch (Throwable t) {
             android.util.Log.w(TAG, "start", t);
         }

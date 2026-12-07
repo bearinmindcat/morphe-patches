@@ -128,8 +128,9 @@ final class Drive {
     static void speed(float mps) {
         // Held off by hand: free again once you stood 5 minutes since then (the next drive).
         if (heldOff && SystemClock.elapsedRealtime() - Math.max(BlitzerWarn.movedAt(), heldOffAt) > HELD_OFF_MS) heldOff = false;
-        // Not by itself where it could warn about nothing: warnings off, muted for an hour, or in a country chosen to be quiet.
-        boolean quiet = !BlitzerDe.ALERT || BlitzerDe.MUTED_UNTIL > System.currentTimeMillis() || BlitzerWarn.countryMuted();
+        // Not by itself where it could warn about nothing: warnings off, or in a country chosen to be quiet. Muted for an
+        // hour it does start: the card still shows what comes, silently.
+        boolean quiet = !BlitzerDe.ALERT || BlitzerWarn.countryMuted();
         if (!AUTO || !ENABLED || !BlitzerDe.ON || on || heldOff || quiet || Gps.navigatingNow()) {
             fastFixes = 0;
             return;
@@ -261,7 +262,8 @@ final class Drive {
                     return;
                 }
                 long now = SystemClock.elapsedRealtime();
-                long still = now - Math.max(BlitzerWarn.movedAt(), onAt);
+                // Crawling in a jam (under 11 km/h for long) is driving too: 150 m on counts (BlitzerWarn.gotOnAt).
+                long still = now - Math.max(Math.max(BlitzerWarn.movedAt(), onAt), BlitzerWarn.gotOnAt());
                 if (still > STILL_OFF_MS) {
                     stop(BlitzerDe.t("Fahrmodus aus – 20 Minuten ohne Bewegung", "Drive mode off – 20 minutes without moving"), "standing");
                     return;

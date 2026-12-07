@@ -22,6 +22,15 @@ public class SpeedTest {
         check("maxspeed signals: unknown", Roads.speed("signals") == 0);
         check("maxspeed 80;60: the lower", Roads.speed("80;60") == 60);
         check("maxspeed DE:living_street: not shown", Roads.speed("DE:living_street") == 0);
+        check("maxspeed DE:zone30: 30", Roads.speed("DE:zone30") == 30);
+        check("maxspeed DE:zone:20: 20", Roads.speed("DE:zone:20") == 20);
+        check("maxspeed PL:rural: 90", Roads.speed("PL:rural") == 90);
+        check("maxspeed CZ:rural: 90", Roads.speed("CZ:rural") == 90);
+        check("maxspeed BE-VLG:rural: 70", Roads.speed("BE-VLG:rural") == 70);
+        check("maxspeed GB:nsl_single: 96", Roads.speed("GB:nsl_single") == 96);
+        check("maxspeed GB:urban: 48", Roads.speed("GB:urban") == 48);
+        check("maxspeed PL:motorway: 140", Roads.speed("PL:motorway") == 140);
+        check("maxspeed AT:motorway: 130", Roads.speed("AT:motorway") == 130);
         check("direction 90", Roads.facing("90") == 90);
         check("direction NE", Roads.facing("NE") == 45);
         check("direction 90;270: none", Double.isNaN(Roads.facing("90;270")));

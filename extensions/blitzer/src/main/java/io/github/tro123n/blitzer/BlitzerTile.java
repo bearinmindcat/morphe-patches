@@ -21,7 +21,7 @@ public final class BlitzerTile extends TileService {
             boolean on = BlitzerDe.enabled(this) && BlitzerDe.pref(this, BlitzerDe.KEY_MAP);
             SharedPreferences.Editor e = BlitzerDe.prefs(this).edit();
             if (!BlitzerDe.enabled(this)) e.putBoolean(BlitzerDe.KEY_ON, true);
-            e.putBoolean(BlitzerDe.KEY_MAP, !on).commit();
+            e.putBoolean(BlitzerDe.KEY_MAP, !on).apply();
             BlitzerDe.settingsChanged(this);
         } catch (Throwable t) {
             BlitzerDe.log("tile: " + t);
@@ -30,13 +30,18 @@ public final class BlitzerTile extends TileService {
     }
 
     private void update() {
-        Tile t = getQsTile();
-        if (t == null) return;
-        boolean on = BlitzerDe.enabled(this) && BlitzerDe.pref(this, BlitzerDe.KEY_MAP);
-        t.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-        t.setLabel("Blitzer");
-        t.setSubtitle(on ? BlitzerDe.t("Auf der Karte", "On the map") : BlitzerDe.t("Aus", "Off"));
-        t.setIcon(Icon.createWithResource("android", android.R.drawable.ic_menu_camera));
-        t.updateTile();
+        try {
+            Tile t = getQsTile();
+            if (t == null) return;
+            boolean on = BlitzerDe.enabled(this) && BlitzerDe.pref(this, BlitzerDe.KEY_MAP);
+            t.setState(on ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+            t.setLabel("Blitzer");
+            // Android 10's: before it the call is not there (and would take Maps down as the shade opens).
+            if (android.os.Build.VERSION.SDK_INT >= 29) t.setSubtitle(on ? BlitzerDe.t("Auf der Karte", "On the map") : BlitzerDe.t("Aus", "Off"));
+            t.setIcon(Icon.createWithResource("android", android.R.drawable.ic_menu_camera));
+            t.updateTile();
+        } catch (Throwable e) {
+            BlitzerDe.log("tile: " + e);
+        }
     }
 }
