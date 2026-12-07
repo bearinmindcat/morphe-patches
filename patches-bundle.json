@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-07T06:55:18",
-  "description": "## [2.31.0](https://github.com/tro123N/morphe-patches/compare/v2.30.0...v2.31.0) (2026-12-07)\n\n### ✨ New Features\n\n* a skipped setup starts with the author's settings; the card follows \"what shows where\" everywhere ([aeffc37](https://github.com/tro123N/morphe-patches/commit/aeffc371bb23be497cde44f721b4d99f3d88668f))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.31.0/patches-2.31.0.mpp",
+  "created_at": "2026-12-07T15:17:03",
+  "description": "## [2.31.1](https://github.com/tro123N/morphe-patches/compare/v2.31.0...v2.31.1) (2026-12-07)\n\n### 🐛 Bug Fixes\n\n* bearinmind-Patches für Google Maps auf v2.10.4 ([5a741a8](https://github.com/tro123N/morphe-patches/commit/5a741a8abdd843f136f06070f451476e84d880f3))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.31.1/patches-2.31.1.mpp",
   "signature_download_url": "",
-  "version": "2.31.0"
+  "version": "2.31.1"
 }
