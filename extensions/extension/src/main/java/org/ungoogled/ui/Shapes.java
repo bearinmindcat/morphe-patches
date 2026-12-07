@@ -89,7 +89,6 @@ public final class Shapes {
     public static boolean speedingChimePatched() { return false; }
     public static boolean speedCamerasPatched() { return false; }
     public static boolean flockCamerasPatched() { return false; }
-    public static boolean blitzerCamerasPatched() { return false; }
     public static boolean flockAvoidPatched() { return false; }
     public static boolean wazeAlertsPatched() { return false; }
     public static boolean playingMediaPatched() { return false; }

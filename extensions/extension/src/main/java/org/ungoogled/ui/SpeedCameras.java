@@ -70,10 +70,6 @@ public final class SpeedCameras {
     public static final String KEY_FLOCK_ALERT = "flock_cameras_alert";
     /** Avoid Flock cameras: driving directions steered around them (Steer). */
     public static final String KEY_FLOCK_AVOID = "flock_cameras_avoid";
-    /** Blitzer.de cameras (Atudo): downloads and alerts, the pins, and whether fixed cameras come too. */
-    public static final String KEY_BLITZER = "blitzer_cameras";
-    public static final String KEY_BLITZER_MAP = "blitzer_cameras_map";
-    public static final String KEY_BLITZER_FIXED = "blitzer_cameras_fixed";
     /** Rings of squares around the one you are in: 0 = about 25 km across, 1 = about 75 km (default), 2, 3. */
     public static final String KEY_AREA = "speed_cameras_area";
     static final int AREA_DEFAULT = 1, AREA_MAX = 3;
@@ -86,29 +82,16 @@ public final class SpeedCameras {
     };
 
     static final int SPEED = 0, RED_LIGHT = 1, AVERAGE = 2, STOP = 3, PLATE = 4;
-    /** Blitzer.de's own kinds: a mobile trap someone reported, a trailer (teilstationär), a police check. */
-    static final int MOBILE = 5, SEMI = 6, CHECK = 7;
 
     /** Speed cameras: alerts and downloads; their pins on the map. */
     static volatile boolean ON, MAP;
     /** Flock cameras: downloads; their pins; their chime and note. */
     static volatile boolean FLOCK, FLOCK_MAP, FLOCK_ALERT, FLOCK_AVOID;
-    /** Blitzer.de cameras: downloads and alerts; their pins; fixed cameras as well as mobile ones. */
-    static volatile boolean BLITZER, BLITZER_MAP, BLITZER_FIXED;
     /** Rings of squares downloaded and drawn around the one you are in. */
     static volatile int RING = AREA_DEFAULT;
 
     /** Pins drawn at most, nearest first: plate readers run to thousands in a city. */
-    private static final int MAX_CAMERA_PINS = 600, MAX_FLOCK_PINS = 1500, MAX_BLITZER_PINS = 800;
-    /**
-     * Blitzer.de's live map (Atudo), the same request blitzer.de's web map makes. Mobile traps come and
-     * go within hours, so a Blitzer.de square is kept ten minutes, not a week. z=18 asks for single
-     * cameras, not clusters.
-     */
-    private static final String ATUDO = "https://cdn2.atudo.net/api/4.0/pois.php";
-    private static final String ATUDO_MOBILE = "0,1,2,3,4,5,6";
-    private static final String ATUDO_FIXED = "ts,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,117";
-    private static final long BLITZER_TTL = 10 * 60 * 1000L;
+    private static final int MAX_CAMERA_PINS = 600, MAX_FLOCK_PINS = 1500;
 
     private static final double TILE = 0.25;
     private static final long WEEK = 7L * 24 * 60 * 60 * 1000;
@@ -155,11 +138,6 @@ public final class SpeedCameras {
     private static final class Layer {
         final String name, dir;
         final boolean plates;
-        /** Blitzer.de (Atudo) rather than OpenStreetMap; its squares go stale after [ttl]. */
-        final boolean blitzer;
-        final long ttl;
-        /** When each square in [fresh] was loaded or downloaded (System.currentTimeMillis()). */
-        final Map<Long, Long> freshAt = new ConcurrentHashMap<>();
         final Map<Long, List<Camera>> tiles = new ConcurrentHashMap<>();
         /** Squares loaded, or downloaded, under a week ago; others in [tiles] are older copies. */
         final Set<Long> fresh = Collections.newSetFromMap(new ConcurrentHashMap<>());
@@ -176,11 +154,7 @@ public final class SpeedCameras {
         };
 
         Layer(String name, String dir, boolean plates) {
-            this(name, dir, plates, false, WEEK);
-        }
-
-        Layer(String name, String dir, boolean plates, boolean blitzer, long ttl) {
-            this.name = name; this.dir = dir; this.plates = plates; this.blitzer = blitzer; this.ttl = ttl;
+            this.name = name; this.dir = dir; this.plates = plates;
             this.net = Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "ua-" + dir);
                 t.setDaemon(true);
@@ -188,26 +162,12 @@ public final class SpeedCameras {
             });
         }
 
-        boolean on() { return blitzer ? BLITZER : plates ? FLOCK : ON; }
-
-        /** [key] is loaded and not yet stale. */
-        boolean isFresh(long key) {
-            if (!fresh.contains(key)) return false;
-            if (ttl >= WEEK) return true;
-            Long at = freshAt.get(key);
-            return at != null && System.currentTimeMillis() - at < ttl;
-        }
-
-        void markFresh(long key, long at) {
-            fresh.add(key);
-            freshAt.put(key, at);
-        }
+        boolean on() { return plates ? FLOCK : ON; }
     }
 
     private static final Layer CAMERAS = new Layer("speed cameras", "speed_cameras", false);
     private static final Layer FLOCKS = new Layer("flock cameras", "flock_cameras", true);
-    private static final Layer BLITZERS = new Layer("blitzer.de cameras", "blitzer_cameras", false, true, BLITZER_TTL);
-    private static final Layer[] LAYERS = {CAMERAS, FLOCKS, BLITZERS};
+    private static final Layer[] LAYERS = {CAMERAS, FLOCKS};
 
     private static final Map<Long, Long> alerted = new HashMap<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -249,40 +209,6 @@ public final class SpeedCameras {
 
     public static void setFlockAvoid(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_FLOCK_AVOID, on).commit();
-        changedSettings(c);
-    }
-
-    public static boolean blitzerEnabled(Context c) {
-        return Shapes.blitzerCamerasPatched() && prefs(c).getBoolean(KEY_BLITZER, false);
-    }
-
-    public static boolean blitzerOnMap(Context c) {
-        return prefs(c).getBoolean(KEY_BLITZER_MAP, true);
-    }
-
-    public static boolean blitzerFixed(Context c) {
-        return prefs(c).getBoolean(KEY_BLITZER_FIXED, true);
-    }
-
-    public static void setBlitzerEnabled(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_BLITZER, on).commit();
-        changedSettings(c);
-    }
-
-    public static void setBlitzerOnMap(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_BLITZER_MAP, on).commit();
-        changedSettings(c);
-    }
-
-    /** Fixed cameras too, or mobile ones only: what is kept no longer matches, so it is fetched again. */
-    public static void setBlitzerFixed(Context c, boolean on) {
-        prefs(c).edit().putBoolean(KEY_BLITZER_FIXED, on).commit();
-        BLITZERS.fresh.clear();
-        BLITZERS.freshAt.clear();
-        BLITZERS.tiles.clear();
-        File dir = new File(c.getFilesDir(), BLITZERS.dir);
-        File[] old = dir.listFiles();
-        if (old != null) for (File f : old) f.delete();
         changedSettings(c);
     }
 
@@ -331,7 +257,7 @@ public final class SpeedCameras {
 
     /** Downloads or alerts of either kind: the GPS listener is needed. */
     private static boolean active() {
-        return ON || FLOCK || BLITZER;
+        return ON || FLOCK;
     }
 
     /** At every Activity attach and after a change in Customization: re-reads the settings. */
@@ -342,9 +268,6 @@ public final class SpeedCameras {
         FLOCK_MAP = FLOCK && flockOnMap(c);
         FLOCK_ALERT = FLOCK && flockAlert(c);
         FLOCK_AVOID = FLOCK && flockAvoid(c);
-        BLITZER = blitzerEnabled(c);
-        BLITZER_MAP = BLITZER && blitzerOnMap(c);
-        BLITZER_FIXED = blitzerFixed(c);
         RING = area(c);
         Context app = c.getApplicationContext();
         if (!tracking && app instanceof Application) {
@@ -464,14 +387,14 @@ public final class SpeedCameras {
         last = l;
         around(l.getLatitude(), l.getLongitude());
         if (before == null || tile(before.getLatitude(), before.getLongitude()) != tile(l.getLatitude(), l.getLongitude())) {
-            if (MAP || FLOCK_MAP || BLITZER_MAP) SavedOnMap.refresh();
+            if (MAP || FLOCK_MAP) SavedOnMap.refresh();
         }
     }
 
     // ---- alerts ------------------------------------------------------------------------
 
     private static void alert(Location l) {
-        if (!ON && !FLOCK_ALERT && !BLITZER) return;
+        if (!ON && !FLOCK_ALERT) return;
         // Speed and heading: the fix's own while it reports moving, else worked out from the last fix
         // 8 m or more away -- some receivers, and the emulator, report 0 for both. A bearing is used
         // only when it claims to be good to 20 degrees; the emulator's is 0 (north) give or take 30.
@@ -534,7 +457,6 @@ public final class SpeedCameras {
         List<Camera> out = new ArrayList<>();
         if (ON) out.addAll(near(CAMERAS, lat, lng, 1));
         if (FLOCK_ALERT) out.addAll(near(FLOCKS, lat, lng, 1));
-        if (BLITZER) out.addAll(near(BLITZERS, lat, lng, 1));
         return out;
     }
 
@@ -551,9 +473,6 @@ public final class SpeedCameras {
             case RED_LIGHT: what = "Red light camera"; break;
             case AVERAGE: what = "Average speed camera"; break;
             case STOP: what = "Stop sign camera"; break;
-            case MOBILE: what = "Mobile speed trap"; break;
-            case SEMI: what = "Speed camera trailer"; break;
-            case CHECK: what = "Police check"; break;
             default: what = "Speed camera";
         }
         return c.limit == null || c.limit.isEmpty() ? what : what + " · " + c.limit;
@@ -570,8 +489,6 @@ public final class SpeedCameras {
             case RED_LIGHT: return "\uD83D\uDEA6";   // vertical traffic light
             case STOP: return "\uD83D\uDED1";        // stop sign
             case PLATE: return "\uD83D\uDCF9";       // video camera
-            case MOBILE: case SEMI: return "\uD83D\uDE93";   // police car
-            case CHECK: return "\uD83D\uDC6E";      // police officer
             default: return "\uD83D\uDCF7";          // camera
         }
     }
@@ -586,7 +503,6 @@ public final class SpeedCameras {
         Map<Integer, Object> lists = new HashMap<>();
         if (MAP) pins(out, lists, CAMERAS, l, MAX_CAMERA_PINS);
         if (FLOCK_MAP) pins(out, lists, FLOCKS, l, MAX_FLOCK_PINS);
-        if (BLITZER_MAP) pins(out, lists, BLITZERS, l, MAX_BLITZER_PINS);
         return out;
     }
 
@@ -597,13 +513,10 @@ public final class SpeedCameras {
         int added = 0;
         for (Camera cam : cams) {
             if (added >= max) break;
-            int listKey = layer.blitzer ? 100 + cam.kind : cam.kind;
-            Object list = lists.get(listKey);
-            if (list == null && !lists.containsKey(listKey)) {
-                list = layer.blitzer
-                        ? SavedOnMap.listInfo("ungoogled:blitzer:" + cam.kind, "CUSTOM", "Blitzer.de · " + listName(cam.kind), emoji(cam.kind))
-                        : SavedOnMap.listInfo("ungoogled:cameras:" + cam.kind, "CUSTOM", listName(cam.kind), emoji(cam.kind));
-                lists.put(listKey, list);
+            Object list = lists.get(cam.kind);
+            if (list == null && !lists.containsKey(cam.kind)) {
+                list = SavedOnMap.listInfo("ungoogled:cameras:" + cam.kind, "CUSTOM", listName(cam.kind), emoji(cam.kind));
+                lists.put(cam.kind, list);
             }
             String name = label(cam);
             Object item = SavedOnMap.item(0, 0, cam.lat, cam.lng, name, name, 0, list, false);
@@ -692,7 +605,7 @@ public final class SpeedCameras {
         for (long y = ty - ring; y <= ty + ring; y++) {
             for (long x = tx - ring; x <= tx + ring; x++) {
                 long key = y << 32 | x;
-                if (!layer.isFresh(key)) missing.add(key);
+                if (!layer.fresh.contains(key)) missing.add(key);
             }
         }
         if (missing.isEmpty() || layer.busy) return;
@@ -721,7 +634,7 @@ public final class SpeedCameras {
         List<Long> remaining = new ArrayList<>();
         for (long key : keys) {
             File f = file(c, layer, key);
-            if (f.isFile() && System.currentTimeMillis() - f.lastModified() < layer.ttl && keep(layer, key, f)) layer.markFresh(key, f.lastModified());
+            if (f.isFile() && System.currentTimeMillis() - f.lastModified() < WEEK && keep(layer, key, f)) layer.fresh.add(key);
             else remaining.add(key);
         }
         if (remaining.isEmpty() || System.currentTimeMillis() < layer.retryAt) {
@@ -734,10 +647,6 @@ public final class SpeedCameras {
         for (long key : remaining) {
             y0 = Math.min(y0, key >>> 32); y1 = Math.max(y1, key >>> 32);
             x0 = Math.min(x0, key & 0xffffffffL); x1 = Math.max(x1, key & 0xffffffffL);
-        }
-        if (layer.blitzer) {
-            fillBlitzer(c, layer, remaining, y0, y1, x0, x1);
-            return;
         }
         double s = y0 * TILE - 90, n = (y1 + 1) * TILE - 90, w = x0 * TILE - 180, e = (x1 + 1) * TILE - 180;
         for (int k : serverOrder()) {
@@ -771,7 +680,7 @@ public final class SpeedCameras {
                         out.write(t.getValue().toString().getBytes(StandardCharsets.UTF_8));
                     }
                     layer.tiles.put(t.getKey(), Collections.unmodifiableList(split.get(t.getKey())));
-                    layer.markFresh(t.getKey(), System.currentTimeMillis());
+                    layer.fresh.add(t.getKey());
                 }
                 layer.failures = 0;
                 layer.retryAt = 0;
@@ -835,22 +744,14 @@ public final class SpeedCameras {
 
     /** One line on speed cameras ([plates] false) or Flock cameras: how many, or what they wait for. */
     static String status(boolean plates) {
-        return status(plates ? FLOCKS : CAMERAS);
-    }
-
-    /** The same line for Blitzer.de's cameras. */
-    static String blitzerStatus() {
-        return status(BLITZERS);
-    }
-
-    private static String status(Layer layer) {
+        Layer layer = plates ? FLOCKS : CAMERAS;
         if (!layer.on()) return "Off";
         Location l = last;
         if (l == null) return "Waiting for your location";
         long center = tile(l.getLatitude(), l.getLongitude()), ty = center >>> 32, tx = center & 0xffffffffL;
         int ring = RING, missing = 0;
         for (long y = ty - ring; y <= ty + ring; y++) {
-            for (long x = tx - ring; x <= tx + ring; x++) if (!layer.isFresh(y << 32 | x)) missing++;
+            for (long x = tx - ring; x <= tx + ring; x++) if (!layer.fresh.contains(y << 32 | x)) missing++;
         }
         int n = near(layer, l.getLatitude(), l.getLongitude(), ring).size();
         String count = n == 1 ? "1 camera" : n + " cameras";
@@ -894,7 +795,7 @@ public final class SpeedCameras {
     }
 
     private static void changed() {
-        if (MAP || FLOCK_MAP || BLITZER_MAP) SavedOnMap.refresh();
+        if (MAP || FLOCK_MAP) SavedOnMap.refresh();
     }
 
     private static List<Camera> read(JSONArray saved) throws Exception {
@@ -1027,138 +928,6 @@ public final class SpeedCameras {
             int n;
             while ((n = is.read(buf)) > 0) out.write(buf, 0, n);
             return out.toString("UTF-8");
-        }
-    }
-
-    // ---- Blitzer.de (Atudo) ------------------------------------------------------------
-
-    /**
-     * [layer]'s network thread: the Blitzer.de cameras of the rectangle of squares [y0]..[y1] x [x0]..[x1],
-     * in blocks of up to 4 x 4 squares (about 1 degree), one GET each. A failure backs off the same way
-     * as the OpenStreetMap downloads: 30 seconds, then 1, 2, 4 ... up to 30 minutes.
-     */
-    private static void fillBlitzer(Context c, Layer layer, List<Long> remaining, long y0, long y1, long x0, long x1) {
-        layer.asking = host(ATUDO);
-        String types = BLITZER_FIXED ? ATUDO_MOBILE + "," + ATUDO_FIXED : ATUDO_MOBILE;
-        int total = 0;
-        try {
-            for (long by = y0; by <= y1; by += 4) {
-                for (long bx = x0; bx <= x1; bx += 4) {
-                    long ey = Math.min(y1, by + 3), ex = Math.min(x1, bx + 3);
-                    double s = by * TILE - 90, n = (ey + 1) * TILE - 90, w = bx * TILE - 180, e = (ex + 1) * TILE - 180;
-                    String url = ATUDO + "?type=" + types + "&z=18&box=" + bbox(s, w, n, e);
-                    List<Camera> cams = parseBlitzer(new JSONObject(get(url, 30000)));
-                    total += cams.size();
-                    Map<Long, JSONArray> saved = new HashMap<>();
-                    Map<Long, List<Camera>> split = new HashMap<>();
-                    for (long y = by; y <= ey; y++) {
-                        for (long x = bx; x <= ex; x++) {
-                            saved.put(y << 32 | x, new JSONArray());
-                            split.put(y << 32 | x, new ArrayList<>());
-                        }
-                    }
-                    for (Camera cam : cams) {
-                        long key = tile(cam.lat, cam.lng);
-                        if (!split.containsKey(key)) continue;
-                        split.get(key).add(cam);
-                        saved.get(key).put(new JSONArray().put(cam.id).put(cam.lat).put(cam.lng).put(cam.kind).put(cam.limit == null ? "" : cam.limit));
-                    }
-                    long now = System.currentTimeMillis();
-                    for (Map.Entry<Long, JSONArray> t : saved.entrySet()) {
-                        try (OutputStream out = new FileOutputStream(file(c, layer, t.getKey()))) {
-                            out.write(t.getValue().toString().getBytes(StandardCharsets.UTF_8));
-                        }
-                        layer.tiles.put(t.getKey(), Collections.unmodifiableList(split.get(t.getKey())));
-                        layer.markFresh(t.getKey(), now);
-                    }
-                    changed();
-                }
-            }
-            layer.failures = 0;
-            layer.retryAt = 0;
-            layer.asking = null;
-            android.util.Log.i("UA", layer.name + ": " + total + " from " + ATUDO);
-            changed();
-        } catch (Throwable t) {
-            android.util.Log.w("UA", layer.name + ": " + t);
-            layer.asking = null;
-            layer.failures = Math.min(layer.failures + 1, 7);
-            long wait = Math.min(30 * 60 * 1000L, 30_000L << (layer.failures - 1));
-            layer.retryAt = System.currentTimeMillis() + wait;
-            MAIN.removeCallbacks(layer.retry);
-            MAIN.postDelayed(layer.retry, wait + 1000L);
-            for (long key : remaining) if (!layer.tiles.containsKey(key) && file(c, layer, key).isFile()) keep(layer, key, file(c, layer, key));
-            changed();
-        }
-    }
-
-    /**
-     * Atudo's answer: {"pois":[{"id":"…","lat":"…","lng":"…","type":"1","vmax":"50",…},…]}. Clusters
-     * (only at low zoom) and anything without a position are skipped. Ids are Atudo's, offset so they
-     * never meet an OpenStreetMap node id in the alert bookkeeping.
-     */
-    static List<Camera> parseBlitzer(JSONObject root) {
-        JSONArray pois = root.optJSONArray("pois");
-        List<Camera> out = new ArrayList<>();
-        if (pois == null) return out;
-        for (int i = 0; i < pois.length(); i++) {
-            JSONObject p = pois.optJSONObject(i);
-            if (p == null) continue;
-            String type = p.optString("type", "");
-            if (type.isEmpty() || "cluster".equals(type)) continue;
-            double lat, lng;
-            try {
-                lat = Double.parseDouble(p.optString("lat"));
-                lng = Double.parseDouble(p.optString("lng"));
-            } catch (NumberFormatException e) {
-                continue;
-            }
-            if (Double.isNaN(lat) || Double.isNaN(lng)) continue;
-            int kind = blitzerKind(type);
-            if (kind < 0) continue;
-            long id;
-            String rawId = p.optString("id", "");
-            try {
-                id = Long.parseLong(rawId);
-            } catch (NumberFormatException e) {
-                id = rawId.isEmpty() ? Double.doubleToLongBits(lat * 31 + lng) : rawId.hashCode();
-            }
-            id = (1L << 62) | (id & 0x3fffffffffffffffL);
-            String vmax = p.optString("vmax", "").trim();
-            String limit = vmax.matches("\\d{1,3}") && !"0".equals(vmax) ? vmax + " km/h" : "";
-            out.add(new Camera(id, lat, lng, kind, limit));
-        }
-        return out;
-    }
-
-    /** Atudo's type codes as our kinds; -1 for what is not a camera or check (hazards, traffic jams, ...). */
-    private static int blitzerKind(String type) {
-        switch (type) {
-            case "0": case "1": case "5": case "6": return MOBILE;
-            case "2": return CHECK;
-            case "3": return RED_LIGHT;
-            case "4": return AVERAGE;
-            case "ts": return SEMI;
-        }
-        if (type.matches("1[01]\\d")) return SPEED;   // 101 ... 117: fixed cameras
-        return -1;
-    }
-
-    private static String get(String url, int readTimeoutMs) throws Exception {
-        HttpURLConnection http = (HttpURLConnection) new URL(url).openConnection();
-        try {
-            http.setConnectTimeout(15000);
-            http.setReadTimeout(readTimeoutMs);
-            http.setRequestMethod("GET");
-            http.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
-            http.setRequestProperty("Accept", "application/json, text/plain, */*");
-            http.setRequestProperty("Referer", "https://www.blitzer.de/");
-            http.setRequestProperty("Origin", "https://www.blitzer.de");
-            int code = http.getResponseCode();
-            if (code != 200) throw new java.io.IOException("HTTP " + code);
-            return text(http.getInputStream());
-        } finally {
-            http.disconnect();
         }
     }
 
