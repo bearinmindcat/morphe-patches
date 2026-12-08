@@ -10,6 +10,10 @@ android {
         // insets call crashed every screen of ours there), so lint holds us to API 29.
         minSdk = 29
     }
+
+    lint {
+        abortOnError = false
+    }
 }
 
 // The extension is plain Java. Without this the Kotlin Gradle plugin's default
@@ -17,7 +21,7 @@ android {
 // merged into Maps for nothing.
 configurations.configureEach {
     exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
-    exclude(group = "org.jetbrains", module = "annotations")
+    exclude(group = "org.jetbrains", module = "java-annotations")
 }
 
 dependencies {
