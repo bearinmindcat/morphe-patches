@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-08T05:39:51",
-  "description": "## [2.32.0](https://github.com/tro123N/morphe-patches/compare/v2.31.2...v2.32.0) (2026-12-08)\n\n### ✨ New Features\n\n* Kästchen schlicht und ehrlich: Punkt statt Statuszeile, Zählung nur für die Route, klein wie Maps' Knöpfe ([8f746e9](https://github.com/tro123N/morphe-patches/commit/8f746e9efdf6548e49bd82c56d74e14c44ef45b6))",
-  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.32.0/patches-2.32.0.mpp",
+  "created_at": "2026-12-08T10:43:57",
+  "description": "## [2.33.0](https://github.com/tro123N/morphe-patches/compare/v2.32.0...v2.33.0) (2026-12-08)\n\n### ✨ New Features\n\n* Warnung nur einmal, Zeiger im Streifen wandert mit, Abstände automatisch nach Tempo ([3412ad4](https://github.com/tro123N/morphe-patches/commit/3412ad477b931befe7c9f22196b9e081a2fee60c))",
+  "download_url": "https://github.com/tro123N/morphe-patches/releases/download/v2.33.0/patches-2.33.0.mpp",
   "signature_download_url": "",
-  "version": "2.32.0"
+  "version": "2.33.0"
 }

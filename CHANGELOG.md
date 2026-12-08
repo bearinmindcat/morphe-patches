@@ -1,3 +1,9 @@
+## [2.33.0](https://github.com/tro123N/morphe-patches/compare/v2.32.0...v2.33.0) (2026-12-08)
+
+### ✨ New Features
+
+* Warnung nur einmal, Zeiger im Streifen wandert mit, Abstände automatisch nach Tempo ([3412ad4](https://github.com/tro123N/morphe-patches/commit/3412ad477b931befe7c9f22196b9e081a2fee60c))
+
 ## [2.32.0](https://github.com/tro123N/morphe-patches/compare/v2.31.2...v2.32.0) (2026-12-08)
 
 ### ✨ New Features
