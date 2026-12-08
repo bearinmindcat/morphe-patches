@@ -1,3 +1,9 @@
+## [2.32.0](https://github.com/tro123N/morphe-patches/compare/v2.31.2...v2.32.0) (2026-12-08)
+
+### ✨ New Features
+
+* Kästchen schlicht und ehrlich: Punkt statt Statuszeile, Zählung nur für die Route, klein wie Maps' Knöpfe ([8f746e9](https://github.com/tro123N/morphe-patches/commit/8f746e9efdf6548e49bd82c56d74e14c44ef45b6))
+
 ## [2.31.2](https://github.com/tro123N/morphe-patches/compare/v2.31.1...v2.31.2) (2026-12-07)
 
 ### 🐛 Bug Fixes
