@@ -136,12 +136,31 @@ public class LookTest {
         check("eta: standing, 120 km at the way's speeds: " + CardBrain.eta(120_000, 0), CardBrain.eta(120_000, 0).equals("1 Std. 27 Min."));
         check("eta: exactly an hour", CardBrain.eta(100_000, 100).equals("1 Std."));
 
+        // ---- the distances ----
+        check("lead: in town (50 km/h) 1 km", CardBrain.autoLead(50 / 3.6) == 1000);
+        check("lead: 100 km/h 2 km", CardBrain.autoLead(100 / 3.6) == 2000);
+        check("lead: 130 km/h 2,5 km", CardBrain.autoLead(130 / 3.6) == 2500);
+        check("lead: very fast at most 3 km, standing 1 km", CardBrain.autoLead(250 / 3.6) == 3000 && CardBrain.autoLead(0) == 1000
+                && CardBrain.autoLead(Double.NaN) == 1000);
+        check("warn: 50 km/h 350 m", CardBrain.autoWarn(50 / 3.6) == 350);
+        check("warn: 100 km/h 690 m", CardBrain.autoWarn(100 / 3.6) == 690);
+        check("warn: at least 300 m, at most 1.2 km", CardBrain.autoWarn(0) == 300 && CardBrain.autoWarn(300 / 3.6) == 1200);
+        check("cruise: faster at once", CardBrain.cruise(10, 20, 1) == 20);
+        check("cruise: braking, it falls 1 km/h a second", Math.abs(CardBrain.cruise(30, 10, 3) - (30 - 3 / 3.6)) < 1e-9);
+        check("cruise: a long while slower, the speed now", CardBrain.cruise(30, 10, 600) == 10);
+        check("cruise: no speed is standing", CardBrain.cruise(Double.NaN, Double.NaN, 1) == 0 && CardBrain.cruise(5, -1, 0) == 5);
+        check("lead set: 1 km whatever the speed", BlitzerDe.leadMetres(1, 0, 130 / 3.6) == 1000);
+        check("lead by itself: 2,5 km at 130", BlitzerDe.leadMetres(0, 0, 130 / 3.6) == 2500);
+        check("lead never short of the warning", BlitzerDe.leadMetres(1, 5, 30 / 3.6) == 1000 && BlitzerDe.leadMetres(0, 5, 30 / 3.6) == 1000);
+        check("warning set: 500 m", BlitzerDe.warnMetres(3, 40) == 500 && BlitzerDe.warnMetres(0, 100 / 3.6) == 690);
+
         // ---- the quiet drive ----
-        check("quiet: nothing within 5 km", CardBrain.quiet(false, 6000));
-        check("quiet: 4 km ahead, not yet quiet, stays in full", !CardBrain.quiet(false, 4000));
-        check("quiet: 4 km ahead, already quiet, stays quiet", CardBrain.quiet(true, 4000));
-        check("quiet: under 3 km, in full again", !CardBrain.quiet(true, 2900));
-        check("quiet: nothing at all ahead", CardBrain.quiet(false, -1) && CardBrain.quiet(true, -1));
+        check("quiet: nothing within half as far again as the lead", CardBrain.quiet(false, 3100, 2000));
+        check("quiet: 2.5 km ahead with a 2 km lead, in full: stays in full", !CardBrain.quiet(false, 2500, 2000));
+        check("quiet: 2.5 km ahead, already quiet: stays quiet", CardBrain.quiet(true, 2500, 2000));
+        check("quiet: within the lead, in full again (with the preview)", !CardBrain.quiet(true, 2000, 2000));
+        check("quiet: a short lead keeps 500 m between", CardBrain.quiet(false, 1600, 1000) && !CardBrain.quiet(false, 1400, 1000));
+        check("quiet: nothing at all ahead", CardBrain.quiet(false, -1, 2000) && CardBrain.quiet(true, -1, 2000));
         check("clear for 12 km (rounded down), at least 1", CardBrain.clearFor(12_900).equals("Frei für 12 km") && CardBrain.clearFor(500).equals("Frei für 1 km"));
         check("wait: 36 s, 99 s, then minutes rounded up, nothing left",
                 CardBrain.waitShort(35_200).equals("36 s") && CardBrain.waitShort(99_000).equals("99 s")
@@ -152,11 +171,18 @@ public class LookTest {
         check("route counts: nothing on it", !CardBrain.anything(new int[]{0, 0, 0, 0, 900, 0}) && CardBrain.anything(new int[]{0, 0, 1, 0, 0, 0}));
 
         // ---- the strip ----
-        check("strip: one at 300 m: 2 km", CardBrain.bandScale(new double[]{300}) == 2000);
-        check("strip: three within 4 km: 5 km", CardBrain.bandScale(new double[]{1500, 1800, 4000}) == 5000);
-        check("strip: just over 2 km: 5 km", CardBrain.bandScale(new double[]{1900}) == 5000);
-        check("strip: the third at 60 km: 50 km", CardBrain.bandScale(new double[]{1000, 30_000, 60_000, 70_000}) == 50_000);
-        check("strip: nothing: 2 km", CardBrain.bandScale(new double[0]) == 2000);
+        check("strip: its end 1 km, 1,5 km, 800 m", CardBrain.spanLabel(1000).equals("1 km") && CardBrain.spanLabel(1500).equals("1,5 km")
+                && CardBrain.spanLabel(800).equals("800 m") && CardBrain.spanLabel(2500).equals("2,5 km"));
+        check("strip: its length held while something is on it", CardBrain.span(2000, 1500, true) == 2000);
+        check("strip: a longer lead lengthens it", CardBrain.span(1500, 2000, true) == 2000);
+        check("strip: empty, the lead's own", CardBrain.span(2000, 1000, false) == 1000 && CardBrain.span(0, 1500, true) == 1500);
+        check("strip: shows from its end on, stays until a tenth past it", CardBrain.bandShows(false, 2000, 2000) && !CardBrain.bandShows(false, 2050, 2000)
+                && CardBrain.bandShows(true, 2240, 2000) && !CardBrain.bandShows(true, 2300, 2000) && !CardBrain.bandShows(true, -1, 2000));
+        check("strip: marks glide on at the speed, 6 s at most, never behind you",
+                CardBrain.glide(1000, 2, 25) == 950 && CardBrain.glide(1000, 60, 25) == 850 && CardBrain.glide(100, 10, 30) == 0
+                        && CardBrain.glide(500, Double.NaN, 20) == 500);
+        check("strip: an update's step eases away", CardBrain.settle(40, 0, 400) == 40 && CardBrain.settle(40, 400, 400) == 0
+                && Math.abs(CardBrain.settle(40, 200, 400) - 10) < 1e-9);
         int[][] g = CardBrain.groups(new float[]{0, 10, 25, 26, 60}, 20);
         check("strip: close ones as one", g.length == 3 && g[0][0] == 0 && g[0][1] == 2 && g[1][0] == 2 && g[1][1] == 2 && g[2][0] == 4 && g[2][1] == 1);
         check("strip: none, no groups", CardBrain.groups(new float[0], 20).length == 0);

@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
@@ -338,17 +339,34 @@ final class CardParts {
     }
 
     /**
-     * The strip of what lies ahead: you at the left, the next kilometres to its right (2, 5, 10, 20 or 50 -- as far as
-     * the next three reach), each camera and hazard as its symbol where it is; close ones as one, with their number.
+     * The strip of the way ahead: you at its left (an arrow heading right), its end as far as the preview reaches at
+     * the right, labelled; each camera and hazard on the way as its symbol in its place, close ones as one with their
+     * number. Between the card's updates the marks glide towards you at your speed -- each update's small step eased
+     * away -- and the strip keeps its length while something is on it (a longer one is reached smoothly): what you get
+     * closer to moves to you, nothing jumps. The one the card shows is larger, ringed in its colour. A mark coming onto
+     * the strip fades in at its end; one passed slides under the arrow and fades.
      */
     static final class RouteBand extends View {
+        /** How long an update's step, a new length, a mark coming and one going take to settle; a frame while something moves. */
+        private static final long EASE_MS = 450, SPAN_MS = 320, GROW_MS = 220, COME_MS = 260, LEAVE_MS = 380, FRAME_MS = 33;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint label = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        private long[] ids = new long[0];
+        /** When each mark came onto the strip (uptime): it fades in from there. */
+        private long[] born = new long[0];
         private double[] metres = new double[0];
         private int[] glyphs = new int[0], colors = new int[0];
-        private int scale = 2000, highlight = -1, height;
+        private long highlight = Long.MIN_VALUE, setAt, offsetAt, spanAt, highlightAt;
+        private int span = 2000, spanFrom = 2000, height;
+        private float mps;
+        /** The step between where the marks were drawn and where the last update put them (metres), eased away. */
+        private double offset;
         private int track, you, soft, card, ink;
         private String end = "";
+        /** Marks just passed, sliding under the arrow: {glyph, colour, metres when they left, uptime then}. */
+        private final java.util.ArrayList<double[]> leaving = new java.util.ArrayList<>();
+        /** The next frame while something moves: one waiting at a time, however often it is asked for. */
+        private final Runnable frame = this::invalidate;
 
         RouteBand(Context c, int height, Typeface face) {
             super(c);
@@ -373,17 +391,82 @@ final class CardParts {
             invalidate();
         }
 
-        /** What lies ahead: [metres] away (nearest first), its symbols and colours; the strip [scale] metres long, labelled [end]. */
-        void set(double[] metres, int[] glyphs, int[] colors, int scale, String end, int highlight) {
-            if (java.util.Arrays.equals(metres, this.metres) && java.util.Arrays.equals(glyphs, this.glyphs)
-                    && java.util.Arrays.equals(colors, this.colors) && scale == this.scale && end.equals(this.end) && highlight == this.highlight) return;
+        /**
+         * What lies ahead: [ids] (to follow each from one update to the next), [metres] away (nearest first), their
+         * symbols and colours; the strip [span] metres long, labelled [end]; [highlight] the one the card shows (none:
+         * Long.MIN_VALUE); [mps] your speed, the marks gliding on at it until the next update.
+         */
+        void set(long[] ids, double[] metres, int[] glyphs, int[] colors, int span, String end, long highlight, float mps) {
+            long now = android.os.SystemClock.uptimeMillis();
+            // Long since the last update (the strip was away): a fresh start, nothing carried over.
+            if (now - setAt > 8000) {
+                this.ids = new long[0];
+                this.metres = new double[0];
+                born = new long[0];
+                leaving.clear();
+            }
+            // Where the marks are drawn now against where this update puts them: the step between, eased away.
+            double step = 0;
+            boolean found = false;
+            for (int i = 0; i < ids.length && !found; i++) {
+                int k = indexOf(this.ids, ids[i]);
+                if (k < 0) continue;
+                step = shown(k, now) - metres[i];
+                found = true;
+            }
+            offset = found && Math.abs(step) < 400 ? step : 0;
+            offsetAt = now;
+            // Passed: gone from the list close to you -- they slide under the arrow.
+            for (int k = 0; k < this.ids.length; k++) {
+                if (indexOf(ids, this.ids[k]) >= 0) continue;
+                double at = shown(k, now);
+                if (at < 150 && leaving.size() < 6) leaving.add(new double[]{this.glyphs[k], this.colors[k], at, now});
+            }
+            int s = Math.max(1, span);
+            if (s != this.span) {
+                spanFrom = Math.round(spanNow(now));
+                spanAt = now;
+                this.span = s;
+            }
+            if (highlight != this.highlight) {
+                this.highlight = highlight;
+                highlightAt = now;
+            }
+            // New marks fade in; the ones there already keep their time. The first fill comes with the strip's own folding open.
+            long[] times = new long[ids.length];
+            for (int i = 0; i < ids.length; i++) {
+                int k = indexOf(this.ids, ids[i]);
+                times[i] = k >= 0 && k < born.length ? born[k] : this.ids.length == 0 ? 0 : now;
+            }
+            born = times;
+            this.ids = ids;
             this.metres = metres;
             this.glyphs = glyphs;
             this.colors = colors;
-            this.scale = Math.max(1, scale);
-            this.end = end;
-            this.highlight = highlight;
+            this.end = end == null ? "" : end;
+            this.mps = Float.isNaN(mps) ? 0f : Math.max(0f, mps);
+            setAt = now;
             invalidate();
+        }
+
+        private static int indexOf(long[] in, long id) {
+            for (int i = 0; i < in.length; i++) if (in[i] == id) return i;
+            return -1;
+        }
+
+        /** Where mark [k] is drawn at [now] (metres ahead): glided on since the update, the step easing away. */
+        private double shown(int k, long now) {
+            if (k < 0 || k >= metres.length) return 0;
+            double m = CardBrain.glide(metres[k], (now - setAt) / 1000.0, mps) + CardBrain.settle(offset, now - offsetAt, EASE_MS);
+            return Math.max(0, m);
+        }
+
+        /** The strip's length at [now]: a new one reached smoothly. */
+        private float spanNow(long now) {
+            long t = now - spanAt;
+            if (t >= SPAN_MS || spanFrom == span) return span;
+            float f = Look.Motion.CHANGE.getInterpolation(Math.max(0f, t / (float) SPAN_MS));
+            return spanFrom + (span - spanFrom) * f;
         }
 
         @Override
@@ -392,62 +475,121 @@ final class CardParts {
         }
 
         @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            removeCallbacks(frame);
+            leaving.clear();
+        }
+
+        @Override
         protected void onDraw(Canvas c) {
             int w = getWidth(), h = getHeight();
             if (w <= 0 || h <= 0) return;
+            long now = android.os.SystemClock.uptimeMillis();
             float cy = h / 2f, d = h * 0.7f;
             label.setTextSize(h * 0.42f);
             label.setColor(soft);
             float lw = label.measureText(end);
             float x0 = d * 0.9f, x1 = w - lw - dp(this, 6) - d / 2f;
             if (x1 <= x0 + d) return;
+            float sp = Math.max(1f, spanNow(now)), from = x0 + d / 2f, run = x1 - from;
             // The road ahead.
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeWidth(Math.max(2f, h * 0.13f));
             paint.setColor(track);
             c.drawLine(x0, cy, x1, cy, paint);
-            // You, heading right.
+            // Just passed: sliding under the arrow, fading.
+            for (int i = leaving.size() - 1; i >= 0; i--) {
+                double[] g = leaving.get(i);
+                float f = (now - (long) g[3]) / (float) LEAVE_MS;
+                if (f >= 1f) {
+                    leaving.remove(i);
+                    continue;
+                }
+                float at = (float) (g[2] * (1 - f));
+                Glyph.chip(c, (int) g[0], from + run * Math.min(1f, at / sp) - d * 0.35f * f, cy, d * (1 - 0.3f * f), (int) g[1], 1 - f);
+            }
+            // What lies ahead, close ones as one; the one the card shows over the others.
+            int n = 0;
+            float[] xs = new float[metres.length];
+            int[] at = new int[metres.length];
+            float[] alpha = new float[metres.length];
+            for (int i = 0; i < metres.length; i++) {
+                double m = shown(i, now);
+                if (m > sp) break;
+                xs[n] = (float) (from + run * m / sp);
+                at[n] = i;
+                // Just come onto the strip: in from clear.
+                alpha[n] = i < born.length ? Math.max(0f, Math.min(1f, (now - born[i]) / (float) COME_MS)) : 1f;
+                n++;
+            }
+            float[] place = java.util.Arrays.copyOf(xs, n);
+            int[][] groups = CardBrain.groups(place, d * 1.08f);
+            int top = -1;
+            for (int g = groups.length - 1; g >= 0; g--) {
+                int first = groups[g][0], count = groups[g][1], shownOne = first;
+                for (int k = first; k < first + count; k++) if (ids[at[k]] == highlight) shownOne = k;
+                if (ids[at[shownOne]] == highlight) {
+                    top = g;   // drawn last, over the others
+                    continue;
+                }
+                mark(c, at[shownOne], xs[first], cy, d, count, alpha[first], false, now, h);
+            }
+            if (top >= 0) {
+                int first = groups[top][0], count = groups[top][1], shownOne = first;
+                for (int k = first; k < first + count; k++) if (ids[at[k]] == highlight) shownOne = k;
+                mark(c, at[shownOne], xs[first], cy, d, count, alpha[first], true, now, h);
+            }
+            // You, heading right (over what you are passing).
             c.save();
             c.rotate(90f, d * 0.45f, cy);
             Glyph.draw(c, Icons.ARROW, d * 0.45f, cy, d * 0.85f, you);
             c.restore();
-            // What lies ahead, close ones as one.
-            int n = 0;
-            while (n < metres.length && metres[n] <= scale) n++;
-            float[] xs = new float[n];
-            for (int i = 0; i < n; i++) xs[i] = (float) (x0 + d / 2f + (x1 - x0 - d / 2f) * Math.max(0, metres[i]) / scale);
-            int[][] groups = CardBrain.groups(xs, d * 1.08f);
-            for (int g = groups.length - 1; g >= 0; g--) {
-                int i = groups[g][0], count = groups[g][1];
-                boolean big = i == highlight;
-                float size = big ? d * 1.12f : d;
+            // How far the strip reaches.
+            Paint.FontMetrics fm = label.getFontMetrics();
+            label.setColor(soft);
+            c.drawText(end, w - lw, cy - (fm.ascent + fm.descent) / 2f, label);
+            // Moving, or something settling: the next frame shortly (only while it can be seen).
+            boolean moving = mps > 0.3f && now - setAt < 6000 && n > 0;
+            boolean coming = false;
+            for (long t : born) if (now - t < COME_MS) coming = true;
+            boolean settling = coming || now - offsetAt < EASE_MS || now - spanAt < SPAN_MS || now - highlightAt < GROW_MS || !leaving.isEmpty();
+            removeCallbacks(frame);
+            if ((moving || settling) && isShown()) postDelayed(frame, FRAME_MS);
+        }
+
+        /** One mark: [i]'s symbol on its disc at [x] (edged in the card's colour), its group's [count], [big]: the one shown. */
+        private void mark(Canvas c, int i, float x, float cy, float d, int count, float alpha, boolean big, long now, int h) {
+            float grow = big ? Math.min(1f, (now - highlightAt) / (float) GROW_MS) : 0f;
+            float size = d * (1f + 0.16f * Look.Motion.ENTER.getInterpolation(grow));
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Look.alpha(card, alpha * Color.alpha(card) / 255f));
+            c.drawCircle(x, cy, size / 2f + Math.max(1.5f, h * 0.06f), paint);
+            if (big) {
+                // Ringed in its own colour: the one the card tells of.
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1.5f, h * 0.07f));
+                paint.setColor(Look.alpha(colors[i], 0.45f * alpha * grow));
+                c.drawCircle(x, cy, size / 2f + Math.max(2.5f, h * 0.11f), paint);
+            }
+            Glyph.chip(c, glyphs[i], x, cy, size, colors[i], alpha);
+            if (count > 1) {
+                float r = d * 0.3f, bx = x + size * 0.42f, by = cy - size * 0.38f;
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(card);
-                c.drawCircle(xs[i], cy, size / 2f + Math.max(1.5f, h * 0.06f), paint);
-                Glyph.chip(c, glyphs[i], xs[i], cy, size, colors[i]);
-                if (count > 1) {
-                    float r = d * 0.3f, bx = xs[i] + size * 0.42f, by = cy - size * 0.38f;
-                    paint.setColor(card);
-                    c.drawCircle(bx, by, r + 1.5f, paint);
-                    paint.setColor(ink);
-                    c.drawCircle(bx, by, r, paint);
-                    Paint t = label;
-                    float was = t.getTextSize();
-                    int col = t.getColor();
-                    t.setTextSize(r * 1.35f);
-                    t.setColor(card);
-                    t.setTextAlign(Paint.Align.CENTER);
-                    Paint.FontMetrics m = t.getFontMetrics();
-                    c.drawText(String.valueOf(Math.min(count, 9)), bx, by - (m.ascent + m.descent) / 2f, t);
-                    t.setTextAlign(Paint.Align.LEFT);
-                    t.setTextSize(was);
-                    t.setColor(col);
-                }
+                c.drawCircle(bx, by, r + 1.5f, paint);
+                paint.setColor(Look.alpha(ink, alpha));
+                c.drawCircle(bx, by, r, paint);
+                float was = label.getTextSize();
+                label.setTextSize(r * 1.35f);
+                label.setColor(card);
+                label.setTextAlign(Paint.Align.CENTER);
+                Paint.FontMetrics m = label.getFontMetrics();
+                c.drawText(String.valueOf(Math.min(count, 9)), bx, by - (m.ascent + m.descent) / 2f, label);
+                label.setTextAlign(Paint.Align.LEFT);
+                label.setTextSize(was);
             }
-            // How far the strip reaches.
-            Paint.FontMetrics m = label.getFontMetrics();
-            c.drawText(end, w - lw, cy - (m.ascent + m.descent) / 2f, label);
         }
     }
 

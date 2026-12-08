@@ -75,6 +75,19 @@ final class Glyph {
         draw(c, glyph, cx, cy, diameter * 0.64f, Look.on(color));
     }
 
+    /** As above, all of it [alpha] opaque (0 to 1): a mark coming onto the strip or leaving it. */
+    static void chip(Canvas c, int glyph, float cx, float cy, float diameter, int color, float alpha) {
+        if (alpha >= 0.999f) {
+            chip(c, glyph, cx, cy, diameter, color);
+            return;
+        }
+        if (alpha <= 0.004f) return;
+        PAINT.setStyle(Paint.Style.FILL);
+        PAINT.setColor(Look.alpha(color, alpha));
+        c.drawCircle(cx, cy, diameter / 2f, PAINT);
+        draw(c, glyph, cx, cy, diameter * 0.64f, Look.alpha(Look.on(color), alpha));
+    }
+
     // ---- in texts -------------------------------------------------------------------------------------
 
     /**

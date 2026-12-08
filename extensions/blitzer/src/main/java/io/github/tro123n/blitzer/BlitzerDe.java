@@ -81,7 +81,7 @@ public final class BlitzerDe {
             KEY_MAX_AGE = "blitzer_max_age", KEY_EMOJI = "blitzer_emoji_", KEY_MERGE = "blitzer_merge",
             KEY_ALTERNATIVES = "blitzer_alternatives", KEY_AVOID = "blitzer_avoid", KEY_AVOID_ALL = "blitzer_avoid_all",
             KEY_SAVER = "blitzer_saver", KEY_GERMAN = "blitzer_german", KEY_SYMBOLS = "blitzer_symbols2",
-            KEY_BADGE = "blitzer_badge", KEY_BADGE_RANGE = "blitzer_badge_range", KEY_BADGE_POS = "blitzer_badge_pos",
+            KEY_BADGE = "blitzer_badge", KEY_LEAD = "blitzer_lead", KEY_BADGE_POS = "blitzer_badge_pos",
             KEY_BADGE_LIMIT = "blitzer_badge_limit", KEY_BADGE_FREE = "blitzer_badge_free", KEY_STRETCH = "blitzer_stretch",
             KEY_STRETCH_COLOR = "blitzer_stretch_color", KEY_GLOW = "blitzer_glow", KEY_CARD = "blitzer_card",
             KEY_ROUTE_COLOUR = "blitzer_route_colour2", KEY_ROUTE_WIDTH = "blitzer_route_width", KEY_DRAG = "blitzer_drag",
@@ -102,7 +102,7 @@ public final class BlitzerDe {
         String[] on = {KEY_MAP, KEY_ALERT, KEY_FOLLOW, KEY_FLASH, KEY_HAZARD_WARN, KEY_CHIME, KEY_SPEED_CARD, KEY_SECTION,
                 KEY_BACKGROUND, KEY_CHIP, KEY_NEW, KEY_MERGE, KEY_ALTERNATIVES, KEY_GERMAN, KEY_BADGE, KEY_BADGE_LIMIT,
                 KEY_BADGE_FREE, KEY_GLOW, KEY_CARD, KEY_DRAG, KEY_SEARCH_BUTTON, KEY_LIVE, KEY_ONLY, KEY_CLOSURE_LINES,
-                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_CARD_BURST, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
+                KEY_NAV_PINS, KEY_AVOID_BUTTON, KEY_PIN_DETAILS, KEY_REPORT_HOLD, KEY_POCKET, KEY_CARD_MINI,
                 KEY_CARD_BAND, KEY_CARD_QUIET, Notices.KEY_NO_LEZ,
                 KEY_DRIVE_LINE, KEY_DRIVE_FOLLOW, KEY_DRIVE_AWAKE, KEY_DIRECTION, KEY_DIRECTION_OSM};
         for (String k : on) DEFAULTS.put(k, Boolean.TRUE);
@@ -133,8 +133,12 @@ public final class BlitzerDe {
     static final int[] VOLUME_PERCENT = {100, 75, 50, 25};
     static final int[] CARD_ALPHA_PERCENT = {100, 90, 75, 60};
     static final int[] MAX_AGE_MINUTES = {0, 60, 120, 240, 480};
-    /** The preview: from how far ahead on the route; the card: how high on the right of the screen (under Maps' layers button). */
-    static final int[] BADGE_METRES = {1000, 2000, 3000, 5000};
+    /**
+     * The preview, and the card's strip with it: from how far ahead -- 0 by itself (CardBrain.autoLead: about a minute's
+     * drive, 1 to 3 km), else 1, 2, 3 or 5 km. Its own key since 2.33 (it was 1 to 5 km, with no "by itself").
+     */
+    static final int[] LEAD_METRES = {0, 1000, 2000, 3000, 5000};
+    /** The card: how high on the right of the screen (under Maps' layers button). */
     static final float[] BADGE_TOP = {0.27f, 0.35f, 0.45f};
     /** The last stretch before a camera: badge in colour, screen edges glowing; 0 = off. */
     static final int[] STRETCH_METRES = {0, 100, 200, 300};
@@ -171,14 +175,14 @@ public final class BlitzerDe {
     }
 
     static String[] warnLabels() {
-        return new String[]{t("Nach Tempo: 300 m bis 1,2 km vorher", "By speed: 300 m to 1.2 km ahead"),
+        return new String[]{t("Automatisch nach Tempo: etwa 25 Sekunden vorher (300 m bis 1,2 km)", "By speed: about 25 seconds ahead (300 m to 1.2 km)"),
                 t("200 m vorher", "200 m ahead"), t("300 m vorher", "300 m ahead"), t("500 m vorher", "500 m ahead"),
                 t("800 m vorher", "800 m ahead"), t("1 km vorher", "1 km ahead")};
     }
 
     static String[] hazardWarnLabels(boolean closures) {
-        return new String[]{closures ? t("Wie bisher: ab 600 m (auf der Route weiter)", "As before: from 600 m (further on the route)")
-                : t("Wie bisher: ab 600 m, Stauende ab 1,5 km", "As before: from 600 m, tailback ends from 1.5 km"),
+        return new String[]{closures ? t("Automatisch: wie Blitzer, mindestens 600 m", "By itself: as cameras, at least 600 m")
+                : t("Automatisch: wie Blitzer, mindestens 600 m – Stauende 1,5 km, schnell bis 3 km", "By itself: as cameras, at least 600 m -- tailback ends 1.5 km, fast up to 3 km"),
                 t("100 m vorher", "100 m ahead"), t("200 m vorher", "200 m ahead"), t("300 m vorher", "300 m ahead"),
                 t("500 m vorher", "500 m ahead"), t("800 m vorher", "800 m ahead"), t("1 km vorher", "1 km ahead"),
                 t("2 km vorher", "2 km ahead")};
@@ -249,8 +253,43 @@ public final class BlitzerDe {
                 t("Älter als 8 Std. ausblenden", "Hide older than 8 h")};
     }
 
-    static String[] badgeRangeLabels() {
-        return new String[]{t("Ab 1 km", "From 1 km"), t("Ab 2 km", "From 2 km"), t("Ab 3 km", "From 3 km"), t("Ab 5 km", "From 5 km")};
+    /** The preview's (and the strip's) reach: by itself, or 1, 2, 3, 5 km (LEAD_METRES). */
+    static String[] leadLabels() {
+        return new String[]{t("Automatisch nach Tempo: etwa 1 Minute vorher (1 bis 3 km)", "By speed: about a minute ahead (1 to 3 km)"),
+                t("Ab 1 km", "From 1 km"), t("Ab 2 km", "From 2 km"), t("Ab 3 km", "From 3 km"), t("Ab 5 km", "From 5 km")};
+    }
+
+    /**
+     * How far ahead the preview and the card's strip reach now, the distances going by [mps] (BlitzerWarn.cruise): as
+     * set, or by itself -- never short of the warning's distance.
+     */
+    static int leadMetres(double mps) {
+        return leadMetres(LEAD, WARN, mps);
+    }
+
+    /** How far ahead the warning comes now ([mps] as above): as set, or by itself (CardBrain.autoWarn: 25 s, 300 m to 1.2 km). */
+    static int warnMetres(double mps) {
+        return warnMetres(WARN, mps);
+    }
+
+    /**
+     * From how far ahead the card shows what is coming ([mps] as above): the preview's reach -- with the preview off,
+     * the warning's. The card's strip reaches as far, and navigating the card grows only then.
+     */
+    static int cardLead(double mps) {
+        return BADGE ? leadMetres(mps) : warnMetres(mps);
+    }
+
+    /** The preview's reach for the choices [lead] (LEAD_METRES) and [warn] (WARN_METRES) at [mps] -- the settings' page shows it. */
+    static int leadMetres(int lead, int warn, double mps) {
+        int set = LEAD_METRES[Math.max(0, Math.min(LEAD_METRES.length - 1, lead))];
+        return Math.max(set > 0 ? set : CardBrain.autoLead(mps), warnMetres(warn, mps));
+    }
+
+    /** The warning's distance for the choice [warn] (WARN_METRES) at [mps]. */
+    static int warnMetres(int warn, double mps) {
+        int set = WARN_METRES[Math.max(0, Math.min(WARN_METRES.length - 1, warn))];
+        return set > 0 ? set : CardBrain.autoWarn(mps);
     }
 
     static String[] badgePositionLabels() {
@@ -346,8 +385,8 @@ public final class BlitzerDe {
     static volatile boolean NAV_PINS = true;
     /** The card's "Sperrung umfahren" button, while a route with a closure on it is chosen or driven. */
     static volatile boolean AVOID_BUTTON = true;
-    /** A new warning spreads the card over the screen's width for 5 seconds (then back to its own width). */
-    static volatile boolean CARD_BURST = true;
+    /** A new warning spreads the card over the screen's width for 5 seconds (then back to its own width). Off unless chosen. */
+    static volatile boolean CARD_BURST;
     /** A tap on one of the pins shows its details (PinTaps), instead of Maps' sheet for a place there. */
     static volatile boolean PIN_DETAILS = true;
     /** Held on the map: "Hier melden" comes up there (PinTaps, Report). */
@@ -371,7 +410,7 @@ public final class BlitzerDe {
     /** In the card (CARD_*), warned about (WARN_*): see KEY_CARD_KINDS. */
     static volatile int CARD_KINDS = SHOW_ALL, CARD_HAZARDS = H_ALL, WARN_HAZARDS = 0;
     static volatile int SHOW = SHOW_ALL, WARN_KINDS = SHOW_ALL, HAZARDS = H_DEFAULT, WARN, SPEEDING, SECOND, VOLUME,
-            CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, BADGE_RANGE = 1, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
+            CARD_POS, CARD_SIZE = 1, CARD_ALPHA = 1, CHIP_POS = 1, MAX_AGE, LEAD, BADGE_POS, STRETCH = 2, STRETCH_COLOR,
             ROUTE_COLOUR = 1, ROUTE_WIDTH = 1, PIN_ZOOM = 4;
     /** Where the badge and the button were moved to, as parts of the screen; -1: not moved. */
     static volatile float BADGE_X = -1, BADGE_Y = -1, CHIP_X = -1, CHIP_Y = -1, SEARCH_X = -1, SEARCH_Y = -1, DRIVE_X = -1, DRIVE_Y = -1;
@@ -379,7 +418,7 @@ public final class BlitzerDe {
     static volatile float CHIP_NAV_X = -1, CHIP_NAV_Y = -1;
     /** The card small (a symbol, a number, the dot) while nothing goes on. */
     static volatile boolean CARD_MINI = true;
-    /** Navigating: the strip of the next kilometres in the card; one quiet line while nothing is within 5 km. */
+    /** Navigating: the strip of the way ahead in the card (as far as the preview reaches); small while nothing is within it. */
     static volatile boolean CARD_BAND = true, CARD_QUIET = true;
     /** Hazard kinds never warned about (learnt: always dismissed), as bits of HAZARD_CODES. */
     static volatile int HAZARD_NOWARN;
@@ -631,7 +670,7 @@ public final class BlitzerDe {
         GLOW = pref(c, KEY_GLOW);
         // The card's warnings are set per kind now ("Im Kästchen"): the old switch for all of them no longer counts.
         CARD = true;
-        BADGE_RANGE = choice(c, KEY_BADGE_RANGE, BADGE_METRES.length, 1);
+        LEAD = choice(c, KEY_LEAD, LEAD_METRES.length, 0);
         BADGE_POS = choice(c, KEY_BADGE_POS, BADGE_TOP.length, 0);
         STRETCH = choice(c, KEY_STRETCH, STRETCH_METRES.length, 2);
         STRETCH_COLOR = choice(c, KEY_STRETCH_COLOR, STRETCH_COLORS.length, 0);
@@ -646,6 +685,11 @@ public final class BlitzerDe {
         }
         AVOID_CLOSURES = ON && pref(c, KEY_AVOID_CLOSURES);
         AVOID_BUTTON = ON && pref(c, KEY_AVOID_BUTTON);
+        if (!p.getBoolean("blitzer_one_warning", false)) {
+            // 2.33: one warning, shown once -- the card no longer spreads over the screen for a new one unless chosen
+            // again (it is in the card already, which grew for it with the preview).
+            p.edit().putBoolean(KEY_CARD_BURST, false).putBoolean("blitzer_one_warning", true).apply();
+        }
         CARD_BURST = pref(c, KEY_CARD_BURST);
         PIN_DETAILS = pref(c, KEY_PIN_DETAILS);
         REPORT_HOLD = pref(c, KEY_REPORT_HOLD);

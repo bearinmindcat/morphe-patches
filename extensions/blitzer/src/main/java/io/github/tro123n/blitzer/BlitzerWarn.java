@@ -23,7 +23,9 @@ import java.util.concurrent.Executors;
  * A card counts the distance down (BlitzerBanner); the first warning of each camera chimes, speaks, vibrates
  * and flashes the screen's edges as chosen; a second one can follow close to it. Section control shows your
  * average speed until its end. Muted cameras, "mute for an hour" and the countries chosen stay silent.
- * The badge looks further ahead along the route (up to 5 km) and colours the last metres before a camera.
+ * The preview looks further ahead along the route and colours the last metres before a camera. How far both reach
+ * goes by the speed of the last while (CardBrain.cruise) unless set; what shows stays until it is passed -- braking
+ * for it, slowing under its limit, a wobble of GPS at a border take nothing back that comes again a moment later.
  */
 final class BlitzerWarn {
     private BlitzerWarn() {}
@@ -43,6 +45,19 @@ final class BlitzerWarn {
     /** Since when you are slower than 11 km/h (0: not), and fixes in a row without anything ahead. */
     private static long slowSince;
     private static int missed;
+    /** The speed the automatic distances go by (CardBrain.cruise, m/s), and when it was last worked out (elapsed ms). */
+    private static volatile double cruise;
+    private static long cruiseAt;
+    /**
+     * The camera whose warning shows: it stays until passed -- braking for it shrinks the distance by the speed, and
+     * slowing under its limit is what the warning asked for (it does not go and come back).
+     */
+    private static long alertFor = Long.MIN_VALUE;
+    /** The camera whose last metres show in colour: so until it is passed (no blinking where GPS wobbles at their start). */
+    private static long stretchFor = Long.MIN_VALUE;
+    /** The distances last written to the recording (written again as they change). */
+    private static int leadTold;
+    private static double reachTold;
 
     /** Moving faster than walking in the last two minutes (for the data saver and the background service). */
     static boolean moving() {
@@ -59,6 +74,11 @@ final class BlitzerWarn {
 
     static long gotOnAt() {
         return gotOnAt;
+    }
+
+    /** The speed the distances go by (m/s): the speed now, or falling slowly from a faster one (CardBrain.cruise). */
+    static double cruise() {
+        return cruise;
     }
 
     /** Your speed at the last fix, km/h. */
@@ -200,9 +220,22 @@ final class BlitzerWarn {
             return;
         }
         slowSince = 0;
-        double reach = BlitzerDe.WARN_METRES[BlitzerDe.WARN] > 0 ? BlitzerDe.WARN_METRES[BlitzerDe.WARN] : Math.max(300, Math.min(1200, speed * 25.0));
-        // On the route the badge looks further ahead than the warning; off it, as far as the warning.
-        double ahead = BlitzerDe.BADGE ? Math.max(reach, BlitzerDe.BADGE_METRES[BlitzerDe.BADGE_RANGE]) : reach;
+        // How far ahead the warning and the preview (with the card's strip) reach: as set, or by the speed -- the
+        // speed of the last while (CardBrain.cruise), so braking pulls no warning in and no preview back.
+        long nowMs = SystemClock.elapsedRealtime();
+        cruise = CardBrain.cruise(cruise, speed, cruiseAt == 0 ? 0 : (nowMs - cruiseAt) / 1000.0);
+        cruiseAt = nowMs;
+        double reach = BlitzerDe.warnMetres(cruise);
+        int lead = BlitzerDe.leadMetres(cruise);
+        if (Trace.on() && (lead != leadTold || Math.abs(reach - reachTold) >= 50)) {
+            leadTold = lead;
+            reachTold = reach;
+            Trace.event(String.format(java.util.Locale.ROOT, "Abstände: Vorschau %d m, Warnung %.0f m (nach %.0f km/h)", lead, reach, cruise * 3.6));
+        }
+        // On the route the preview looks further ahead than the warning; off it, as far as the warning. What shows
+        // now is looked for until it is passed, however the distances change meanwhile.
+        double ahead = BlitzerDe.BADGE ? Math.max(reach, lead) : reach;
+        if (lastCam != null && lastMetres < 50_000) ahead = Math.max(ahead, lastMetres + 150);
         Hit hit = routeHit(l, ahead);
         // No route of Maps': the drive mode's way ahead is one (Drive); else the line you are driving along.
         if (hit == null) hit = driveHit(l, ahead);
@@ -232,16 +265,19 @@ final class BlitzerWarn {
         // Only when speeding: under the limit (plus the tolerance), no card, no sound -- and no glowing edges either.
         int tolerance = BlitzerDe.SPEEDING_TOLERANCE[BlitzerDe.SPEEDING];
         boolean underLimit = tolerance >= 0 && !cam.hazard() && cam.vmax > 0 && speedKmh <= cam.vmax + tolerance;
-        badge(cam, icon, hit, color, loud && !underLimit);
-        // Further ahead than the warning distance: the badge only.
-        if (hit.metres > reachFor(cam, reach)) {
+        // Its warning showing already: it stays until passed (see alertFor).
+        boolean held = cam.id == alertFor;
+        badge(cam, icon, hit, color, loud && (!underLimit || held));
+        // Further ahead than the warning distance: the preview only.
+        if (hit.metres > reachFor(cam, reach) && !held) {
             sectionOrHideCard();
             return;
         }
-        if (underLimit) {
+        if (underLimit && !held) {
             sectionOrHideCard();
             return;
         }
+        alertFor = cam.id;
         StringBuilder more = new StringBuilder(hit.onWay ? BlitzerDe.t("Auf deinem Weg", "On your way")
                 : hit.onRoute ? BlitzerDe.t("Auf deiner Route", "On your route") : BlitzerDe.t("Voraus", "Ahead"));
         String when = BlitzerDe.shortTime(cam);
@@ -264,7 +300,8 @@ final class BlitzerWarn {
         }
         if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "warning: %s %.0f m, on route %s", what, hit.metres, hit.onRoute));
         BlitzerBanner.show(cam.id, icon, CardBrain.glyphOf(cam), what, more.toString(), speedLine, tooFast, hit.metres, color, loud);
-        if (!loud) return;   // the card only
+        // The card only -- or slowed under its limit since its warning came: nothing more to say (no second warning).
+        if (!loud || underLimit) return;
         String distance = BlitzerDe.distance(hit.metres);
         if (BlitzerDe.BACKGROUND && !BlitzerBanner.hasHost()) BlitzerVoice.notify(cam.id, icon + " " + what, distance + " · " + more);
         long now = SystemClock.elapsedRealtime();
@@ -381,14 +418,18 @@ final class BlitzerWarn {
         boolean here = hit.onRoute || BlitzerDe.BADGE_FREE;
         int stretch = BlitzerDe.STRETCH_METRES[BlitzerDe.STRETCH];
         int stretchColor = BlitzerDe.STRETCH_COLORS[BlitzerDe.STRETCH_COLOR];
+        // The last metres: from their start until passed -- 60 m of GPS wobble back over their start change nothing.
+        boolean last = stretch > 0 && (hit.metres <= stretch || (cam.id == stretchFor && hit.metres <= stretch + 60));
+        stretchFor = last ? cam.id : Long.MIN_VALUE;
         if (BlitzerDe.BADGE && here) {
             if (Trace.on()) Trace.event(String.format(java.util.Locale.ROOT, "ahead: %s %.0f m, on route %s", cam.code, hit.metres, hit.onRoute));
-            BlitzerBanner.badge(icon, CardBrain.glyphOf(cam), hit.metres, BlitzerDe.BADGE_LIMIT && !cam.hazard() ? cam.vmax : 0, stretch, color, stretchColor);
+            BlitzerBanner.badge(cam.id, icon, CardBrain.glyphOf(cam), hit.metres, BlitzerDe.BADGE_LIMIT && !cam.hazard() ? cam.vmax : 0,
+                    stretch, last, color, stretchColor);
         } else {
             BlitzerBanner.badgeHide();
         }
         // The glowing edges are a warning: not for what is in the card only.
-        BlitzerBanner.glow(loud && BlitzerDe.GLOW && here && stretch > 0 && hit.metres <= stretch, stretchColor);
+        BlitzerBanner.glow(loud && BlitzerDe.GLOW && here && last, stretchColor);
     }
 
     /** Main thread: nothing ahead (any more). */
@@ -402,11 +443,13 @@ final class BlitzerWarn {
     }
 
     private static void hideCard() {
+        alertFor = Long.MIN_VALUE;
         BlitzerBanner.hide();
         BlitzerVoice.cancel();
     }
 
     private static void hideBadge() {
+        stretchFor = Long.MIN_VALUE;
         BlitzerBanner.badgeHide();
         BlitzerBanner.glow(false, 0);
     }
@@ -696,12 +739,16 @@ final class BlitzerWarn {
         return best == null ? null : new Hit(best, bestD, false);
     }
 
-    /** A tailback end is announced earlier, a hazard at least 600 m ahead. */
+    /**
+     * How far ahead [cam] comes up, [reach] being the cameras' (the warning's or the preview's): a hazard as set for its
+     * kind, else by itself at least 600 m ahead -- a tailback's end 1.5 km, at speed a minute's drive (up to 3 km).
+     */
     private static double reachFor(BlitzerDe.Cam cam, double reach) {
         if (!cam.hazard()) return reach;
         int set = BlitzerDe.hazardReach(cam);
         if (set > 0) return set;
-        return cam.group == 100 ? Math.max(reach, 1500) : Math.max(reach, 600);
+        if (cam.group == 100) return Math.max(reach, Math.min(3000, Math.max(1500, cruise * 60)));
+        return Math.max(reach, 600);
     }
 
     // ---- section control: your average speed until its end -----------------------------------

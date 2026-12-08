@@ -455,12 +455,12 @@ public final class BlitzerSettings extends Activity {
     static final String PAGE_BLITZER_CAMS = "blitzer_cams", PAGE_BLITZER_CLOSURES = "blitzer_closures",
             PAGE_BLITZER_HAZARDS = "blitzer_hazards", PAGE_BLITZER_WARN = "blitzer_warn", PAGE_BLITZER_CARD = "blitzer_card",
             PAGE_BLITZER_ROUTE = "blitzer_route", PAGE_BLITZER_WAZE = "blitzer_waze", PAGE_BLITZER_DATA = "blitzer_data",
-            PAGE_BLITZER_DIAG = "blitzer_diag", PAGE_BLITZER_FREE = "blitzer_free",
+            PAGE_BLITZER_DIAG = "blitzer_diag", PAGE_BLITZER_FREE = "blitzer_free", PAGE_BLITZER_DISTANCE = "blitzer_distance",
             // Pages of earlier versions, still opened by old shortcuts and links.
             PAGE_BLITZER_MAP = "blitzer_map", PAGE_BLITZER_DRIVE = "blitzer_drive", PAGE_BLITZER_OFFLINE = "blitzer_offline",
             PAGE_BLITZER_MORE = "blitzer_more", PAGE_BLITZER_SETUP = "blitzer_setup";
     /** Every page, in the order of the main page (and of a search's results). */
-    private static final String[] PAGES = {PAGE_BLITZER_CAMS, PAGE_BLITZER_HAZARDS, PAGE_BLITZER_WARN,
+    private static final String[] PAGES = {PAGE_BLITZER_CAMS, PAGE_BLITZER_HAZARDS, PAGE_BLITZER_WARN, PAGE_BLITZER_DISTANCE,
             PAGE_BLITZER_CARD, PAGE_BLITZER_ROUTE, PAGE_BLITZER_FREE, PAGE_BLITZER_WAZE, PAGE_BLITZER_DATA, PAGE_BLITZER_DIAG};
 
     /** The titles of Blitzer.de's pages. */
@@ -469,6 +469,7 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_CAMS: return BlitzerDe.t("📷 Blitzer und Polizei", "📷 Cameras and police");
             case PAGE_BLITZER_CLOSURES: case PAGE_BLITZER_HAZARDS: return BlitzerDe.t("⚠️ Gefahren: Staus, Unfälle, Baustellen, Sperrungen", "⚠️ Hazards: jams, accidents, roadworks, closures");
             case PAGE_BLITZER_WARN: return BlitzerDe.t("🔔 Wie gewarnt wird", "🔔 How warnings come");
+            case PAGE_BLITZER_DISTANCE: return BlitzerDe.t("📏 Abstände: wann was erscheint", "📏 Distances: when what comes");
             case PAGE_BLITZER_CARD: return BlitzerDe.t("🗂️ Kästchen oben rechts", "🗂️ Card at the top right");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("🛣️ Route", "🛣️ Route");
             case PAGE_BLITZER_FREE: return BlitzerDe.t("🚗 Fahrmodus (ohne Route)", "🚗 Drive mode (no route)");
@@ -483,14 +484,16 @@ public final class BlitzerSettings extends Activity {
     /** What each page holds, under its title on the main page. */
     private static String blitzerSub(String page) {
         switch (page) {
-            case PAGE_BLITZER_CAMS: return BlitzerDe.t("Was wo erscheint (Karte, Kästchen, Warnung), Symbole, Zoom, Abstand, umfahren, stumme Blitzer",
-                    "What shows where (map, card, warning), symbols, zoom, distance, avoiding, muted cameras");
-            case PAGE_BLITZER_CLOSURES: case PAGE_BLITZER_HAZARDS: return BlitzerDe.t("Was wo erscheint (Karte, Kästchen, Warnung), Abstand, rote Linie, Sperrungen umfahren",
-                    "What shows where (map, card, warning), distance, red line, avoiding closures");
+            case PAGE_BLITZER_CAMS: return BlitzerDe.t("Was wo erscheint (Karte, Kästchen, Warnung), Symbole, Zoom, umfahren, stumme Blitzer",
+                    "What shows where (map, card, warning), symbols, zoom, avoiding, muted cameras");
+            case PAGE_BLITZER_CLOSURES: case PAGE_BLITZER_HAZARDS: return BlitzerDe.t("Was wo erscheint (Karte, Kästchen, Warnung), rote Linie, Sperrungen umfahren",
+                    "What shows where (map, card, warning), red line, avoiding closures");
+            case PAGE_BLITZER_DISTANCE: return BlitzerDe.t("Vorschau und Streifen, Warnung, zweite Warnung, letzte Meter in Farbe, Gefahren – automatisch nach Tempo oder fest",
+                    "Preview and strip, warning, second warning, last metres in colour, hazards -- by speed or fixed");
             case PAGE_BLITZER_WARN: return BlitzerDe.t("Unterwegs an/aus, Ton, Ansage, Lautstärke, Vibration, Rand blinken, Gegenrichtung, Bildschirm aus, Hintergrund, stumm, Länder",
                     "On the way on/off, chime, voice, volume, vibration, flashing edges, other direction, screen off, background, mute, countries");
-            case PAGE_BLITZER_CARD: return BlitzerDe.t("Zeile, Vorschau, Abschnittskontrolle, Position, Größe, Aussehen, letzte Meter, Farbe",
-                    "Line, preview, section control, position, size, look, last metres, colour");
+            case PAGE_BLITZER_CARD: return BlitzerDe.t("Zeile, Streifen, Abschnittskontrolle, Position, Größe, Aussehen",
+                    "Line, strip, section control, position, size, look");
             case PAGE_BLITZER_ROUTE: return BlitzerDe.t("Liste der Route, Alternativrouten, Route einfärben", "The route's list, alternatives, route colour");
             case PAGE_BLITZER_FREE: return BlitzerDe.t("Knopf auf der Karte: warnt auf deinem Weg wie auf einer Route, Linie, Karte folgt, Bildschirm an",
                     "A button on the map: warns on your way as on a route, line, map follows, screen on");
@@ -520,6 +523,7 @@ public final class BlitzerSettings extends Activity {
             case PAGE_BLITZER_MAP: case PAGE_BLITZER_CAMS: buildCams(body); return;
             case PAGE_BLITZER_CLOSURES: case PAGE_BLITZER_HAZARDS: buildHazards(body); return;
             case PAGE_BLITZER_WARN: buildWarn(body); return;
+            case PAGE_BLITZER_DISTANCE: buildDistances(body); return;
             case PAGE_BLITZER_DRIVE: case PAGE_BLITZER_CARD: buildCard(body); return;
             case PAGE_BLITZER_ROUTE: buildRoute(body); return;
             case PAGE_BLITZER_FREE: buildDrive(body); return;
@@ -1079,11 +1083,7 @@ public final class BlitzerSettings extends Activity {
         blitzerChoice(body, BlitzerDe.KEY_REPORT_CHANNEL, BlitzerDe.t("Melden über", "Report via"), BlitzerDe.reportChannelLabels(), 0);
 
         heading(body, BlitzerDe.t("Abstand und wann", "Distance and when"));
-        blitzerChoice(body, BlitzerDe.KEY_WARN, BlitzerDe.t("Abstand für Blitzer und Polizei", "Distance for cameras and police"), BlitzerDe.warnLabels(), 0);
-        blitzerChoice(body, BlitzerDe.KEY_SPEEDING, BlitzerDe.t("Nur bei zu schnellem Fahren", "Only when speeding"), BlitzerDe.speedingLabels(), 0);
-        blitzerChoice(body, BlitzerDe.KEY_SECOND, BlitzerDe.t("Zweite Warnung kurz davor", "Second warning close to it"), BlitzerDe.secondLabels(), 0);
-        note(body, BlitzerDe.t("Ab diesem Abstand erscheint es im Kästchen und – wenn oben „Warnen“ an ist – kommt die Warnung. Gar nicht warnen: oben bei „🔔 Warnen“ abwählen.",
-                "From this distance it shows in the card and -- with \"Warn\" on above -- the warning comes. No warning at all: untick it under \"🔔 Warn\" above."));
+        distancesLink(body);
 
         heading(body, BlitzerDe.t("Umfahren", "Avoiding"));
         blitzerSwitch(body, BlitzerDe.KEY_AVOID, BlitzerDe.t("Mobile Blitzer umfahren", "Steer around mobile traps"),
@@ -1113,12 +1113,7 @@ public final class BlitzerSettings extends Activity {
         levelRows(body, true);
 
         heading(body, BlitzerDe.t("Abstand", "Distance"));
-        blitzerChoice(body, BlitzerDe.KEY_CLOSURE_REACH, BlitzerDe.t("Sperrungen, Baustellen und Verkehrsmeldungen", "Closures, roadworks and traffic reports"),
-                BlitzerDe.hazardWarnLabels(true), 0);
-        blitzerChoice(body, BlitzerDe.KEY_HAZARD_REACH, BlitzerDe.t("Staus, Unfälle, Glätte und andere", "Jams, accidents, slippery roads and others"),
-                BlitzerDe.hazardWarnLabels(false), 0);
-        note(body, BlitzerDe.t("Ab diesem Abstand erscheint die Gefahr im Kästchen und – wenn oben „Warnen“ an ist – kommt die Warnung. Gar nicht warnen: oben bei „🔔 Warnen“ abwählen (so ist es empfohlen).",
-                "From this distance the hazard shows in the card and -- with \"Warn\" on above -- the warning comes. No warning at all: untick it under \"🔔 Warn\" above (the recommended way)."));
+        distancesLink(body);
 
         heading(body, BlitzerDe.t("Sperrungen", "Closures"));
         String linesProblem = BlitzerLines.problem();
@@ -1276,19 +1271,19 @@ public final class BlitzerSettings extends Activity {
                 BlitzerDe.t("Wie bisher: auf der Karte die Blitzer und Gefahren in Sicht. Aus: ohne Route nur der kleine Knopf mit dem Punkt – gezählt wird für eine Route",
                         "As before: on the map, the cameras and hazards in view. Off: without a route just the small button with the dot -- counting is for a route"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD_MINI, BlitzerDe.t("Klein, wenn nichts ansteht", "Small while there is nothing to tell"),
-                BlitzerDe.t("Ein Knopf so groß wie die von Maps rechts: ohne Route, auf einer Route ohne Blitzer (✓, sobald sie ganz geladen ist) und in der Navigation, wenn 5 km nichts kommt. Darauf der Punkt, bei Wartezeit die Sekunden. Was kommt, macht es von selbst groß; antippen öffnet es mit den Schnellschaltern",
-                        "A button as big as Maps' own on the right: without a route, on a route without cameras (✓ once it is all loaded) and navigating while nothing comes within 5 km. On it the dot, while waiting the seconds. Whatever comes makes it big by itself; a tap opens it with the quick switches"));
+                BlitzerDe.t("Ein Knopf so groß wie die von Maps rechts: ohne Route, auf einer Route ohne Blitzer (✓, sobald sie ganz geladen ist) und in der Navigation, solange in Reichweite der Vorschau nichts kommt. Darauf der Punkt, bei Wartezeit die Sekunden. Was kommt, macht es von selbst groß; antippen öffnet es mit den Schnellschaltern",
+                        "A button as big as Maps' own on the right: without a route, on a route without cameras (✓ once it is all loaded) and navigating while nothing comes within the preview's reach. On it the dot, while waiting the seconds. Whatever comes makes it big by itself; a tap opens it with the quick switches"));
         note(body, BlitzerDe.t("Was im Kästchen erscheint, wenn es vor dir liegt, stellst du je Art ein: unter 📷 Blitzer und Polizei bzw. ⚠️ Gefahren → „🗂️ Im Kästchen“.",
                 "What shows in the card when it lies ahead is set per kind: under 📷 Cameras and police or ⚠️ Hazards → \"🗂️ In the card\"."));
-        blitzerSwitch(body, BlitzerDe.KEY_CARD_BAND, BlitzerDe.t("Streifen der nächsten Kilometer", "Strip of the next kilometres"),
-                BlitzerDe.t("In der Navigation: deine Strecke als Band (2 bis 50 km, so weit die nächsten drei reichen), jeder Blitzer und jede Gefahr als Symbol an ihrer Stelle; dicht beieinander als eins mit Zahl",
-                        "Navigating: your way as a strip (2 to 50 km, as far as the next three reach), each camera and hazard as a symbol in its place; close ones as one with a number"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD_BAND, BlitzerDe.t("Streifen bis zum Nächsten", "Strip up to what is next"),
+                BlitzerDe.t("In der Navigation: der Weg vor dir als Streifen, so weit die Vorschau reicht (📏 Abstände) – jeder Blitzer und jede Gefahr als Symbol an seiner Stelle, und während du näher kommst, wandert es zu dir (der Pfeil links bist du). Das, wovor das Kästchen gerade warnt, ist größer und umrandet; dicht beieinander als eins mit Zahl",
+                        "Navigating: the way ahead as a strip, as far as the preview reaches (📏 Distances) -- each camera and hazard as a symbol in its place, moving to you as you get closer (the arrow on the left is you). The one the card warns about is larger and ringed; close ones as one with a number"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD_QUIET, BlitzerDe.t("Ruhig, wenn nichts kommt", "Quiet while nothing comes"),
-                BlitzerDe.t("In der Navigation: ist auf 5 km nichts, nur eine Zeile („Frei für 12 km“); ab 3 km davor wieder alles",
-                        "Navigating: with nothing within 5 km, just one line (\"Clear for 12 km\"); from 3 km before it, all again"));
+                BlitzerDe.t("In der Navigation: solange nichts in Reichweite der Vorschau liegt, nur eine Zeile („Frei für 12 km“) oder der kleine Knopf; mit der Vorschau wird das Kästchen einmal groß, mit allem",
+                        "Navigating: while nothing lies within the preview's reach, just one line (\"Clear for 12 km\") or the small button; with the preview the card grows once, with everything"));
         blitzerSwitch(body, BlitzerDe.KEY_CARD_BURST, BlitzerDe.t("Neue Warnung kurz breit", "New warning wide for a moment"),
-                BlitzerDe.t("Eine neue Warnung zieht das Kästchen 5 Sekunden über die Bildschirmbreite, danach steht es wieder genau wie vorher",
-                        "A new warning spreads the card over the screen for 5 seconds, then it stands exactly as before again"));
+                BlitzerDe.t("Eine neue Warnung zieht das Kästchen zusätzlich 5 Sekunden über die Bildschirmbreite. Aus (Standard): die Warnung erscheint einmal – im Kästchen, das schon mit der Vorschau gewachsen ist",
+                        "A new warning also spreads the card over the screen for 5 seconds. Off (default): the warning comes once -- in the card, which grew with the preview already"));
         blitzerSwitch(body, BlitzerDe.KEY_SPEED_CARD, BlitzerDe.t("Dein Tempo in der Warnung", "Your speed in the warning"),
                 BlitzerDe.t("Rot über dem Limit", "Red above the limit"));
         blitzerSwitch(body, Notices.KEY_NO_LEZ, BlitzerDe.t("Hinweis „Route geht durch Umweltzone“ ausblenden", "Hide the notice \"Route goes through a low emission zone\""),
@@ -1296,12 +1291,11 @@ public final class BlitzerSettings extends Activity {
                         "Maps' notice at the start of navigation never shows; the navigation simply goes on"));
         blitzerSwitch(body, BlitzerDe.KEY_SECTION, BlitzerDe.t("Abschnittskontrolle: Durchschnitt", "Section control: average"),
                 BlitzerDe.t("Zeigt dein Durchschnittstempo bis zum Ende der Strecke", "Shows your average speed until the end of the section"));
-
-
-        heading(body, BlitzerDe.t("Vorschau", "Preview"));
-        previewRow(body);
         blitzerSwitch(body, BlitzerDe.KEY_BADGE_LIMIT, BlitzerDe.t("Tempolimit als Schild", "Limit as a sign"),
                 BlitzerDe.t("Als rundes Schild neben den Metern", "As a round sign beside the metres"));
+
+        heading(body, BlitzerDe.t("Wann es erscheint", "When it comes"));
+        distancesLink(body);
 
         heading(body, BlitzerDe.t("Wo und wie groß", "Where and how big"));
         positionChoice(body, BlitzerDe.KEY_BADGE_POS, BlitzerDe.t("Position des Kästchens", "Card position"), BlitzerDe.badgePositionLabels(), 0,
@@ -1327,44 +1321,158 @@ public final class BlitzerSettings extends Activity {
                     android.widget.Toast.makeText(this, BlitzerDe.t("Zurückgesetzt", "Reset"), android.widget.Toast.LENGTH_SHORT).show();
                 });
 
-        heading(body, BlitzerDe.t("Letzte Meter vor dem Blitzer", "Last metres before a camera"));
-        blitzerChoice(body, BlitzerDe.KEY_STRETCH, BlitzerDe.t("Letzte Meter vor dem Blitzer", "Last metres before a camera"), BlitzerDe.stretchLabels(), 2);
-        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe von Kästchen und Rand", "Colour of the card and the edges"), BlitzerDe.stretchColorLabels(), 0);
-        blitzerSwitch(body, BlitzerDe.KEY_GLOW, BlitzerDe.t("Bildschirmrand leuchtet", "Screen edges glow"),
-                BlitzerDe.t("Auf den letzten Metern leuchtet der Rand in dieser Farbe, bis du vorbei bist; die Route in der Mitte bleibt frei",
-                        "Over the last metres the edges glow in this colour until you pass; the route in the middle stays clear"));
-        blitzerSwitch(body, BlitzerDe.KEY_BADGE_FREE, BlitzerDe.t("Auch ohne Route", "Without a route too"),
-                BlitzerDe.t("Vorschau und Leuchten auch ohne Navigation, auf der Straße, auf der du fährst (ab dem Warnabstand)",
-                        "Preview and glow without navigation too, on the road you drive (from the warning distance)"));
+    }
 
+    /** A row opening the distances' page, its sub what they are now ("Vorschau automatisch · Warnung bei 500 m"). */
+    private void distancesLink(LinearLayout body) {
+        LinearLayout row = rowBase(blitzerTitle(PAGE_BLITZER_DISTANCE), distancesNow());
+        row.setOnClickListener(v -> open(this, PAGE_BLITZER_DISTANCE));
+        body.addView(row);
+    }
+
+    /** The distances in a line: the preview's, the warning's, the second warning, the last metres. */
+    private String distancesNow() {
+        int lead = BlitzerDe.choice(this, BlitzerDe.KEY_LEAD, BlitzerDe.LEAD_METRES.length, 0);
+        int warn = BlitzerDe.choice(this, BlitzerDe.KEY_WARN, BlitzerDe.WARN_METRES.length, 0);
+        int second = BlitzerDe.SECOND_METRES[BlitzerDe.choice(this, BlitzerDe.KEY_SECOND, BlitzerDe.SECOND_METRES.length, 0)];
+        int stretch = BlitzerDe.STRETCH_METRES[BlitzerDe.choice(this, BlitzerDe.KEY_STRETCH, BlitzerDe.STRETCH_METRES.length, 2)];
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        parts.add(!BlitzerDe.pref(this, BlitzerDe.KEY_BADGE) ? BlitzerDe.t("Vorschau aus", "Preview off")
+                : lead == 0 ? BlitzerDe.t("Vorschau automatisch", "Preview by speed")
+                : BlitzerDe.f("Vorschau ab %s", "Preview from %s", CardBrain.spanLabel(BlitzerDe.LEAD_METRES[lead])));
+        parts.add(warn == 0 ? BlitzerDe.t("Warnung automatisch", "Warning by speed")
+                : BlitzerDe.f("Warnung bei %s", "Warning at %s", metresLabel(BlitzerDe.WARN_METRES[warn])));
+        if (second > 0) parts.add(BlitzerDe.f("zweite bei %s", "second at %s", second + " m"));
+        if (stretch > 0) parts.add(BlitzerDe.f("letzte %s in Farbe", "last %s in colour", stretch + " m"));
+        return android.text.TextUtils.join(" · ", parts);
+    }
+
+    /** "350 m", "1 km", "1,2 km". */
+    private static String metresLabel(int metres) {
+        return metres < 1000 ? metres + " m" : CardBrain.spanLabel(metres);
     }
 
     /**
-     * The preview, one row: off, or from how far -- it was a switch and a distance that could say different things
-     * (a distance chosen while it was off).
+     * When what comes, on one page: how far ahead the preview (with the card's strip) and the warning reach -- by the
+     * speed, or fixed --, the second warning, the last metres in colour, the hazards' own distances; at its top what
+     * that means at 50, 100 and 130 km/h, worked out from the settings as they are (and again after each change).
      */
-    private void previewRow(LinearLayout body) {
-        String[] ranges = BlitzerDe.badgeRangeLabels();
-        String[] labels = new String[ranges.length + 1];
+    private void buildDistances(LinearLayout body) {
+        heading(body, BlitzerDe.t("So kommt es", "How it comes"));
+        TextView plan = new TextView(this);
+        plan.setTextColor(dark ? 0xFFE8EAED : 0xFF202124);
+        plan.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        plan.setLineSpacing(0, 1.25f);
+        plan.setPadding(dp(20), dp(4), dp(20), dp(6));
+        plan.setText(planText());
+        body.addView(plan);
+        syncers.add(() -> plan.setText(planText()));
+        note(body, BlitzerDe.t("Alles erscheint einmal: im Kästchen, zusammen mit dem Streifen, auf dem es zu dir wandert. Dort wächst es zur Warnung (mit Ton, Ansage oder Vibration, wie unter 🔔 eingestellt) und färbt sich auf den letzten Metern – Route und Pins zeigen es auf der Karte. „Automatisch“ richtet sich nach deinem Tempo der letzten Minute: bremst du, bleibt, was schon da ist, bis du vorbei bist.",
+                "Everything comes once: in the card, together with the strip on which it moves to you. There it grows into the warning (with chime, voice or vibration, as set under 🔔) and takes its colour over the last metres -- the route and the pins show it on the map. \"By speed\" goes by your speed of the last minute: braking, what is there stays until you are past."));
+
+        heading(body, BlitzerDe.t("Blitzer und Polizei", "Cameras and police"));
+        leadRow(body);
+        distanceChoice(body, BlitzerDe.KEY_WARN, BlitzerDe.t("Warnung: Ton, Ansage, Vibration", "Warning: chime, voice, vibration"),
+                BlitzerDe.warnLabels(), 0, BlitzerDe.t("Ab hier zeigt das Kästchen alles dazu (was es ist, seit wann, dein Tempo) und es kommt die Warnung, so wie unter 🔔 eingestellt – einmal",
+                        "From here the card shows all about it (what it is, since when, your speed) and the warning comes, as set under 🔔 -- once"));
+        distanceChoice(body, BlitzerDe.KEY_SECOND, BlitzerDe.t("Zweite Warnung kurz davor", "Second warning close to it"), BlitzerDe.secondLabels(), 0,
+                BlitzerDe.t("Noch einmal Ton, Ansage oder Vibration – nicht, wenn die erste schon so nah kam, und nicht, wenn du inzwischen langsam genug bist",
+                        "Chime, voice or vibration once more -- not when the first came that close already, nor when you are slow enough by then"));
+        distanceChoice(body, BlitzerDe.KEY_SPEEDING, BlitzerDe.t("Nur bei zu schnellem Fahren", "Only when speeding"), BlitzerDe.speedingLabels(), 0,
+                BlitzerDe.t("Darunter bleibt es bei der Vorschau. Kam die Warnung und du bremst, bleibt sie bis zum Blitzer stehen (dein Tempo dann grün)",
+                        "Below, it stays the preview. Once the warning came and you brake, it stays until the camera (your speed green then)"));
+
+        heading(body, BlitzerDe.t("Letzte Meter", "Last metres"));
+        distanceChoice(body, BlitzerDe.KEY_STRETCH, BlitzerDe.t("Letzte Meter in Farbe", "Last metres in colour"), BlitzerDe.stretchLabels(), 2,
+                BlitzerDe.t("Die Route davor und – mit Vorschau – das Kästchen nehmen diese Farbe an, bis du vorbei bist",
+                        "The route before it and -- with the preview -- the card take this colour until you are past"));
+        blitzerChoice(body, BlitzerDe.KEY_STRETCH_COLOR, BlitzerDe.t("Farbe", "Colour"), BlitzerDe.stretchColorLabels(), 0);
+        blitzerSwitch(body, BlitzerDe.KEY_GLOW, BlitzerDe.t("Bildschirmrand leuchtet", "Screen edges glow"),
+                BlitzerDe.t("Auf den letzten Metern leuchtet zusätzlich der Rand in dieser Farbe, bis du vorbei bist; die Route in der Mitte bleibt frei",
+                        "Over the last metres the edges glow in this colour too, until you pass; the route in the middle stays clear"));
+
+        heading(body, BlitzerDe.t("Gefahren", "Hazards"));
+        distanceChoice(body, BlitzerDe.KEY_CLOSURE_REACH, BlitzerDe.t("Sperrungen, Baustellen und Verkehrsmeldungen", "Closures, roadworks and traffic reports"),
+                BlitzerDe.hazardWarnLabels(true), 0, null);
+        distanceChoice(body, BlitzerDe.KEY_HAZARD_REACH, BlitzerDe.t("Staus, Unfälle, Glätte und andere", "Jams, accidents, slippery roads and others"),
+                BlitzerDe.hazardWarnLabels(false), 0, BlitzerDe.t("Ab hier erscheint die Gefahr im Kästchen – gewarnt wird nur, wo unter ⚠️ Gefahren „🔔 Warnen“ gewählt ist",
+                        "From here the hazard shows in the card -- warned about only where \"🔔 Warn\" is ticked under ⚠️ Hazards"));
+
+        heading(body, BlitzerDe.t("Ohne Route", "Without a route"));
+        blitzerSwitch(body, BlitzerDe.KEY_BADGE_FREE, BlitzerDe.t("Vorschau auch ohne Route", "Preview without a route too"),
+                BlitzerDe.t("Auch ohne Navigation, auf der Straße, auf der du fährst (dort ab dem Warnabstand, weiter voraus ist der Weg nicht sicher)",
+                        "Also without navigation, on the road you drive (there from the warning distance: further ahead the way is not certain)"));
+    }
+
+    /** What the distances set mean at 50, 100 and 130 km/h, a line each, from the settings as they are. */
+    private String planText() {
+        int lead = BlitzerDe.choice(this, BlitzerDe.KEY_LEAD, BlitzerDe.LEAD_METRES.length, 0);
+        int warn = BlitzerDe.choice(this, BlitzerDe.KEY_WARN, BlitzerDe.WARN_METRES.length, 0);
+        boolean preview = BlitzerDe.pref(this, BlitzerDe.KEY_BADGE);
+        int second = BlitzerDe.SECOND_METRES[BlitzerDe.choice(this, BlitzerDe.KEY_SECOND, BlitzerDe.SECOND_METRES.length, 0)];
+        int stretch = BlitzerDe.STRETCH_METRES[BlitzerDe.choice(this, BlitzerDe.KEY_STRETCH, BlitzerDe.STRETCH_METRES.length, 2)];
+        StringBuilder b = new StringBuilder();
+        for (int kmh : new int[]{50, 100, 130}) {
+            double mps = kmh / 3.6;
+            int w = BlitzerDe.warnMetres(warn, mps);
+            java.util.List<String> parts = new java.util.ArrayList<>();
+            if (preview) parts.add(BlitzerDe.f("im Kästchen ab %s", "in the card from %s", CardBrain.spanLabel(BlitzerDe.leadMetres(lead, warn, mps))));
+            parts.add(BlitzerDe.f("Warnung bei %s", "warning at %s", metresLabel(w)));
+            if (second > 0) parts.add(BlitzerDe.f("noch mal bei %s", "again at %s", second + " m"));
+            if (stretch > 0) parts.add(BlitzerDe.f("letzte %s in Farbe", "last %s in colour", stretch + " m"));
+            if (b.length() > 0) b.append('\n');
+            b.append(kmh).append(" km/h: ").append(android.text.TextUtils.join(" · ", parts));
+        }
+        return b.toString();
+    }
+
+    /**
+     * The preview and the strip, one row: off, by the speed, or from 1, 2, 3 or 5 km -- once a switch and a distance
+     * that could say different things (a distance chosen while it was off).
+     */
+    private void leadRow(LinearLayout body) {
+        String[] leads = BlitzerDe.leadLabels();
+        String[] labels = new String[leads.length + 1];
         labels[0] = BlitzerDe.t("Aus", "Off");
-        System.arraycopy(ranges, 0, labels, 1, ranges.length);
+        System.arraycopy(leads, 0, labels, 1, leads.length);
         java.util.function.IntSupplier now = () -> BlitzerDe.pref(this, BlitzerDe.KEY_BADGE)
-                ? 1 + BlitzerDe.choice(this, BlitzerDe.KEY_BADGE_RANGE, ranges.length, 1) : 0;
-        String title = BlitzerDe.t("Vorschau auf das Nächste", "Preview of what is next");
+                ? 1 + BlitzerDe.choice(this, BlitzerDe.KEY_LEAD, leads.length, 0) : 0;
+        String title = BlitzerDe.t("Vorschau und Streifen: ab wann", "Preview and strip: from when");
         LinearLayout row = rowBase(title, labels[now.getAsInt()]);
         TextView sub = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
         TextView ex = new TextView(this);
-        ex.setText(BlitzerDe.t("Schon vor dem Abstand zeigt das Kästchen Symbol und Meter bis zum Nächsten auf der Route (was im Kästchen erscheinen soll)",
-                "Before the distance the card shows symbol and metres to what is next on the route (what is set to show in the card)"));
+        ex.setText(BlitzerDe.t("Ab hier erscheint es im Kästchen – Symbol, Meter, Tempolimit – und auf dem Streifen, auf dem es zu dir wandert. In der Navigation wird das Kästchen erst dann groß",
+                "From here it shows in the card -- symbol, metres, limit -- and on the strip, moving to you. Navigating, the card grows only then"));
         ex.setTextColor(summary());
         ex.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         ((LinearLayout) row.getChildAt(0)).addView(ex);
         row.setOnClickListener(v -> choose(title, labels, now.getAsInt(), which -> {
             android.content.SharedPreferences.Editor e = BlitzerDe.prefs(this).edit().putBoolean(BlitzerDe.KEY_BADGE, which > 0);
-            if (which > 0) e.putInt(BlitzerDe.KEY_BADGE_RANGE, which - 1);
+            if (which > 0) e.putInt(BlitzerDe.KEY_LEAD, which - 1);
             e.commit();
             BlitzerDe.settingsChanged(this);
             sub.setText(labels[which]);
+            sync();
+        }));
+        body.addView(row);
+    }
+
+    /** A choice of the distances' page: its explanation under it ([explain], or none), the plan at the top brought up to date. */
+    private void distanceChoice(LinearLayout body, String key, String label, String[] labels, int fallback, String explain) {
+        LinearLayout row = rowBase(label, labels[BlitzerDe.choice(this, key, labels.length, fallback)]);
+        LinearLayout col = (LinearLayout) row.getChildAt(0);
+        TextView sub = (TextView) col.getChildAt(1);
+        if (explain != null) {
+            TextView ex = new TextView(this);
+            ex.setText(explain);
+            ex.setTextColor(summary());
+            ex.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            col.addView(ex);
+        }
+        row.setOnClickListener(v -> choose(label, labels, BlitzerDe.choice(this, key, labels.length, fallback), which -> {
+            BlitzerDe.setChoice(this, key, which);
+            sub.setText(labels[which]);
+            sync();
         }));
         body.addView(row);
     }

@@ -5,9 +5,10 @@ import java.util.List;
 
 /**
  * What the card works out, without Android (tested on the JVM): which of Maps' symbols stands for a camera or an
- * emoji in its texts, the metres split into number and unit, how long until something, when the drive is quiet
- * enough for the card to step back, the scale of the strip of what lies ahead, how two routes compare, whether it is
- * night where you drive, and the card's texts as TalkBack reads them.
+ * emoji in its texts, the metres split into number and unit, how long until something, how far ahead the preview,
+ * the strip and the warning reach, when the drive is quiet enough for the card to step back, the strip of what lies
+ * ahead and how its marks glide, how two routes compare, whether it is night where you drive, and the card's texts as
+ * TalkBack reads them.
  */
 final class CardBrain {
     private CardBrain() {}
@@ -183,19 +184,53 @@ final class CardBrain {
         return n[0] + n[1] + n[2] + n[3] > 0;
     }
 
-    // ---- the quiet drive --------------------------------------------------------------------------
-
-    /** Nothing nearer than this: the card steps back to a line; closer than the second: it is back in full. */
-    static final double QUIET_FROM = 5000, QUIET_UNTIL = 3000;
+    // ---- when what comes: the distances --------------------------------------------------------------
 
     /**
-     * Whether the card steps back while navigating: nothing on the route nearer than 5 km ([next] metres; below 0:
-     * nothing at all) -- and once back, only something nearer than 3 km brings it out again, so it does not flicker
-     * around the border.
+     * By themselves the distances go by the time it takes to get there: the preview and the strip about a minute
+     * ahead, the warning about 25 seconds -- less far in town than on the motorway.
      */
-    static boolean quiet(boolean wasQuiet, double next) {
+    static final double LEAD_S = 60, WARN_S = 25;
+    /** The automatic preview's lengths (metres): a round number at the strip's end, and few changes on the way. */
+    static final int[] LEAD_STEPS = {1000, 1500, 2000, 2500, 3000};
+
+    /** How far ahead the preview and the strip reach by themselves at [mps] (m/s): a minute's drive, 1 to 3 km. */
+    static int autoLead(double mps) {
+        double want = Double.isNaN(mps) ? 0 : Math.max(0, mps) * LEAD_S;
+        for (int s : LEAD_STEPS) if (s >= want - 1e-6) return s;
+        return LEAD_STEPS[LEAD_STEPS.length - 1];
+    }
+
+    /** How far ahead the warning comes by itself at [mps]: 25 seconds' drive, 300 m to 1.2 km, to 10 m. */
+    static int autoWarn(double mps) {
+        double m = Math.max(300, Math.min(1200, (Double.isNaN(mps) ? 0 : Math.max(0, mps)) * WARN_S));
+        return (int) (Math.round(m / 10) * 10);
+    }
+
+    /**
+     * The speed the automatic distances go by (m/s): the speed [now] when it is faster than [was], else falling from
+     * [was] by at most 1 km/h a second (over [seconds]) -- braking for a camera, a light or a jam pulls no warning in
+     * and no preview back; a while slower, and they follow.
+     */
+    static double cruise(double was, double now, double seconds) {
+        double v = Double.isNaN(now) || now < 0 ? 0 : now;
+        if (Double.isNaN(was) || v >= was) return v;
+        double s = Double.isNaN(seconds) ? 0 : Math.max(0, seconds);
+        return Math.max(v, was - s / 3.6);
+    }
+
+    // ---- the quiet drive --------------------------------------------------------------------------
+
+    /**
+     * Whether the card steps back while navigating: nothing on the route within the preview's reach ([lead] metres;
+     * [next]: the nearest thing, below 0 nothing at all). It comes out as something comes within [lead] -- at the
+     * moment the preview opens, so it grows once -- and steps back only once nothing is nearer than half as far again
+     * (at least 500 m more), so it does not flicker at the border.
+     */
+    static boolean quiet(boolean wasQuiet, double next, double lead) {
         if (next < 0) return true;
-        return wasQuiet ? next > QUIET_UNTIL : next > QUIET_FROM;
+        double back = Math.max(500, lead), away = back + Math.max(500, back / 2);
+        return wasQuiet ? next > back : next > away;
     }
 
     /** "Frei für 12 km": how far the way is clear, in whole kilometres (rounded down). */
@@ -206,18 +241,51 @@ final class CardBrain {
 
     // ---- the strip of what lies ahead ----------------------------------------------------------------
 
-    /** The strip's lengths, kilometres. */
-    static final int[] BAND_KM = {2, 5, 10, 20, 50};
+    /** "1 km", "1,5 km", "800 m": the strip's end, [metres] from you. */
+    static String spanLabel(int metres) {
+        if (metres < 1000) return Math.max(100, Math.round(metres / 100.0) * 100) + " m";
+        long tenths = Math.round(metres / 100.0);
+        if (tenths % 10 == 0) return tenths / 10 + " km";
+        return tenths / 10 + (BlitzerDe.GERMAN || Fr.ON ? "," : ".") + tenths % 10 + " km";
+    }
 
     /**
-     * How far the strip reaches (metres), for what lies ahead at [ahead] metres (nearest first): the shortest of
-     * 2, 5, 10, 20 and 50 km that holds the next three (or all of them, when fewer).
+     * The strip's length now: [held] (metres; 0: none yet) while something is on it ([onIt]) -- its marks move
+     * towards you, not the strip's scale under them -- or longer, should the [lead] have grown; once it is empty, the
+     * lead's own.
      */
-    static int bandScale(double[] ahead) {
-        if (ahead == null || ahead.length == 0) return BAND_KM[0] * 1000;
-        double want = ahead[Math.min(ahead.length, 3) - 1] * 1.08;
-        for (int km : BAND_KM) if (km * 1000 >= want) return km * 1000;
-        return BAND_KM[BAND_KM.length - 1] * 1000;
+    static int span(int held, int lead, boolean onIt) {
+        if (held <= 0 || !onIt) return Math.max(1, lead);
+        return Math.max(held, lead);
+    }
+
+    /**
+     * Whether the strip shows, the nearest thing on it [nearest] metres ahead (below 0: nothing) on a strip [span]
+     * long: from the moment it comes onto the strip, and until it is a tenth past its end (no blinking at the border).
+     */
+    static boolean bandShows(boolean was, double nearest, int span) {
+        if (nearest < 0 || span <= 0) return false;
+        return was ? nearest <= span * 1.1 + 50 : nearest <= span;
+    }
+
+    /**
+     * Where a mark of the strip is now: [metres] ahead at the last update, [secs] ago, at [mps] -- driven on since,
+     * for 6 s at most (a late update does not run it past) -- never behind you.
+     */
+    static double glide(double metres, double secs, double mps) {
+        double s = Double.isNaN(secs) ? 0 : Math.max(0, Math.min(secs, 6));
+        double v = Double.isNaN(mps) ? 0 : Math.max(0, mps);
+        return Math.max(0, metres - v * s);
+    }
+
+    /**
+     * What is left after [ms] of a step of [offset] metres between where a mark was drawn and where an update put it:
+     * gone within [total] ms, fast at first -- the mark slides over instead of jumping.
+     */
+    static double settle(double offset, long ms, long total) {
+        if (total <= 0 || ms >= total) return 0;
+        double f = 1 - Math.max(0, ms) / (double) total;
+        return offset * f * f;
     }
 
     /**

@@ -62,6 +62,9 @@ public final class Trace {
         } catch (Throwable ignored) {
         }
         add("Kästchen: Zeile " + onOff(BlitzerDe.CHIP) + ", Warnung " + onOff(BlitzerDe.CARD) + ", Vorschau " + onOff(BlitzerDe.BADGE)
+                + " (ab " + (BlitzerDe.LEAD <= 0 ? "Tempo" : BlitzerDe.LEAD_METRES[Math.min(BlitzerDe.LEAD, BlitzerDe.LEAD_METRES.length - 1)] + " m")
+                + ", Warnung " + (BlitzerDe.WARN <= 0 ? "nach Tempo" : BlitzerDe.WARN_METRES[Math.min(BlitzerDe.WARN, BlitzerDe.WARN_METRES.length - 1)] + " m")
+                + "), Streifen " + onOff(BlitzerDe.CARD_BAND) + ", ruhig " + onOff(BlitzerDe.CARD_QUIET)
                 + ", kurz breit " + onOff(BlitzerDe.CARD_BURST) + ", Umfahren-Knopf " + onOff(BlitzerDe.AVOID_BUTTON)
                 + ", Pin-Infos " + onOff(BlitzerDe.PIN_DETAILS) + ", halten zum Melden " + onOff(BlitzerDe.REPORT_HOLD)
                 + ", Melden über " + new String[]{"fragen", "WhatsApp", "Telegram"}[Math.max(0, Math.min(2, BlitzerDe.REPORT_CHANNEL))]

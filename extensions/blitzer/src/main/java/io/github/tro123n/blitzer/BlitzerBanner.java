@@ -43,18 +43,20 @@ import java.util.WeakHashMap;
  *    "aktuell" (only when it is), blue loading, amber with the seconds until the next try at Blitzer.de's limit, red
  *    offline (in words instead, as before, when chosen). It counts for a route only: choosing one, what lies on the
  *    route tapped (cameras by kind, the hazards shown in the card, the jams' delay) -- "✓ Route frei" once all of it is
- *    known; navigating, what comes next, how far and how long until it, the strip of the next kilometres with
- *    everything on it. Beside it a round refresh button: it turns until the data is in, then shows a tick;
- *  - something ahead on the route, or a warning: its symbol in a ring that closes as you get there, the metres
- *    counting down smoothly, its limit as a road sign, what it is, since when, your speed (red when too fast); over
- *    the last metres the card takes the warning's colour and a bar fills up to it; passed, a tick for a moment. A new
- *    warning spreads the card over the screen for 5 seconds, then it is back at its own width, exactly where it was;
+ *    known; navigating, what comes next, how far and how long until it, and the strip of the way ahead -- as far as
+ *    the preview reaches -- with everything on it in its place, gliding to you as you get closer. Beside it a round
+ *    refresh button: it turns until the data is in, then shows a tick;
+ *  - something ahead on the route, once: from the preview's reach its symbol, the metres counting down smoothly, its
+ *    limit as a road sign -- it grows into the warning there (what it is, since when, your speed, red when too fast);
+ *    over the last metres the card takes the warning's colour; passed, a tick for a moment. The strip shows the way
+ *    there (else a ring closing round the symbol and a bar). Only when chosen, a new warning also spreads the card
+ *    over the screen for 5 seconds;
  *  - a closure on the chosen route: "Sperrung umfahren" (Steer plans around it);
  *  - a tap: a few actions (the shown one's details, the route's list, mute, search here, the pins on the map,
  *    report, settings), closing by themselves; a tap on one of the small lines: that one's details; a long press:
  *    mute for an hour (or not any more); a drag: elsewhere, kept.
  *
- * With nothing to tell -- the map without a route, a route with nothing on it, nothing ahead for 5 km -- it is a
+ * With nothing to tell -- the map without a route, a route with nothing on it, nothing within the preview's reach -- it is a
  * button as big as Maps' own on the right (as round or square as they are), with the dot, a tick for a clear route,
  * the seconds of a wait; a tap opens it with its actions, and it grows by itself as something comes. It steps away
  * while a page of Maps' lies over the map (settings, the search, a sheet pulled up -- the navigation's too --, the
@@ -82,7 +84,10 @@ final class BlitzerBanner {
 
     /** The warning (BlitzerWarn's card) and what lies ahead (its badge): kept, and drawn by [render]. */
     private static boolean alertOn, aheadOn, aTooFast;
-    private static long alertId, aheadSeq;
+    /** What lies ahead: within its last metres (BlitzerWarn holds that until it is passed). */
+    private static boolean hLast;
+    /** The warning's camera, what lies ahead's camera (to tell one from another), and a count of new ones ahead. */
+    private static long alertId, hId = Long.MIN_VALUE, aheadSeq;
     private static String aEmoji = "", aTitle = "", aSub = "", aSpeed, hEmoji = "";
     private static double aMetres, hMetres;
     private static int aColor, hLimit, hStretch, hColor, hStretchColor;
@@ -134,25 +139,22 @@ final class BlitzerBanner {
     }
 
     /**
-     * Main thread: what lies ahead on the route, [metres] away, from up to 5 km ([vmax] above 0: its limit). Over the
-     * last [stretch] metres the card turns [stretchColor] and a bar fills up to it; before that it is edged in the
-     * camera's [color].
+     * Main thread: camera or hazard [id] lies ahead on the route, [metres] away, within the preview's reach ([glyph]:
+     * its symbol, Icons -- -1: its [emoji]; [vmax] above 0: its limit). Within its last [stretch] metres ([last]) the
+     * card turns [stretchColor]; before that its symbol says what it is, in its [color].
      */
-    static void badge(String emoji, double metres, int vmax, int stretch, int color, int stretchColor) {
-        badge(emoji, CardBrain.glyphOf(emoji), metres, vmax, stretch, color, stretchColor);
-    }
-
-    /** As above, with the symbol drawn for it ([glyph], Icons; -1: its [emoji]). */
-    static void badge(String emoji, int glyph, double metres, int vmax, int stretch, int color, int stretchColor) {
+    static void badge(long id, String emoji, int glyph, double metres, int vmax, int stretch, boolean last, int color, int stretchColor) {
         String e = emoji == null ? "" : emoji;
         // Another one than before: shown at once (not counted down to), and the actions make room for it.
-        if (!aheadOn || !e.equals(hEmoji) || glyph != hGlyph || metres > hMetres + 150) aheadSeq++;
+        if (!aheadOn || id != hId || metres > hMetres + 150) aheadSeq++;
         aheadOn = true;
+        hId = id;
         hGlyph = glyph;
         hEmoji = e;
         hMetres = metres;
         hLimit = vmax;
         hStretch = stretch;
+        hLast = last;
         hColor = color;
         hStretchColor = stretchColor;
         renderSoon();
@@ -540,7 +542,7 @@ final class BlitzerBanner {
             el.topMargin = dp(a, 6);
             addView(explain, el);
 
-            // Navigating: the strip of the next kilometres, everything on it in its place.
+            // Navigating: the strip of the way ahead, everything on it in its place.
             band = new CardParts.RouteBand(a, dp(a, 26), plain);
             band.setVisibility(GONE);
             LinearLayout.LayoutParams bandl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -823,8 +825,7 @@ final class BlitzerBanner {
             snug(b, true);   // in view at once as wide as it needs, not first at its full width
             enter(b);
         }
-        // A warning at once in its full width; else as wide as it now needs, shortly.
-        if (warn && !mini && !wide && cardWidth > 0 && b.getWidth() > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);
+        // As wide as it now needs, shortly (a warning: at once in its full width, below).
         snugSoon();
         show(b.idle, line ? View.VISIBLE : View.GONE);
         show(b.rule, line ? View.VISIBLE : View.GONE);
@@ -834,31 +835,42 @@ final class BlitzerBanner {
             if (wide) setWide(false, false);
             burstFor = Long.MIN_VALUE;
             itemShown = Long.MIN_VALUE;
+            shownId = Long.MIN_VALUE;
             restingLook(a, b);
             inkAll(b, p.onSurface, p.onSurfaceVariant);
             shownMetres = -1;
             if (counter != null) counter.cancel();
             if (closed) {
                 line(b);
-                // The small lines and the strip as they are without it, at once (not at the next update).
+                fillBand(b);   // the strip lets go of it at once
+                // The small lines as they are without it, at once (not at the next update).
                 lastChipUpdate = 0;
                 dataChanged();
             }
             b.setContentDescription("Blitzer.de: " + CardBrain.spoken(b.main.getText()));
             return;
         }
-        // Something to warn about: big again (a short tick when it was small and nothing buzzed), the drive's look.
+        // Something to warn about: big again (a short tick when it was small and nothing buzzed), the drive's look --
+        // at once in its full width, in one movement with its growing.
         if (mini) {
             setMini(b, false);
             if (alert && !BlitzerDe.VIBRATE) b.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         }
+        if (!wide && cardWidth > 0 && b.getWidth() > 0 && b.getWidth() < cardWidth) widthTo(b, cardWidth);
         driveLook(b);
-        boolean same = alert && ahead && Math.abs(aMetres - hMetres) < 1;
+        // The warning and the preview of one and the same camera (the warning grew out of its preview).
+        boolean same = alert && ahead && alertId == hId;
         double metres = alert ? aMetres : hMetres;
         int color = alert ? aColor : hColor;
         long item = alert ? alertId : Long.MIN_VALUE + aheadSeq;
         int glyph = alert ? aGlyph : hGlyph;
         String emoji = alert ? aEmoji : hEmoji;
+        // Whether it showed already, as the preview: then its warning is no new arrival (no pulse, no spreading).
+        long wasShown = shownId;
+        shownId = alert ? alertId : hId;
+        boolean previewed = alert && wasShown == alertId;
+        boolean newItem = item != itemShown;
+        int parts = visibleParts(b);
         shownGlyph = glyph;
         shownSection = alert && alertId == -1;
         put(b.title, alert ? aTitle : "");
@@ -875,8 +887,11 @@ final class BlitzerBanner {
         double[] sec = shownSection ? BlitzerWarn.sectionNow() : null;
         if (sec != null && sec[1] > 0) b.section.set(sec[0], sec[1]);
         show(b.section, sec != null && sec[1] > 0 ? View.VISIBLE : View.GONE);
-        // The last stretch before it: in its colour, a bar filling up to it.
-        boolean last = ahead && (!alert || same) && hStretch > 0 && hMetres <= hStretch;
+        // The strip follows it: the strip alone shows the way there (no ring closing, no bar besides) -- at every fix
+        // while it shows, so its marks glide on what was just measured.
+        if (newItem || !isOpen(b.alert) || bandOn) fillBand(b);
+        // The last stretch before it: in its colour (with a bar filling up to it where the strip does not show).
+        boolean last = ahead && (!alert || same) && hStretch > 0 && hLast;
         int shade;
         if (last) {
             int ink = Look.on(hStretchColor);
@@ -887,7 +902,7 @@ final class BlitzerBanner {
             b.rule.setBackgroundColor(Look.alpha(ink, 0.3f));
             b.refresh.setColors(Look.alpha(ink, 0.18f), ink);
             b.ring.set(glyph, emoji, ink, hStretchColor, ink, Look.alpha(ink, 0.3f));
-            show(b.bar, View.VISIBLE);
+            show(b.bar, bandTracks ? View.GONE : View.VISIBLE);
             inkAll(b, ink, Look.alpha(ink, 0.82f));
             shade = hStretchColor;
         } else {
@@ -907,16 +922,20 @@ final class BlitzerBanner {
         b.speedPill.setColor(pill ? p.error : last ? Look.alpha(Look.on(hStretchColor), 0.2f) : p.tertiaryContainer);
         inkOf(b.speed, pill ? p.onError : last ? Look.on(hStretchColor) : p.onTertiaryContainer);
         boolean opened = setOpen(b.alert, true);
-        if (item != itemShown) {
+        // Open already, a line came or went (the warning's details as it grows out of the preview): the card's
+        // height follows smoothly instead of jumping.
+        if (!opened && parts != visibleParts(b)) resize(b.alert);
+        if (newItem) {
             itemShown = item;
             activity();
             if (panelOpen) setPanel(false);
         }
-        // A new warning: over the screen's width for 5 seconds, then back to its own width (or a pulse instead).
+        // A new warning: once. Shown already as the preview, it only grows its details there; else a short pulse --
+        // or, when chosen, over the screen's width for 5 seconds.
         if (alert && alertId != burstFor) {
             burstFor = alertId;
             if (BlitzerDe.CARD_BURST && aLoud) setWide(true, true);
-            else pulse(b);
+            else if (!previewed && !opened) pulse(b);
         }
         count(metres, item, last ? hStretch : 0);
         if (opened) line(b);
@@ -927,18 +946,28 @@ final class BlitzerBanner {
     /** The symbol of the warning shown, and whether it is the section control (no ring then: its gauge shows). */
     private static int shownGlyph = -1;
     private static boolean shownSection;
+    /** The camera the warning part showed at its last drawing (Long.MIN_VALUE: none). */
+    private static long shownId = Long.MIN_VALUE;
+
+    /** Which of the warning part's lines show, as bits: a change of it is a change of its height. */
+    private static int visibleParts(CardView b) {
+        View[] v = {b.title, b.sub, b.speed, b.sign, b.section, b.bar};
+        int bits = 0;
+        for (int i = 0; i < v.length; i++) if (v[i].getVisibility() == View.VISIBLE) bits |= 1 << i;
+        return bits;
+    }
 
     /** The card comes into view: from a little smaller and clear, from its top right corner, as Maps' own cards do. */
     private static void enter(CardView b) {
         try {
             b.setPivotX(b.getWidth() > 0 ? b.getWidth() : cardWidth);
             b.setPivotY(0);
-            b.setScaleX(0.92f);
-            b.setScaleY(0.92f);
+            b.setScaleX(0.94f);
+            b.setScaleY(0.94f);
             float alpha = faded ? 0.35f : 1f;
             b.setAlpha(0f);
             b.animate().cancel();
-            b.animate().scaleX(1f).scaleY(1f).alpha(alpha).setDuration(260).setInterpolator(Look.Motion.ENTER).start();
+            b.animate().scaleX(1f).scaleY(1f).alpha(alpha).setDuration(200).setInterpolator(Look.Motion.ENTER).withLayer().start();
         } catch (Throwable t) {
             b.setScaleX(1f);
             b.setScaleY(1f);
@@ -954,8 +983,8 @@ final class BlitzerBanner {
         b.setAlpha(faded ? 0.35f : 1f);
         b.setPivotX(b.getWidth());
         b.setPivotY(0);
-        b.animate().scaleX(1.05f).scaleY(1.05f).setDuration(140).setInterpolator(Look.Motion.CHANGE).withEndAction(() ->
-                b.animate().scaleX(1f).scaleY(1f).setDuration(240).setInterpolator(Look.Motion.ENTER).start()).start();
+        b.animate().scaleX(1.04f).scaleY(1.04f).setDuration(110).setInterpolator(Look.Motion.CHANGE).withLayer().withEndAction(() ->
+                b.animate().scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(Look.Motion.ENTER).withLayer().start()).start();
     }
 
     /** The texts' colours: the warning's and the line's. */
@@ -1049,7 +1078,7 @@ final class BlitzerBanner {
             evading = new android.animation.AnimatorSet();
             evading.playTogether(android.animation.ObjectAnimator.ofFloat(b, View.TRANSLATION_X, 0f),
                     android.animation.ObjectAnimator.ofFloat(b, View.TRANSLATION_Y, 0f));
-            evading.setDuration(320);
+            evading.setDuration(260);
             evading.setInterpolator(Look.Motion.CHANGE);
             evading.start();
             Trace.event("card: glides to its place for " + (Gps.navigatingNow() ? "navigation" : "the map") + " (" + Math.round(dy) + " px)");
@@ -1060,7 +1089,7 @@ final class BlitzerBanner {
 
     // ---- the quiet drive ---------------------------------------------------------------------------
 
-    /** Navigating (or in the drive mode) with nothing within 5 km: the card is one quiet line ("Frei für 12 km"). */
+    /** Navigating (or in the drive mode) with nothing within the preview's reach: one quiet line ("Frei für 12 km"), or small. */
     private static boolean quiet;
 
     /** Quiet as the card shows it now: never while it warns, shows a button or its actions (at once, not at the next update). */
@@ -1069,8 +1098,9 @@ final class BlitzerBanner {
     }
 
     /**
-     * Quiet or not, as the way ahead is (CardBrain.quiet: nothing nearer than 5 km; back in full once something is
-     * nearer than 3 km). Never while it warns, shows a button or its actions.
+     * Quiet or not, as the way ahead is (CardBrain.quiet: nothing within the preview's reach -- back in full as
+     * something comes within it, with the preview, so the card grows once). Never while it warns, shows a button or
+     * its actions.
      */
     private static void quietCheck(CardView b) {
         boolean want = false;
@@ -1078,12 +1108,12 @@ final class BlitzerBanner {
         if (BlitzerDe.CARD_QUIET && BlitzerDe.ON && (m == M_NAV || m == M_DRIVE) && !alertOn && !aheadOn
                 && !avoidOn && !reportOn && !panelOpen && !hintOn && (m == M_DRIVE ? Drive.route() != null : BlitzerDe.routeLive())) {
             List<Object[]> next = upcoming(b);
-            want = CardBrain.quiet(quiet, next.isEmpty() ? -1 : (Double) next.get(0)[1]);
+            want = CardBrain.quiet(quiet, next.isEmpty() ? -1 : (Double) next.get(0)[1], BlitzerDe.cardLead(BlitzerWarn.cruise()));
         }
         if (want == quiet) return;
         quiet = want;
         extraShown = "";
-        Trace.event(want ? "card: quiet (nothing within 5 km)" : "card: in full again");
+        Trace.event(want ? "card: quiet (nothing within the preview's reach)" : "card: in full again");
     }
 
     // ---- worked out once per update ---------------------------------------------------------------
@@ -1441,8 +1471,14 @@ final class BlitzerBanner {
     /** Nothing on the route (ahead): clear -- as far as it is known. */
     private static CharSequence clearLine(CardView b) {
         boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
-        if (showing) return BlitzerDe.t("Danach frei", "Clear after that");
         double known = checked();
+        if (showing) {
+            // After the one shown: clear -- as far as the route is known there, no further.
+            if (Double.isInfinite(known) || mode() == M_ROUTE) return BlitzerDe.t("Danach frei", "Clear after that");
+            double after = known - (alertOn && BlitzerDe.CARD ? aMetres : hMetres);
+            if (after >= 1000) return BlitzerDe.f("Danach frei für %s km", "Then clear for %s km", (long) Math.floor(after / 1000));
+            return BlitzerDe.t("Danach: wird geprüft …", "After that: checking …");
+        }
         long up = SystemClock.uptimeMillis();
         if (up - clearToldAt > 60_000) {
             // Something on the route all the same, left out of the card: why, into the log (a pin on the route, "frei").
@@ -1537,16 +1573,21 @@ final class BlitzerBanner {
     /**
      * The small lines under the line: navigating, the section control and what comes after the next one (hazards close
      * together as one line); choosing a route, the other routes and how each compares with the first, the one with the
-     * fewest cameras ticked. Besides, navigating: the strip of the next kilometres.
+     * fewest cameras ticked. Before them, navigating: the strip of the way ahead (what it shows, they leave out).
      */
     private static void fillExtra(Activity a, CardView b) {
+        // The strip first: what it shows, the small lines leave out.
+        fillBand(b);
         List<BlitzerDe.Cam> cams = new ArrayList<>();
         List<CharSequence> rows = rowsNow(b, cams);
         StringBuilder key = new StringBuilder();
         for (CharSequence r : rows) key.append(rowKey(r)).append('\n');
         if (!key.toString().equals(extraShown)) {
             extraShown = key.toString();
+            boolean was = isOpen(b.extra) && b.extra.getVisibility() == View.VISIBLE && !rows.isEmpty();
             writeRows(a, b, rows);
+            // Open already, a line more or fewer: its height follows smoothly.
+            if (was) resize(b.extra);
         }
         rowCams.clear();
         rowCams.addAll(cams);
@@ -1560,7 +1601,6 @@ final class BlitzerBanner {
             else row.setBackground(null);
         }
         setOpen(b.extra, !rows.isEmpty() && !mini);
-        fillBand(b);
     }
 
     /** A small line tapped: the details of what it tells of. */
@@ -1576,32 +1616,63 @@ final class BlitzerBanner {
         }
     }
 
+    /** The strip's length held for what is on it now (metres; 0: none yet), and whether it shows. */
+    private static int bandSpan;
+    private static boolean bandOn;
+    /** Whether the strip shows the one the warning part shows: then the strip alone shows the way there (no ring, no bar). */
+    private static boolean bandTracks;
+
+    /** The camera the warning part tells of (a section control's gauge aside), for the strip to mark; Long.MIN_VALUE: none. */
+    private static long markedId() {
+        if (alertOn && BlitzerDe.CARD && alertId != -1) return alertId;
+        if (aheadOn && BlitzerDe.BADGE) return hId;
+        return Long.MIN_VALUE;
+    }
+
     /**
-     * The strip of the next kilometres (navigating, the drive mode; its setting on, not quiet, not in a small window):
-     * everything on the route in its place, the one the warning shows a bit larger.
+     * The strip of the way ahead (navigating, the drive mode; its setting on, not quiet, not in a small window): as
+     * far as the preview reaches (BlitzerDe.cardLead -- by the speed, or as set), everything on the route in its
+     * place, the one the warning part shows marked. It comes as the first thing comes onto it -- with the preview, so
+     * the card grows once -- and keeps its length while anything is on it, so what you get closer to glides to you.
      */
     private static void fillBand(CardView b) {
         int m = mode();
         boolean want = BlitzerDe.CARD_BAND && BlitzerDe.ON && aheadAllowed() && (m == M_NAV || m == M_DRIVE) && !quietNow() && !mini
                 && !builtCompact && !covered && (m == M_DRIVE ? Drive.route() != null : BlitzerDe.routeLive());
+        boolean tracks = false;
         if (want) {
             List<Object[]> all = m == M_DRIVE ? driveList() : routeList();
-            int n = Math.min(all.size(), 12);
-            double[] metres = new double[n];
-            int[] glyphs = new int[n], colors = new int[n];
-            for (int i = 0; i < n; i++) {
-                BlitzerDe.Cam cam = (BlitzerDe.Cam) all.get(i)[0];
-                metres[i] = (Double) all.get(i)[1];
-                glyphs[i] = CardBrain.glyphOf(cam);
-                colors[i] = Look.categoryColor(CardBrain.category(glyphs[i]), b.dark);
+            int lead = BlitzerDe.cardLead(BlitzerWarn.cruise());
+            double nearest = all.isEmpty() ? -1 : (Double) all.get(0)[1];
+            int span = CardBrain.span(bandSpan, lead, bandOn);
+            want = CardBrain.bandShows(bandOn, nearest, span);
+            if (want) {
+                int n = Math.min(all.size(), 12);
+                long[] ids = new long[n];
+                double[] metres = new double[n];
+                int[] glyphs = new int[n], colors = new int[n];
+                long marked = markedId();
+                for (int i = 0; i < n; i++) {
+                    BlitzerDe.Cam cam = (BlitzerDe.Cam) all.get(i)[0];
+                    ids[i] = cam.id;
+                    metres[i] = (Double) all.get(i)[1];
+                    glyphs[i] = CardBrain.glyphOf(cam);
+                    colors[i] = Look.categoryColor(CardBrain.category(glyphs[i]), b.dark);
+                    if (ids[i] == marked && metres[i] <= span * 1.1 + 50) tracks = true;
+                }
+                if (span != bandSpan) Trace.event("card: strip " + span + " m");
+                bandSpan = span;
+                b.band.set(ids, metres, glyphs, colors, span, CardBrain.spanLabel(span), marked, BlitzerWarn.speed() / 3.6f);
             }
-            int scale = CardBrain.bandScale(metres);
-            boolean showing = isOpen(b.alert) && (alertOn || aheadOn);
-            int highlight = showing && n > 0 && metres[0] <= (alertOn ? aMetres : hMetres) + 30 ? 0 : -1;
-            b.band.set(metres, glyphs, colors, scale, scale / 1000 + " km", highlight);
-            want = n > 0 && metres[0] <= scale;   // something on it at all
         }
+        bandOn = want;
+        bandTracks = tracks;
         setOpen(b.band, want);
+    }
+
+    /** Whether something [metres] ahead is drawn on the strip (then a small line need not tell it again). */
+    private static boolean onBand(double metres) {
+        return bandOn && metres <= bandSpan;
     }
 
     /** A small line's text with its colour (a coloured one apart from the same words plain). */
@@ -1675,9 +1746,12 @@ final class BlitzerBanner {
                 // On the motorway, lying on its side or in a small window: one line (the map needs the room).
                 boolean landscape = b.getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
                 int room = highway || landscape || builtCompact ? 1 : 2;
-                for (int i = 1; i < next.size() && room > 0; i++, room--) {
+                for (int i = 1; i < next.size() && room > 0; i++) {
                     BlitzerDe.Cam cam = (BlitzerDe.Cam) next.get(i)[0];
                     double at = (Double) next.get(i)[1];
+                    // On the strip already, in its place: told once is enough.
+                    if (onBand(at)) continue;
+                    room--;
                     // Hazards close together: one line for all of them.
                     int together = 1;
                     if (cam.hazard()) {
@@ -1911,7 +1985,7 @@ final class BlitzerBanner {
 
     /**
      * Whether the card has nothing to tell now: the map without a route (unless the cameras in view are counted, as
-     * chosen), a route with nothing on it -- known clear, or not known yet --, nothing ahead for 5 km while navigating
+     * chosen), a route with nothing on it -- known clear, or not known yet --, nothing within the preview's reach while navigating
      * or in the drive mode. Never with the pins off on the map, the warnings off on the way, a section control on.
      */
     private static boolean nothingToTell(CardView b, int m) {
@@ -2008,7 +2082,7 @@ final class BlitzerBanner {
                 show(b.pip, View.GONE);
                 show(b.face, View.VISIBLE);
                 b.face.setAlpha(0f);
-                b.face.animate().alpha(1f).setDuration(200).setInterpolator(Look.Motion.ENTER).start();
+                b.face.animate().alpha(1f).setDuration(160).setInterpolator(Look.Motion.ENTER).start();
                 setOpen(b.extra, false);
                 setOpen(b.band, false);
                 b.setPadding(0, 0, 0, 0);
@@ -2022,7 +2096,7 @@ final class BlitzerBanner {
                 show(b.texts, View.VISIBLE);
                 show(b.refresh, View.VISIBLE);
                 b.texts.setAlpha(0f);
-                b.texts.animate().alpha(1f).setDuration(220).setInterpolator(Look.Motion.ENTER).start();
+                b.texts.animate().alpha(1f).setDuration(170).setInterpolator(Look.Motion.ENTER).start();
                 activity();
                 chipText = null;
                 statusShown = null;
@@ -2042,11 +2116,14 @@ final class BlitzerBanner {
         float from = b.shape.getCornerRadius();
         if (Math.abs(from - px) < 0.5f) return;
         cornering = android.animation.ValueAnimator.ofFloat(from, px);
-        cornering.setDuration(200);
+        cornering.setDuration(170);
         cornering.setInterpolator(Look.Motion.CHANGE);
         cornering.addUpdateListener(an -> b.shape.setCornerRadius((Float) an.getAnimatedValue()));
         cornering.start();
     }
+
+    /** Where the width's animation goes (pixels): asked again for the same, it runs on rather than starting over. */
+    private static int widenTarget;
 
     /** The card's width animated to [to], its right edge staying where it is. */
     private static void widthTo(CardView b, int to) {
@@ -2055,10 +2132,12 @@ final class BlitzerBanner {
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) b.getLayoutParams();
         if (parent.getWidth() > 0) anchorRight(b, lp, parent);
         int from = lp.width > 0 ? lp.width : b.getWidth() > 0 ? b.getWidth() : cardWidth;
+        if (widener != null && widener.isRunning() && widenTarget == to) return;
         if (widener != null) widener.cancel();
         if (from == to) return;
+        widenTarget = to;
         widener = android.animation.ValueAnimator.ofInt(from, to);
-        widener.setDuration(170);
+        widener.setDuration(160);
         widener.setInterpolator(Look.Motion.CHANGE);
         widener.addUpdateListener(an -> {
             FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) b.getLayoutParams();
@@ -2716,8 +2795,9 @@ final class BlitzerBanner {
         part.setVisibility(View.VISIBLE);
         final int end = to;
         android.animation.ValueAnimator anim = android.animation.ValueAnimator.ofInt(from, to);
-        anim.setDuration(open ? 240 : 180);
-        anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        // Quick and soft, as Maps' own sheets: opening a little slower than closing; a part resizing in between.
+        anim.setDuration(open ? (from == 0 ? 210 : 170) : 150);
+        anim.setInterpolator(open ? Look.Motion.ENTER : Look.Motion.CHANGE);
         float alphaFrom = part.getAlpha();
         anim.addUpdateListener(an -> {
             ViewGroup.LayoutParams l = part.getLayoutParams();
@@ -2741,6 +2821,25 @@ final class BlitzerBanner {
         });
         FOLDS.put(part, anim);
         anim.start();
+    }
+
+    /**
+     * [part], open already, after its contents changed (a line more or fewer): from the height it had to the one it
+     * needs now, smoothly -- the card's edge glides instead of jumping. Nothing when its height stays.
+     */
+    private static void resize(View part) {
+        try {
+            if (!isOpen(part) || part.getVisibility() != View.VISIBLE) return;
+            ViewGroup.LayoutParams lp = part.getLayoutParams();
+            int now = lp.height >= 0 ? lp.height : part.getHeight();
+            if (now <= 0) return;
+            part.measure(View.MeasureSpec.makeMeasureSpec(innerWidth(part), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            if (Math.abs(part.getMeasuredHeight() - now) <= 1) return;
+            fold(part, true);
+        } catch (Throwable t) {
+            BlitzerDe.log("card resize: " + t);
+        }
     }
 
     /** The width a part of the card has inside it (the card's, without its padding). */
@@ -2783,9 +2882,10 @@ final class BlitzerBanner {
         int from = lp.width > 0 ? lp.width : b.getWidth() > 0 ? b.getWidth() : cardWidth;
         int to = on ? Math.max(cardWidth, parent.getWidth() - lp.rightMargin - dp(b.getContext(), 8)) : cardWidth;
         if (widener != null) widener.cancel();
+        widenTarget = to;
         widener = android.animation.ValueAnimator.ofInt(from, to);
-        widener.setDuration(280);
-        widener.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        widener.setDuration(220);
+        widener.setInterpolator(Look.Motion.CHANGE);
         widener.addUpdateListener(an -> {
             FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) b.getLayoutParams();
             l.width = (Integer) an.getAnimatedValue();
@@ -3308,10 +3408,10 @@ final class BlitzerBanner {
     /**
      * The ring round the symbol closing as you get there: from where it first showed (at least 200 m) to it. Another
      * one -- another symbol, or further than the last one by more than 150 m -- starts it again. A section control has
-     * none (its gauge shows how it goes).
+     * none (its gauge shows how it goes), nor has one the strip follows (its mark gliding to you shows it).
      */
     private static void ring(CardView b, double m) {
-        if (shownSection) {
+        if (shownSection || bandTracks) {
             b.ring.setProgress(-1f);
             ringFrom = -1;
             return;

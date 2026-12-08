@@ -464,7 +464,7 @@ final class Drive {
 
     /** How far ahead the way goes: 2.5 minutes' drive, 3 to 10 km -- and past the preview's and the warnings' reach. */
     static double length(float speed) {
-        double reach = Math.max(BlitzerDe.BADGE_METRES[Math.max(0, Math.min(BlitzerDe.BADGE_METRES.length - 1, BlitzerDe.BADGE_RANGE))], 2000);
+        double reach = Math.max(BlitzerDe.leadMetres(BlitzerWarn.cruise()), 2000);
         return Math.max(reach + 1500, Math.max(3000, Math.min(10_000, speed * 150.0)));
     }
 

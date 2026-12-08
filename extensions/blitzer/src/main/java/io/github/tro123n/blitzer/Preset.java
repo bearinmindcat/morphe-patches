@@ -7,7 +7,8 @@ import android.content.SharedPreferences;
  * The settings a skipped setup starts with: what the patch's author drives with (his settings file of 6 Dec 2026) --
  * Blitzer.de and Waze on, cameras and police everywhere, hazards on the map only, no chime but vibration, the drive
  * mode by itself from 20 km/h as a navigation, the card light or dark as Maps and 60 % opaque at the right edge, no
- * speed limit of OpenStreetMap's, the last 300 m before a camera in the fourth colour. Only what was not chosen yet is set: a setup
+ * speed limit of OpenStreetMap's, the last 300 m before a camera in the fourth colour -- the preview's reach by itself
+ * (by the speed, as everyone's since 2.33). Only what was not chosen yet is set: a setup
  * skipped later again changes nothing chosen before. Its own state (crash guards, migrations, the last view, what
  * Waze's other patch had) is not part of it.
  */
@@ -28,7 +29,7 @@ final class Preset {
             {BlitzerDe.KEY_FLASH, "b", "false"},
             {BlitzerDe.KEY_GLOW, "b", "false"},
             {BlitzerDe.KEY_BADGE, "b", "true"},
-            {BlitzerDe.KEY_BADGE_RANGE, "i", "0"},
+            {BlitzerDe.KEY_LEAD, "i", "0"},
             {BlitzerDe.KEY_STRETCH, "i", "3"},
             {BlitzerDe.KEY_STRETCH_COLOR, "i", "3"},
             {BlitzerDe.KEY_AVOID_CLOSURES, "b", "false"},
