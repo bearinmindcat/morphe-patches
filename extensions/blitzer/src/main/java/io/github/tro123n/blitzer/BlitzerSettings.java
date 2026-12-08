@@ -1043,6 +1043,7 @@ public final class BlitzerSettings extends Activity {
         blitzerSwitch(body, BlitzerDe.KEY_NAV_PINS, BlitzerDe.t("In der Navigation immer sichtbar", "Always visible while navigating"),
                 BlitzerDe.t("Zeichnet die Blitzer während der Navigation selbst über die Karte – so bleiben sie auch weit herausgezoomt sichtbar",
                         "Draws the cameras over the map while navigating, so they stay visible when zoomed far out"));
+        blitzerChoice(body, BlitzerDe.KEY_NAV_PIN_LOOK, BlitzerDe.t("Pins in der Navigation", "Pins while navigating"), BlitzerDe.navPinLookLabels(), 0);
         if (BlitzerDe.pinZoomHooked()) {
             blitzerChoice(body, BlitzerDe.KEY_PIN_ZOOM, BlitzerDe.t("Blitzer sichtbar ab", "Cameras visible from"), BlitzerDe.pinZoomLabels(), 4);
         }
@@ -1266,11 +1267,17 @@ public final class BlitzerSettings extends Activity {
     private void buildCard(LinearLayout body) {
         heading(body, BlitzerDe.t("Was es zeigt", "What it shows"));
         blitzerSwitch(body, BlitzerDe.KEY_CHIP, BlitzerDe.t("Zeile mit dem Wichtigsten", "Line with what matters"),
-                BlitzerDe.t("Auf der Karte: Blitzer und Gefahren in Sicht (Sperrungen nur mit Route). Bei der Routenwahl: was auf der Route liegt, mit Stau-Verzögerung, und darunter die anderen Routen (✓ die mit den wenigsten Blitzern). In der Navigation: was als Nächstes kommt, darunter die nächsten zwei, Gefahren dicht hintereinander zusammengefasst, und die Abschnittskontrolle. Darunter, wie aktuell die Daten sind (farbiger Punkt, antippen: warum; stumm: wieder Ton); links Neuladen. Antippen: Schnellschalter (Pins, stumm, Ton, Ansage, Wächter), Infos zur Warnung, ausblenden, Liste der Route oder alles im Bild, suchen, melden, Einstellungen. Eine der kleinen Zeilen antippen: Details dazu. Lange drücken: 1 Stunde stumm (noch mal: wieder Ton)",
-                        "On the map: cameras and hazards in view (closures only with a route). Choosing a route: what lies on it, with the jams' delay, and below the other routes (✓ the one with the fewest cameras). Navigating: what comes next, the next two below it, hazards close together in one line, and section control. Below, how fresh the data is (a coloured dot, tap: why; muted: sound again); on the left, refresh. Tap: quick switches (pins, mute, chime, voice, guard), the warning's details, dismiss, the route's list or all in view, search, report, settings. Tap one of the small lines: its details. Long press: muted for 1 hour (again: sound back)"));
-        blitzerSwitch(body, BlitzerDe.KEY_CARD_MINI, BlitzerDe.t("Klein, wenn nichts los ist", "Small while nothing goes on"),
-                BlitzerDe.t("Auf der Karte nach 15 Sekunden Ruhe ein runder Knopf wie die von Maps: Symbol, Zahl, Punkt – auch, wenn über einer aufgezogenen Liste von Maps kein Platz ist; jede Warnung, Route oder Störung macht es wieder groß, ein Tipp auch",
-                        "On the map after 15 quiet seconds a round button like Maps' own: symbol, number, dot -- also when there is no room above a list of Maps' pulled up; any warning, route or problem makes it big again, so does a tap"));
+                BlitzerDe.t("Gezählt wird für eine Route: bei der Routenwahl, was auf der angetippten Route liegt (Blitzer nach Art, die Gefahren aus „Im Kästchen“, Stau-Verzögerung) – tippst du eine andere an, zählt es sofort für sie; „✓ Route frei“ erst, wenn sie ganz geladen ist. In der Navigation: was als Nächstes kommt, darunter die nächsten zwei, Gefahren dicht hintereinander zusammengefasst, und die Abschnittskontrolle. Daneben ein Punkt, wie aktuell die Daten sind: grün aktuell, blau lädt, gelb mit Sekunden: Limit von Blitzer.de, rot: offline (antippen: warum; stumm: wieder Ton); links Neuladen. Antippen: Schnellschalter (Pins, stumm, Ton, Ansage, Wächter), Infos zur Warnung, ausblenden, Liste der Route, suchen, melden, Einstellungen. Eine der kleinen Zeilen antippen: Details dazu. Lange drücken: 1 Stunde stumm (noch mal: wieder Ton)",
+                        "It counts for a route: choosing one, what lies on the route tapped (cameras by kind, the hazards from \"In the card\", the jams' delay) -- tap another and it counts for that one at once; \"✓ Route clear\" only once all of it is loaded. Navigating: what comes next, the next two below it, hazards close together in one line, and section control. Beside it a dot for how fresh the data is: green up to date, blue loading, amber with seconds: Blitzer.de's limit, red: offline (tap: why; muted: sound again); on the left, refresh. Tap: quick switches (pins, mute, chime, voice, guard), the warning's details, dismiss, the route's list, search, report, settings. Tap one of the small lines: its details. Long press: muted for 1 hour (again: sound back)"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD_STATUS_TEXT, BlitzerDe.t("Aktualität in Worten", "Freshness in words"),
+                BlitzerDe.t("Wie bisher eine Zeile unter der ersten: „aktuell“, „Stand 22:51“, „Limit, weiter in 4 min · 12 auf der Route gespeichert“. Aus: nur der Punkt, bei Wartezeit mit kleinen Sekunden",
+                        "As before, a line under the first: \"up to date\", \"as of 22:51\", \"limit, again in 4 min · 12 on the route, kept\". Off: the dot alone, with small seconds while it waits"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD_IN_VIEW, BlitzerDe.t("Ohne Route: Blitzer im Bild zählen", "Without a route: count the cameras in view"),
+                BlitzerDe.t("Wie bisher: auf der Karte die Blitzer und Gefahren in Sicht. Aus: ohne Route nur der kleine Knopf mit dem Punkt – gezählt wird für eine Route",
+                        "As before: on the map, the cameras and hazards in view. Off: without a route just the small button with the dot -- counting is for a route"));
+        blitzerSwitch(body, BlitzerDe.KEY_CARD_MINI, BlitzerDe.t("Klein, wenn nichts ansteht", "Small while there is nothing to tell"),
+                BlitzerDe.t("Ein Knopf so groß wie die von Maps rechts: ohne Route, auf einer Route ohne Blitzer (✓, sobald sie ganz geladen ist) und in der Navigation, wenn 5 km nichts kommt. Darauf der Punkt, bei Wartezeit die Sekunden. Was kommt, macht es von selbst groß; antippen öffnet es mit den Schnellschaltern",
+                        "A button as big as Maps' own on the right: without a route, on a route without cameras (✓ once it is all loaded) and navigating while nothing comes within 5 km. On it the dot, while waiting the seconds. Whatever comes makes it big by itself; a tap opens it with the quick switches"));
         note(body, BlitzerDe.t("Was im Kästchen erscheint, wenn es vor dir liegt, stellst du je Art ein: unter 📷 Blitzer und Polizei bzw. ⚠️ Gefahren → „🗂️ Im Kästchen“.",
                 "What shows in the card when it lies ahead is set per kind: under 📷 Cameras and police or ⚠️ Hazards → \"🗂️ In the card\"."));
         blitzerSwitch(body, BlitzerDe.KEY_CARD_BAND, BlitzerDe.t("Streifen der nächsten Kilometer", "Strip of the next kilometres"),
@@ -1462,8 +1469,9 @@ public final class BlitzerSettings extends Activity {
         blitzerAction(body, BlitzerDe.t("Blitzer auf der aktuellen Route", "Cameras on the current route"),
                 BlitzerDe.t("Liste mit Entfernung; antippen zeigt den Blitzer auf der Karte", "A list with distances; tap one to see it on the map"),
                 () -> BlitzerBanner.routeList(this));
-        blitzerSwitch(body, BlitzerDe.KEY_ALTERNATIVES, BlitzerDe.t("Blitzer pro Alternativroute", "Cameras per alternative route"),
-                BlitzerDe.t("Bei der Routenplanung: Anzahl je Route als Hinweis und im Kästchen", "When planning: the count of each route in a note and on the card"));
+        blitzerSwitch(body, BlitzerDe.KEY_ALTERNATIVES, BlitzerDe.t("Alternativrouten mitladen", "Load the alternative routes too"),
+                BlitzerDe.t("Bei der Routenplanung auch die anderen Routen laden: tippst du eine an, zählt das Kästchen sofort für sie, und ihre Pins sind schon da (ohne Zeile im Kästchen: Anzahl je Route als Hinweis)",
+                        "When planning, load the other routes too: tap one and the card counts for it at once, its pins already there (without the card's line: each route's count in a note)"));
         heading(body, BlitzerDe.t("Route einfärben", "Route colour"));
         if (BlitzerRoute.hooked()) {
             boolean own = BlitzerRoute.paintable();

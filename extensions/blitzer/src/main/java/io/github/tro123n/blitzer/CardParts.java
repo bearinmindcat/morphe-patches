@@ -507,14 +507,19 @@ final class CardParts {
     }
 
     /**
-     * The small card: a round button like Maps' own, with the symbol of what it counts, the number on a badge, and
-     * the freshness as a small dot.
+     * The small card: a button like Maps' own on the right (as big as they are), with Blitzer.de's symbol, at its upper
+     * right a green tick once the route is known clear -- or, while a download waits, the seconds until it tries again
+     * -- and at its lower right the freshness as a dot (sending out a slow ring while it loads).
      */
     static final class MiniFace extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         private final RectF rect = new RectF();
-        private int glyph = Icons.CAMERA_FIXED, count, dot, ink, badge, badgeInk, card, size;
+        private int glyph = Icons.CAMERA_FIXED, dot, cornerColor, ink, badge, badgeInk, card, size, tick;
+        private boolean check, wantPulse;
+        private String corner = "";
+        private float phase;
+        private ValueAnimator pulse;
 
         MiniFace(Context c, int size, Typeface face) {
             super(c);
@@ -524,20 +529,88 @@ final class CardParts {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
-        void setColors(int ink, int badge, int badgeInk, int card) {
+        void setSize(int px) {
+            if (px == size) return;
+            size = px;
+            requestLayout();
+            invalidate();
+        }
+
+        int size() {
+            return size;
+        }
+
+        /** [ink] the symbol; [badge], [badgeInk] the corner's pill; [tick] the tick's disc; [card] the card under it all. */
+        void setColors(int ink, int badge, int badgeInk, int card, int tick) {
             this.ink = ink;
             this.badge = badge;
             this.badgeInk = badgeInk;
             this.card = card;
+            this.tick = tick;
             invalidate();
         }
 
-        void set(int glyph, int count, int dot) {
-            if (glyph == this.glyph && count == this.count && dot == this.dot) return;
-            this.glyph = glyph;
-            this.count = count;
-            this.dot = dot;
+        /**
+         * [glyph] in the middle; [check] a green tick at the upper right, else [corner] (the seconds until the next try)
+         * on a pill of [cornerColor] there; [dot] the freshness's colour at the lower right (0: none), [pulsing] while
+         * it loads.
+         */
+        void set(int glyph, boolean check, String corner, int cornerColor, int dot, boolean pulsing) {
+            String c = corner == null ? "" : corner;
+            if (glyph != this.glyph || check != this.check || !c.equals(this.corner) || cornerColor != this.cornerColor || dot != this.dot) {
+                this.glyph = glyph;
+                this.check = check;
+                this.corner = c;
+                this.cornerColor = cornerColor;
+                this.dot = dot;
+                invalidate();
+            }
+            setPulsing(pulsing && dot != 0);
+        }
+
+        private void setPulsing(boolean on) {
+            if (on == wantPulse) return;
+            wantPulse = on;
+            if (on && isAttachedToWindow() && getVisibility() == VISIBLE) start();
+            else if (!on) stop();
+        }
+
+        private void start() {
+            if (pulse != null) return;
+            pulse = ValueAnimator.ofFloat(0f, 1f);
+            pulse.setDuration(1400);
+            pulse.setRepeatCount(ValueAnimator.INFINITE);
+            pulse.addUpdateListener(an -> {
+                phase = (Float) an.getAnimatedValue();
+                invalidate();
+            });
+            pulse.start();
+        }
+
+        private void stop() {
+            if (pulse != null) pulse.cancel();
+            pulse = null;
+            phase = 0f;
             invalidate();
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changed, int visibility) {
+            super.onVisibilityChanged(changed, visibility);
+            if (visibility == VISIBLE && wantPulse && isShown()) start();
+            else if (visibility != VISIBLE) stop();
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (wantPulse) start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stop();
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -552,26 +625,35 @@ final class CardParts {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
             Glyph.draw(c, glyph, cx, cy, s * 0.46f, ink);
             float edge = Math.max(1.5f, s * 0.035f);
-            if (count > 0) {
-                String n = count > 99 ? "99+" : String.valueOf(count);
-                text.setTextSize(s * 0.22f);
-                float r = s * 0.15f, tw = text.measureText(n);
-                float bx = cx + s * 0.2f, by = cy - s * 0.2f;
+            paint.setStyle(Paint.Style.FILL);
+            if (check) {
+                float r = s * 0.15f, bx = cx + s * 0.21f, by = cy - s * 0.21f;
+                paint.setColor(card);
+                c.drawCircle(bx, by, r + edge, paint);
+                paint.setColor(tick);
+                c.drawCircle(bx, by, r, paint);
+                Glyph.draw(c, Icons.CHECK, bx, by, r * 1.5f, Look.on(tick));
+            } else if (!corner.isEmpty()) {
+                text.setTextSize(s * 0.2f);
+                float r = s * 0.14f, tw = text.measureText(corner);
                 float half = Math.max(r, tw / 2f + s * 0.06f);
-                paint.setStyle(Paint.Style.FILL);
+                float bx = Math.min(getWidth() - half - edge, cx + s * 0.2f), by = cy - s * 0.24f;
                 paint.setColor(card);
                 rect.set(bx - half - edge, by - r - edge, bx + half + edge, by + r + edge);
                 c.drawRoundRect(rect, r + edge, r + edge, paint);
-                paint.setColor(badge);
+                paint.setColor(cornerColor != 0 ? cornerColor : badge);
                 rect.set(bx - half, by - r, bx + half, by + r);
                 c.drawRoundRect(rect, r, r, paint);
-                text.setColor(badgeInk);
+                text.setColor(Look.on(cornerColor != 0 ? cornerColor : badge));
                 Paint.FontMetrics m = text.getFontMetrics();
-                c.drawText(n, bx, by - (m.ascent + m.descent) / 2f, text);
+                c.drawText(corner, bx, by - (m.ascent + m.descent) / 2f, text);
             }
             if (dot != 0) {
-                float r = s * 0.075f, bx = cx + s * 0.2f, by = cy + s * 0.2f;
-                paint.setStyle(Paint.Style.FILL);
+                float r = s * 0.075f, bx = cx + s * 0.21f, by = cy + s * 0.21f;
+                if (pulse != null) {
+                    paint.setColor(Look.alpha(dot, (1f - phase) * 0.45f));
+                    c.drawCircle(bx, by, r + s * 0.12f * phase, paint);
+                }
                 paint.setColor(card);
                 c.drawCircle(bx, by, r + edge, paint);
                 paint.setColor(dot);

@@ -295,18 +295,31 @@ final class NavPins {
         final double lat, lng;
         final String text;
         final int color, rank;
+        /** As in the card: its symbol (Icons; -1: none, the classic pin then), its disc's colour, its limit (0: none). */
+        final int glyph, disc, limit;
+        /** On your route ahead but for the other carriageway (as the card leaves it out): drawn faint. */
+        boolean away;
         /** What it is: a Blitzer.de camera or hazard, or one of Waze's alerts (a tap shows its details). */
         final Object what;
         /** A camera or police of any kind (Blitzer.de's or Waze's): drawn larger (CAMERA_SCALE). */
         final boolean camera;
 
-        Cand(double lat, double lng, String text, int color, int rank, Object what) {
+        Cand(double lat, double lng, String text, int color, int rank, Object what, int glyph, int disc, int limit) {
             this.lat = lat; this.lng = lng; this.text = text; this.color = color; this.rank = rank; this.what = what;
+            this.glyph = glyph; this.disc = disc; this.limit = limit;
             camera = what instanceof BlitzerDe.Cam ? !((BlitzerDe.Cam) what).hazard()
                     : what instanceof WazeAlerts.Alert && (((WazeAlerts.Alert) what).kind == WazeAlerts.POLICE
                     || ((WazeAlerts.Alert) what).kind == WazeAlerts.CAMERA);
         }
     }
+
+    /**
+     * How the pins look while navigating: 0 as in the card (its symbol on a disc in its kind's colour, the limit as a
+     * small road sign beside it -- the card and the map alike), 1 as before (a ring in a colour, the limit or emoji in it).
+     */
+    static volatile int LOOK;
+    /** Whether the card looks dark now (BlitzerBanner): the discs in the card's shades for it. */
+    static volatile boolean dark;
 
     private static volatile List<Cand> candidates = Collections.emptyList();
     /** The closures' stretches near the view: lat, lng, lat, lng ... each. */
@@ -317,8 +330,22 @@ final class NavPins {
     private static List<Cand> candidates() {
         List<Cand> out = new ArrayList<>();
         try {
+            boolean dk = dark;
+            // The route ahead, for what the card leaves out as being for the other carriageway: faint on the map too.
+            BlitzerDe.Route r = BlitzerDe.routeLive() ? BlitzerDe.route() : null;
+            double from = r == null ? 0 : Math.max(0, BlitzerWarn.progressOn(r));
+            boolean sides = r != null && Direction.active();
             for (BlitzerDe.Cam c : BlitzerDe.mapCams()) {
-                out.add(new Cand(c.lat, c.lng, BlitzerDe.pinSymbol(c), BlitzerDe.pinColor(c), c.hazard() ? 1 : 3, c));
+                int glyph = CardBrain.glyphOf(c);
+                int disc = Look.categoryColor(CardBrain.category(glyph), dk);
+                int limit = !c.hazard() && c.vmax > 0 ? c.vmax : 0;
+                Cand k = new Cand(c.lat, c.lng, BlitzerDe.pinSymbol(c), BlitzerDe.pinColor(c), c.hazard() ? 1 : 3, c, glyph, disc, limit);
+                if (sides && !c.hazard()) {
+                    Double along = r.along.get(c.id);
+                    if (along != null && along >= from && along - from < 8000
+                            && Direction.otherSide(c, BlitzerWarn.bearingAt(r, along))) k.away = true;
+                }
+                out.add(k);
             }
         } catch (Throwable t) {
             // The lists changed while read: the last ones stay a second longer.
@@ -328,7 +355,8 @@ final class NavPins {
             if (WazeAlerts.MAP) {
                 for (WazeAlerts.Alert a : WazeAlerts.current()) {
                     if (BlitzerDe.ON && BlitzerDe.blitzerFor(a.lat, a.lng, a.kind) != null) continue;
-                    out.add(new Cand(a.lat, a.lng, WazeAlerts.emoji(a), 0xFF1A73E8, 2, a));
+                    String e = WazeAlerts.emoji(a);
+                    out.add(new Cand(a.lat, a.lng, e, 0xFF1A73E8, 2, a, CardBrain.glyphOf(e), CardBrain.WAZE_BLUE, 0));
                 }
             }
         } catch (Throwable ignored) {
@@ -527,7 +555,8 @@ final class NavPins {
         });
         float[] fx = new float[Math.min(n, MAX_DRAWN)], fy = new float[fx.length], fs = new float[fx.length];
         String[] text = new String[fx.length];
-        int[] color = new int[fx.length];
+        int[] color = new int[fx.length], glyph = new int[fx.length], disc = new int[fx.length], limit = new int[fx.length];
+        boolean[] away = new boolean[fx.length];
         Object[] what = new Object[fx.length];
         int m = 0;
         float base = BADGE_DP * d;
@@ -546,7 +575,8 @@ final class NavPins {
                 if (dx * dx + dy * dy < g * g) { free = false; break; }
             }
             if (!free) continue;
-            fx[m] = x; fy[m] = y; fs[m] = s; text[m] = c.text; color[m] = c.color; what[m] = c.what; m++;
+            fx[m] = x; fy[m] = y; fs[m] = s; text[m] = c.text; color[m] = c.color; what[m] = c.what;
+            glyph[m] = c.glyph; disc[m] = c.disc; limit[m] = c.limit; away[m] = c.away; m++;
         }
         // Far (small y) first, so the near ones lie on top.
         Integer[] draw = new Integer[m];
@@ -557,6 +587,7 @@ final class NavPins {
         for (int i = 0; i < m; i++) {
             int j = draw[i];
             f.x[i] = fx[j]; f.y[i] = fy[j]; f.s[i] = fs[j]; f.text[i] = text[j]; f.color[i] = color[j]; f.what[i] = what[j];
+            f.glyph[i] = glyph[j]; f.disc[i] = disc[j]; f.limit[i] = limit[j]; f.away[i] = away[j];
         }
         frame = f;
         invalidateHost();
@@ -567,7 +598,8 @@ final class NavPins {
         final int n, segs;
         final float[] x, y, s, seg;
         final String[] text;
-        final int[] color;
+        final int[] color, glyph, disc, limit;
+        final boolean[] away;
         final Object[] what;
 
         Frame(int n, float[] seg, int segs) {
@@ -575,6 +607,10 @@ final class NavPins {
             x = new float[n]; y = new float[n]; s = new float[n];
             text = new String[n];
             color = new int[n];
+            glyph = new int[n];
+            disc = new int[n];
+            limit = new int[n];
+            away = new boolean[n];
             what = new Object[n];
             this.seg = seg;
             this.segs = segs;
@@ -689,13 +725,15 @@ final class NavPins {
                 canvas.drawLines(f.seg, 0, f.segs * 4, edge);
                 canvas.drawLines(f.seg, 0, f.segs * 4, line);
             }
+            boolean card = LOOK == 0;
             for (int i = 0; i < f.n; i++) {
-                Badge b = badge(f.text[i], f.color[i]);
+                Badge b = card && f.glyph[i] >= 0 ? cardBadge(f.glyph[i], f.disc[i], f.limit[i]) : badge(f.text[i], f.color[i]);
                 if (b == null) continue;
                 float s = f.s[i];
                 float w = b.bitmap.getWidth() * s, h = b.bitmap.getHeight() * s;
                 float tip = b.tip * s;
                 dst.set(f.x[i] - w / 2, f.y[i] - tip, f.x[i] + w / 2, f.y[i] - tip + h);
+                paint.setAlpha(f.away[i] ? 110 : 255);
                 canvas.drawBitmap(b.bitmap, null, dst, paint);
             }
         }
@@ -706,6 +744,18 @@ final class NavPins {
             if (b == null) {
                 if (badges.size() > 96) badges.clear();
                 b = Badge.make(text == null ? "" : text, color, density);
+                badges.put(key, b);
+            }
+            return b;
+        }
+
+        /** The card's look: [glyph] on a disc of [disc], with [limit] (above 0) as a small road sign beside it. */
+        private Badge cardBadge(int glyph, int disc, int limit) {
+            String key = "c" + glyph + "|" + disc + "|" + limit;
+            Badge b = badges.get(key);
+            if (b == null) {
+                if (badges.size() > 96) badges.clear();
+                b = Badge.card(glyph, disc, limit, density);
                 badges.put(key, b);
             }
             return b;
@@ -761,6 +811,59 @@ final class NavPins {
             }
             Paint.FontMetrics fm = t.getFontMetrics();
             c.drawText(text, cx, cy - (fm.ascent + fm.descent) / 2, t);
+            return new Badge(bm, cy + r + point);
+        }
+
+        /**
+         * As the card draws it: the symbol on a disc in its kind's colour, edged white, with a short point below (its tip
+         * on the place, the head where the classic one's is); the limit as a round road sign at its upper right.
+         */
+        static Badge card(int glyph, int disc, int limit, float d) {
+            float size = BADGE_DP * d, rim = 2.2f * d, point = 7 * d, pad = 3 * d;
+            float r = size / 2f, sign = limit > 0 ? size * 0.7f : 0f;
+            // The sign's middle: up and to the right of the head's, overlapping its edge.
+            float sx = r * 0.86f, sy = -r * 0.62f;
+            float half = Math.max(r, limit > 0 ? sx + sign / 2f : 0f) + pad;
+            float top = Math.max(r, limit > 0 ? -sy + sign / 2f : 0f) + pad;
+            int w = Math.round(2 * half), h = Math.round(top + r + point + pad);
+            Bitmap bm = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(bm);
+            float cx = w / 2f, cy = top;
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            // The white edge and the point, with a soft shadow, then the disc and the symbol on it.
+            Path tail = new Path();
+            tail.moveTo(cx - 5.5f * d, cy + r - 4 * d);
+            tail.lineTo(cx + 5.5f * d, cy + r - 4 * d);
+            tail.lineTo(cx, cy + r + point);
+            tail.close();
+            p.setColor(0xFFFFFFFF);
+            p.setShadowLayer(2.2f * d, 0, 0.9f * d, 0x66000000);
+            c.drawPath(tail, p);
+            c.drawCircle(cx, cy, r, p);
+            p.clearShadowLayer();
+            Glyph.chip(c, glyph, cx, cy, 2 * (r - rim), disc);
+            if (limit > 0) {
+                float x = cx + sx, y = cy + sy, sr = sign / 2f;
+                p.setColor(0xFFFFFFFF);
+                p.setShadowLayer(1.6f * d, 0, 0.6f * d, 0x55000000);
+                c.drawCircle(x, y, sr, p);
+                p.clearShadowLayer();
+                float ring = sign * 0.12f;
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(ring);
+                p.setColor(0xFFD93025);
+                c.drawCircle(x, y, sr - ring / 2f, p);
+                p.setStyle(Paint.Style.FILL);
+                Paint t = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+                t.setTextAlign(Paint.Align.CENTER);
+                t.setTypeface(Typeface.DEFAULT_BOLD);
+                t.setColor(0xFF1F1F1F);
+                String n = String.valueOf(limit);
+                float ts = sign * (n.length() >= 3 ? 0.36f : 0.46f);
+                t.setTextSize(ts);
+                Paint.FontMetrics fm = t.getFontMetrics();
+                c.drawText(n, x, y - (fm.ascent + fm.descent) / 2, t);
+            }
             return new Badge(bm, cy + r + point);
         }
     }

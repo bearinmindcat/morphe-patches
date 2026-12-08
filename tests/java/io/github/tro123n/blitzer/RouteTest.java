@@ -25,6 +25,13 @@ public class RouteTest {
         DownloadTest.check("route summary: 1 camera, 1 closure: " + java.util.Arrays.toString(sum), sum[0] == 1 && sum[1] == 1);
         int[] later = BlitzerDe.routeSummary(r, 21_000);
         DownloadTest.check("route summary past the closure: nothing: " + java.util.Arrays.toString(later), later[0] == 0 && later[1] == 0);
+        DownloadTest.check("route summary: the camera is a mobile one, no fixed", sum.length == 6 && sum[5] == 0);
+        double known = BlitzerDe.routeChecked(r, 0);
+        DownloadTest.check("route known whole to its end: " + known, Double.isInfinite(known));
+        final long[][] fresh = new long[1][];
+        DownloadTest.main(() -> fresh[0] = BlitzerDe.cardFreshness(true, false));
+        DownloadTest.check("the card: the route all loaded, fresh: " + java.util.Arrays.toString(fresh[0]),
+                BlitzerDe.green(fresh[0], System.currentTimeMillis()));
         long routeBoxes = DownloadTest.URLS.stream().filter(u -> u.contains("type=0,1,2,3,4,5,6,7,ts,20")).count();
         DownloadTest.check("route checked for what comes and goes: " + routeBoxes + " live requests of " + DownloadTest.URLS.size(), routeBoxes >= 5);
         // Blitzer.de says "too many requests": waits, says so, and goes on later.
@@ -34,6 +41,19 @@ public class RouteTest {
         final String[] line1 = new String[1];
         DownloadTest.main(() -> line1[0] = BlitzerDe.loadLine());
         DownloadTest.check("429: button says offline/limit: " + line1[0], line1[0] != null && (line1[0].startsWith("⚠️") || line1[0].startsWith("⏸")));
+        // The card, choosing this route meanwhile: all of it is there and fresh -- the limit holds back nothing of it.
+        final long[][] during = new long[1][];
+        DownloadTest.main(() -> during[0] = BlitzerDe.cardFreshness(true, false));
+        DownloadTest.check("429: the card's route still all there, green: " + java.util.Arrays.toString(during[0]),
+                BlitzerDe.green(during[0], System.currentTimeMillis()));
+        // A route never loaded: neither "Route frei" nor green.
+        double[] far = new double[]{48.10, 11.50, 48.12, 11.60, 48.14, 11.70};
+        BlitzerDe.Route none = new BlitzerDe.Route(far, BlitzerDe.cumulative(far), new HashMap<>(), new HashMap<>(), new HashMap<>());
+        DownloadTest.check("a route not loaded is not known clear: " + BlitzerDe.routeChecked(none, 0), BlitzerDe.routeChecked(none, 0) == 0);
+        final long[][] unknown = new long[1][];
+        DownloadTest.main(() -> unknown[0] = BlitzerDe.routeFreshness(none, 0, true));
+        DownloadTest.check("a route not loaded is not fresh: " + java.util.Arrays.toString(unknown[0]),
+                !BlitzerDe.green(unknown[0], System.currentTimeMillis()));
         System.out.println(DownloadTest.fails == 0 ? "ALL PASSED" : DownloadTest.fails + " FAILED");
         System.exit(DownloadTest.fails == 0 ? 0 : 1);
     }

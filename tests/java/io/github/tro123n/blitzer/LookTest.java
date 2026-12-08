@@ -143,6 +143,13 @@ public class LookTest {
         check("quiet: under 3 km, in full again", !CardBrain.quiet(true, 2900));
         check("quiet: nothing at all ahead", CardBrain.quiet(false, -1) && CardBrain.quiet(true, -1));
         check("clear for 12 km (rounded down), at least 1", CardBrain.clearFor(12_900).equals("Frei für 12 km") && CardBrain.clearFor(500).equals("Frei für 1 km"));
+        check("wait: 36 s, 99 s, then minutes rounded up, nothing left",
+                CardBrain.waitShort(35_200).equals("36 s") && CardBrain.waitShort(99_000).equals("99 s")
+                        && CardBrain.waitShort(181_000).equals("4 min") && CardBrain.waitShort(0).isEmpty() && CardBrain.waitShort(-5).isEmpty());
+        String counts = CardBrain.routeCounts(new int[]{3, 1, 0, 2, 420, 1}, false, "📷", "🚨", " ");
+        check("route counts: fixed and mobile apart, closures, hazards, the delay: " + counts, counts.equals("📷 1 🚨 2 ⛔ 1 ⚠️ 2 +7 Min."));
+        check("route counts by kind: all cameras as one", CardBrain.routeCounts(new int[]{4, 0, 0, 0, 0, 2}, true, "📷", "🚨", " ").equals(CardBrain.CAMS + " 4"));
+        check("route counts: nothing on it", !CardBrain.anything(new int[]{0, 0, 0, 0, 900, 0}) && CardBrain.anything(new int[]{0, 0, 1, 0, 0, 0}));
 
         // ---- the strip ----
         check("strip: one at 300 m: 2 km", CardBrain.bandScale(new double[]{300}) == 2000);

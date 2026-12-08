@@ -32,7 +32,7 @@ final class CardBrain {
             Icons.LIST, Icons.SEARCH, Icons.SETTINGS, Icons.PIN, Icons.BELL_OFF, Icons.VOLUME, Icons.VOICE, Icons.VIBRATE, Icons.NEW,
             Icons.CAR, Icons.CAMERA_FIXED, Icons.REFRESH};
     /** A symbol's own colour where it has one whatever the text's (Waze's blue dot); 0: the text's colour. */
-    private static final int WAZE_BLUE = 0xFF33CCFF;
+    static final int WAZE_BLUE = 0xFF33CCFF;
 
     /** The symbol drawn for [emoji] (a whole emoji, its U+FE0F or not); -1 for one the card has no symbol for. */
     static int glyphOf(String emoji) {
@@ -144,6 +144,43 @@ final class CardBrain {
         if (minutes < 60) return BlitzerDe.f("%s Min.", "%s min", Math.max(1, minutes));
         long h = minutes / 60, m = minutes % 60;
         return m == 0 ? BlitzerDe.f("%s Std.", "%s h", h) : BlitzerDe.f("%s Std. %s Min.", "%s h %s min", h, m);
+    }
+
+    /**
+     * The seconds until the next try, small beside the card's dot: "36 s" up to 99 seconds, then whole minutes
+     * rounded up ("4 min"); "" for none left.
+     */
+    static String waitShort(long ms) {
+        if (ms <= 0) return "";
+        long s = (ms + 999) / 1000;
+        if (s < 100) return s + " s";
+        return BlitzerDe.f("%s min", "%s min", (s + 59) / 60);
+    }
+
+    /**
+     * A route's line in the card, from its summary (BlitzerDe.routeSummary: cameras, closures, roadworks, other
+     * hazards, the jams' delay in seconds, the fixed cameras among them): the cameras by kind as on the map --
+     * [fixed]/[mobile] symbols, or all of them as one ([byKind]: the map's symbols are per kind) --, the hazards there
+     * are, the delay. Parts apart by [sep].
+     */
+    static String routeCounts(int[] n, boolean byKind, String fixed, String mobile, String sep) {
+        StringBuilder s = new StringBuilder();
+        if (byKind) {
+            s.append(CAMS).append(' ').append(n[0]);
+        } else {
+            int f = n.length > 5 ? Math.max(0, Math.min(n[0], n[5])) : 0;
+            s.append(fixed).append(' ').append(f).append(sep).append(mobile).append(' ').append(n[0] - f);
+        }
+        if (n[1] > 0) s.append(sep).append("⛔ ").append(n[1]);
+        if (n[2] > 0) s.append(sep).append("🚧 ").append(n[2]);
+        if (n[3] > 0) s.append(sep).append("⚠️ ").append(n[3]);
+        if (n[4] >= 60) s.append(sep).append("+").append(Math.round(n[4] / 60.0)).append(BlitzerDe.t(" Min.", " min"));
+        return s.toString();
+    }
+
+    /** Whether a route's summary has anything on it at all: cameras or hazards. */
+    static boolean anything(int[] n) {
+        return n[0] + n[1] + n[2] + n[3] > 0;
     }
 
     // ---- the quiet drive --------------------------------------------------------------------------

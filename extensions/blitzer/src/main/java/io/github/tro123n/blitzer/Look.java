@@ -71,8 +71,62 @@ final class Look {
             0xFFF2B8B5, 0xFF601410, 0xFF8C1D18, 0xFFF9DEDC,
             0xFFFDD663});
 
+    /**
+     * Maps' dark colours with bearinmind's "black theme" on (its own patch in the same Maps): what is dark grey there is
+     * black -- the search bar, the buttons -- so the card is black too, its buttons a shade lifted, as Maps' are then.
+     */
+    static final Palette BLACK = new Palette(true, new int[]{
+            0xFF000000, 0xFF1C1C1C, 0xFF2A2A2A,
+            0xFFE3E3E3, 0xFFC4C7C5, 0xFF8E918F, 0xFF3A3A3A,
+            0xFFA8C7FA, 0xFF062E6F, 0xFF0842A0, 0xFFD3E3FD,
+            0xFF004A77, 0xFFC2E7FF,
+            0xFF6DD58C, 0xFF0F5223, 0xFFC4EED0,
+            0xFFF2B8B5, 0xFF601410, 0xFF8C1D18, 0xFFF9DEDC,
+            0xFFFDD663});
+
     static Palette of(boolean dark) {
-        return dark ? DARK : LIGHT;
+        return dark ? (mapsBlack() ? BLACK : DARK) : LIGHT;
+    }
+
+    // ---- as bearinmind's patch shapes Maps -----------------------------------------------------------
+
+    /** Its corner radius for everything with "rectangle shapes" on (Shapes.RADIUS_DP there). */
+    static final float RECT_DP = 8f;
+    private static long shapesAt = -60_000;
+    private static boolean rect, black;
+
+    /**
+     * Whether bearinmind's patch (bundled into the same Maps) has "rectangle shapes" on: Maps' buttons and cards then
+     * have small corners, and the card has them too. Read from its own switch (by name, so nothing breaks when it is
+     * not there or changes), at most every few seconds.
+     */
+    static boolean mapsRect() {
+        shapes();
+        return rect;
+    }
+
+    /** Whether bearinmind's "black theme" is on: Maps' dark greys are black then (BLACK). */
+    static boolean mapsBlack() {
+        shapes();
+        return black;
+    }
+
+    private static void shapes() {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - shapesAt < 5000) return;
+        shapesAt = now;
+        try {
+            Class<?> c = Class.forName("org.ungoogled.ui.Shapes");
+            rect = c.getField("RECT").getBoolean(null);
+            black = c.getField("BLACK").getBoolean(null);
+        } catch (Throwable t) {
+            rect = black = false;
+        }
+    }
+
+    /** A corner of [dp] as Maps has it now: bearinmind's small one with its rectangle shapes, else [dp]. */
+    static float cornerDp(float dp) {
+        return mapsRect() ? Math.min(dp, RECT_DP) : dp;
     }
 
     // ---- what a symbol stands for, in Google's colours -------------------------------------------

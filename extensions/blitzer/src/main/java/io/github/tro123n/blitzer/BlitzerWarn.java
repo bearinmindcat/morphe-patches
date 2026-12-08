@@ -554,7 +554,21 @@ final class BlitzerWarn {
                 offFixes[i]++;
             }
         }
-        if (on == 0) return null;   // off every route: the heading decides
+        if (on == 0) {
+            // Off every route still counted, yet on one set aside: Maps guides along that one after all (an answer's
+            // first route is not always the one driven) -- it is yours again, and the card counts what lies on it.
+            for (int i = 0; i < n; i++) {
+                if (!left[i]) continue;
+                double p = position(routes.get(i), l, at[i]);
+                if (p < 0) continue;
+                left[i] = false;
+                here[i] = at[i] = p;
+                offFixes[i] = 0;
+                on++;
+            }
+            if (on == 0) return null;   // off every route: the heading decides
+            if (Trace.on()) Trace.event("route: on another of the routes offered, counted as yours");
+        }
         // A route you are off three fixes in a row, while on another, is not yours.
         for (int i = 0; i < n; i++) if (!left[i] && here[i] < 0 && offFixes[i] >= 3) left[i] = true;
         List<Integer> mine = new java.util.ArrayList<>();

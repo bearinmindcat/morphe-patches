@@ -119,6 +119,14 @@ public final class BlitzerDe {
      * contradict another (norm). Default: cameras and police all three, hazards on the map and in the card only.
      */
     static final String KEY_CARD_KINDS = "blitzer_card_kinds", KEY_CARD_HAZARDS = "blitzer_card_hazards", KEY_WARN_HAZARDS = "blitzer_warn_hazards";
+    /**
+     * The card's freshness in words as before ("Limit, weiter in 4 min · 12 im Bild gespeichert") instead of its dot
+     * alone; on the map without a route the cameras in view counted, as before; the pins' look while navigating
+     * (NavPins.LOOK). All three off (0) unless chosen: the card says what matters for a route, in a dot.
+     */
+    static final String KEY_CARD_STATUS_TEXT = "blitzer_card_status_text", KEY_CARD_IN_VIEW = "blitzer_card_in_view",
+            KEY_NAV_PIN_LOOK = "blitzer_nav_pin_look";
+    static volatile boolean CARD_STATUS_TEXT, CARD_IN_VIEW;
     static int CLOSURE_REACH, HAZARD_REACH;
     static final int[] SPEEDING_TOLERANCE = {-1, 0, 5, 10, 15, 20};
     static final int[] SECOND_METRES = {0, 100, 200, 300};
@@ -216,6 +224,11 @@ public final class BlitzerDe {
     /** Which messenger a report goes to Blitzer.de's traffic desk through (0: ask each time, with both buttons). */
     static String[] reportChannelLabels() {
         return new String[]{t("Jedes Mal fragen", "Ask each time"), t("WhatsApp", "WhatsApp"), t("Telegram", "Telegram")};
+    }
+
+    static String[] navPinLookLabels() {
+        return new String[]{t("Wie im Kästchen: Symbol und Tempolimit", "As in the card: symbol and speed limit"),
+                t("Wie bisher: Ring mit Zahl", "As before: a ring with the number")};
     }
 
     static String[] navCamSizeLabels() {
@@ -659,6 +672,9 @@ public final class BlitzerDe {
         CHIP_NAV_Y = p.getFloat(KEY_CHIP_NAV_Y, -1);
         CARD_MINI = pref(c, KEY_CARD_MINI);
         CARD_BAND = pref(c, KEY_CARD_BAND);
+        CARD_STATUS_TEXT = p.getBoolean(KEY_CARD_STATUS_TEXT, false);
+        CARD_IN_VIEW = p.getBoolean(KEY_CARD_IN_VIEW, false);
+        NavPins.LOOK = choice(c, KEY_NAV_PIN_LOOK, 2, 0);
         Notices.NO_LEZ = pref(c, Notices.KEY_NO_LEZ);
         CARD_QUIET = pref(c, KEY_CARD_QUIET);
         HAZARD_NOWARN = p.getInt(KEY_HAZARD_NOWARN, 0);
@@ -813,6 +829,15 @@ public final class BlitzerDe {
     static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService NET = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "blitzer-blitzer");
+        t.setDaemon(true);
+        return t;
+    });
+    /**
+     * A new route (another one tapped, a navigation's answer) matched against what is loaded on a thread of its own: on
+     * the network thread it waited behind the whole queue of downloads, and the card counted the old route for seconds.
+     */
+    private static final ExecutorService ROUTE_WORK = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "blitzer-route");
         t.setDaemon(true);
         return t;
     });
@@ -1066,7 +1091,10 @@ public final class BlitzerDe {
         alternativeCounts = null;
         routeTiles = new ArrayList<>(keys);
         routeAt = System.currentTimeMillis();
-        NET.execute(BlitzerDe::rematchRoute);
+        ROUTE_WORK.execute(() -> {
+            rematchRoute();
+            BlitzerBanner.routeChanged();   // the card counts the new route at once
+        });
         lastPump = 0;   // the new route's stretches are asked for now
         pump();
     }
@@ -1115,7 +1143,7 @@ public final class BlitzerDe {
         routeLine = null;
         alternatives = Collections.emptyList();
         alternativeCounts = null;
-        NET.execute(BlitzerDe::rematchRoute);
+        ROUTE_WORK.execute(BlitzerDe::rematchRoute);
         BlitzerWarn.clear();
         redraw();
     }
@@ -1125,8 +1153,9 @@ public final class BlitzerDe {
         double pLat = line[0], pLng = line[1];
         for (int i = 0; i + 1 < line.length && keys.size() < max; i += 2) {
             double lat = line[i], lng = line[i + 1];
-            // A long straight stretch can skip a square: fill the gap in steps of 0.1 degrees.
-            int steps = (int) Math.ceil(Math.max(Math.abs(lat - pLat), Math.abs(lng - pLng)) / 0.1);
+            // A long straight stretch can skip a square (or cut a corner of one): fill the gap in steps of 0.02 degrees,
+            // so that every point of the line lies in a square of the corridor -- what the card's "Route frei" goes by.
+            int steps = (int) Math.ceil(Math.max(Math.abs(lat - pLat), Math.abs(lng - pLng)) / 0.02);
             for (int s = 1; s <= steps; s++) {
                 double f = (double) s / steps;
                 around(keys, pLat + (lat - pLat) * f, pLng + (lng - pLng) * f);
@@ -3454,6 +3483,33 @@ public final class BlitzerDe {
         return listOn(r, BlitzerWarn.progressOn(r));
     }
 
+    /**
+     * For the log, when the card calls the route clear: what lies on it ahead all the same, and why the card leaves each
+     * out -- not a kind for the card, the other carriageway, muted, dismissed, or not applying then. "" for nothing.
+     */
+    static String clearWhy() {
+        Route r = route();
+        if (r == null) return "no route";
+        double from = Math.max(0, BlitzerWarn.progressOn(r));
+        int all = 0, kind = 0, side = 0, quiet = 0, gone = 0, later = 0;
+        for (Map.Entry<Long, Double> e : r.along.entrySet()) {
+            Cam cam = r.cams.get(e.getKey());
+            if (cam == null) continue;
+            double d = e.getValue() - from;
+            if (d < 0) continue;
+            all++;
+            if (cam.hazard() ? !shownKind(cam) || !appliesWhenThere(cam, d) : !shown(cam)) later++;
+            else if (Direction.active() && d < 8000 && Direction.otherSide(cam, BlitzerWarn.bearingAt(r, e.getValue()))) side++;
+            else if (!cardKind(cam)) kind++;
+            else if (BlitzerWarn.muted(cam)) quiet++;
+            else if (BlitzerWarn.dismissed(cam)) gone++;
+        }
+        if (all == 0) return "";
+        int i = ROUTES.indexOf(r);
+        return all + " ahead on route " + (i + 1) + "/" + ROUTES.size() + " from " + Math.round(from) + " m: not shown or not then " + later
+                + ", other side " + side + ", not a card kind " + kind + ", muted " + quiet + ", dismissed " + gone;
+    }
+
     /** The drive mode's way ahead (Drive): what lies on it ahead of you, nearest first ({cam, metres}). */
     static List<Object[]> driveList() {
         Route r = Drive.route();
@@ -3486,9 +3542,9 @@ public final class BlitzerDe {
         return routeSummary(r, from, false);
     }
 
-    /** As above; [card]: only the kinds the card shows ("Im Kästchen"), as the card counts them. */
+    /** As above; [card]: only the kinds the card shows ("Im Kästchen"), as the card counts them. [5]: the fixed cameras of [0]. */
     static int[] routeSummary(Route r, double from, boolean card) {
-        int[] n = new int[5];
+        int[] n = new int[6];
         if (r == null) return n;
         Set<Long> spots = new HashSet<>();
         for (Map.Entry<Long, Double> e : r.along.entrySet()) {
@@ -3500,7 +3556,10 @@ public final class BlitzerDe {
             if (Direction.active() && d < 8000 && Direction.otherSide(cam, BlitzerWarn.bearingAt(r, e.getValue()))) continue;
             if (card && (!cardKind(cam) || BlitzerWarn.muted(cam))) continue;
             if (!cam.hazard()) {
-                if (shown(cam)) n[0]++;
+                if (shown(cam)) {
+                    n[0]++;
+                    if (fixed(cam)) n[5]++;
+                }
                 continue;
             }
             if (!shownKind(cam) || !appliesWhenThere(cam, d) || repeated(cam, spots)) continue;
@@ -4241,7 +4300,16 @@ public final class BlitzerDe {
             double dLat = 0.02, dLng = 0.02 / Math.max(0.3, Math.cos(Math.toRadians(gpsLat)));
             boxes.add(new double[]{gpsLat - dLat, gpsLng - dLng, gpsLat + dLat, gpsLng + dLng});
         }
+        // With a route, its next 15 km as well: what the card's dot and its "Route frei" go by then.
+        Route r = routeLive() ? route() : null;
+        List<double[]> ahead = new ArrayList<>();
+        if (r != null) {
+            double at = Math.max(0, BlitzerWarn.progressOn(r));
+            ahead = routeBoxes(r.line, r.cum, at, at + NEAR_M, 3_000);
+        }
         for (double[] b : boxes) expire(b);
+        for (double[] b : ahead) expire(b);
+        if (!ahead.isEmpty()) lastPump = 0;
         // Farther out than a city the view is not asked for by itself (only its whole squares, slowly): the tap asks
         // for what comes and goes in it now, two levels of quarters deep (Blitzer.de's groups left beyond that are added
         // as they come) -- quick enough to be done in half a minute, and what the check below waits for.
@@ -4342,13 +4410,22 @@ public final class BlitzerDe {
      * Blitzer.de still grouped points (or a part was never answered); FRESH_OFFLINE / FRESH_LIMIT with the next try.
      */
     static long[] freshness() {
+        return freshnessOf(false, false);
+    }
+
+    /**
+     * As freshness(); [anyway]: what is loaded is looked at also while a retry waits (offline, the limit) -- for the
+     * card, which tells "aktuell" truthfully then too: nothing missing for what you see, the limit does not matter.
+     * [aroundYou]: what is around you rather than what the map shows (navigating: the map may be moved elsewhere).
+     */
+    private static long[] freshnessOf(boolean anyway, boolean aroundYou) {
         if (!ON) return new long[]{FRESH_NONE, 0};
         long now = System.currentTimeMillis();
-        if (retryAt > now) {
+        if (retryAt > now && !anyway) {
             boolean limit = budgetPause || (lastError != null && lastError.startsWith("HTTP 429"));
             return new long[]{limit ? FRESH_LIMIT : FRESH_OFFLINE, retryAt};
         }
-        View v = currentView();
+        View v = aroundYou && !Double.isNaN(gpsLat) ? null : currentView();
         double[] box;
         boolean cells;
         if (v != null) {
@@ -4364,9 +4441,8 @@ public final class BlitzerDe {
             return new long[]{lastSuccess == 0 ? FRESH_LOADING : FRESH_NONE, 0};
         }
         boolean loading = loadingIn(box);
-        long oldest = Long.MAX_VALUE;
-        boolean never = false, partly = false, onItsWay = false;
-        int nNever = 0, nPartly = 0, nPending = 0, nCells = 0;
+        CellCount n = new CellCount();
+        boolean never = false, onItsWay = false;
         if (cells) {
             long y0 = (long) Math.floor((box[0] + 90) / CELL), y1 = (long) Math.floor((box[2] + 90) / CELL - 1e-9);
             long x0 = (long) Math.floor((box[1] + 180) / CELL), x1 = (long) Math.floor((box[3] + 180) / CELL - 1e-9);
@@ -4374,42 +4450,11 @@ public final class BlitzerDe {
                 cells = false;
             } else {
                 for (long y = y0; y <= y1; y++) {
-                    for (long x = x0; x <= x1; x++) {
-                        long key = cellKey(y, x);
-                        long[] c = CELLS.get(key);
-                        Long wa = WHOLE_ALL.get(key), wl = WHOLE_LIVE.get(key), pa = PART_ALL.get(key), pl = PART_LIVE.get(key);
-                        long whole = wa == null ? 0 : wa, part = pa == null ? 0 : pa;
-                        long all = Math.max(whole, part);
-                        long any = Math.max(all, Math.max(wl == null ? 0 : wl, pl == null ? 0 : pl));
-                        if (part > whole) {
-                            // Refreshed, only with groups left at a very busy spot: as fresh as that answer, counted as such.
-                            partly = true;
-                            nPartly++;
-                        }
-                        boolean pending = c != null && (c[2] > now || c[3] > now);
-                        nCells++;
-                        if (all <= 0) {
-                            // Never downloaded whole: on its way, answered with groups left, or not at all.
-                            boolean answered = any > 0 || (c != null && (c[0] > 0 || c[1] > 0)) || FETCHED.containsKey((y >> 4) << 32 | (x >> 4));
-                            if (pending) {
-                                onItsWay = true;
-                                nPending++;
-                            } else if (answered) {
-                                partly = true;
-                                nPartly++;
-                            } else {
-                                never = true;
-                                nNever++;
-                            }
-                            continue;
-                        }
-                        // What comes and goes counts as fresh only while everything else is not overdue either.
-                        long at = now - all <= TTL + 60_000L ? any : all;
-                        oldest = Math.min(oldest, at);
-                    }
+                    for (long x = x0; x <= x1; x++) countCell(n, y, x, now);
                 }
             }
         }
+        long oldest = n.oldest;
         if (!cells) {
             // Far out: its whole squares (never "aktuell": what comes and goes is not asked for there).
             long a = tile(box[0], box[1]), b = tile(box[2] - 1e-9, box[3] - 1e-9);
@@ -4429,21 +4474,230 @@ public final class BlitzerDe {
             if (never) return new long[]{loading || onItsWay ? FRESH_LOADING : FRESH_PARTLY, 0};
             return new long[]{loading ? FRESH_LOADING : FRESH_OLDER, oldest};
         }
-        freshCells = nCells;
-        freshNever = nNever;
-        freshPartly = nPartly;
-        freshPending = nPending;
-        // Every cell downloaded whole within two minutes: "aktuell", true even while the next refresh runs. A few cells
-        // (a tenth at most) where Blitzer.de still grouped points at the deepest level asked do not make it "partly":
-        // everything else of the view is there, and those groups are not wrong, only not opened up.
-        boolean fewGroups = partly && nPartly * 10 <= nCells;
-        boolean complete = !never && (!partly || fewGroups) && !onItsWay && oldest != Long.MAX_VALUE;
-        if (complete && now - oldest < FRESH_MS) return new long[]{FRESH_NOW, oldest};
-        if (loading || onItsWay) return new long[]{FRESH_LOADING, 0};
-        // A part never asked for yet, the map just moved there: it is about to be.
-        if (never && !partly && v != null && SystemClock.uptimeMillis() - v.at < 2000) return new long[]{FRESH_LOADING, 0};
-        if (never || (partly && !fewGroups)) return new long[]{FRESH_PARTLY, oldest == Long.MAX_VALUE ? 0 : oldest};
-        return new long[]{FRESH_OLDER, oldest};
+        freshCells = n.nCells;
+        freshNever = n.nNever;
+        freshPartly = n.nPartly;
+        freshPending = n.nPending;
+        return judge(n, loading, v != null && SystemClock.uptimeMillis() - v.at < 2000, now);
+    }
+
+    /**
+     * What a set of the live grid's cells comes to ({FRESH_*, time}). Every cell downloaded whole within two minutes:
+     * "aktuell", true even while the next refresh runs. A few cells (a tenth at most) where Blitzer.de still grouped
+     * points at the deepest level asked do not make it "partly": everything else is there, and those groups are not
+     * wrong, only not opened up. [justMoved]: a part never asked for yet is about to be (the map just moved there).
+     */
+    private static long[] judge(CellCount n, boolean loading, boolean justMoved, long now) {
+        boolean fewGroups = n.partly && n.nPartly * 10 <= n.nCells;
+        boolean complete = !n.never && (!n.partly || fewGroups) && !n.onItsWay && n.oldest != Long.MAX_VALUE;
+        if (complete && now - n.oldest < FRESH_MS) return new long[]{FRESH_NOW, n.oldest};
+        if (loading || n.onItsWay) return new long[]{FRESH_LOADING, 0};
+        if (n.never && !n.partly && justMoved) return new long[]{FRESH_LOADING, 0};
+        if (n.never || (n.partly && !fewGroups)) return new long[]{FRESH_PARTLY, n.oldest == Long.MAX_VALUE ? 0 : n.oldest};
+        return new long[]{FRESH_OLDER, n.oldest};
+    }
+
+    /** What the live grid's cells looked at say: never downloaded whole, only in groups, on their way, the oldest answer. */
+    private static final class CellCount {
+        long oldest = Long.MAX_VALUE;
+        boolean never, partly, onItsWay;
+        int nCells, nNever, nPartly, nPending;
+    }
+
+    /** Cell [y], [x] of the live grid counted into [n]. */
+    private static void countCell(CellCount n, long y, long x, long now) {
+        long key = cellKey(y, x);
+        long[] c = CELLS.get(key);
+        Long wa = WHOLE_ALL.get(key), wl = WHOLE_LIVE.get(key), pa = PART_ALL.get(key), pl = PART_LIVE.get(key);
+        long whole = wa == null ? 0 : wa, part = pa == null ? 0 : pa;
+        long all = Math.max(whole, part);
+        long any = Math.max(all, Math.max(wl == null ? 0 : wl, pl == null ? 0 : pl));
+        if (part > whole) {
+            // Refreshed, only with groups left at a very busy spot: as fresh as that answer, counted as such.
+            n.partly = true;
+            n.nPartly++;
+        }
+        boolean pending = c != null && (c[2] > now || c[3] > now);
+        n.nCells++;
+        if (all <= 0) {
+            // Never downloaded whole: on its way, answered with groups left, or not at all.
+            boolean answered = any > 0 || (c != null && (c[0] > 0 || c[1] > 0)) || FETCHED.containsKey((y >> 4) << 32 | (x >> 4));
+            if (pending) {
+                n.onItsWay = true;
+                n.nPending++;
+            } else if (answered) {
+                n.partly = true;
+                n.nPartly++;
+            } else {
+                n.never = true;
+                n.nNever++;
+            }
+            return;
+        }
+        // What comes and goes counts as fresh only while everything else is not overdue either.
+        long at = now - all <= TTL + 60_000L ? any : all;
+        n.oldest = Math.min(n.oldest, at);
+    }
+
+    /** Up to this old, what the card shows counts as fresh: its dot is green ("aktuell", "Stand 22:51"). */
+    static final long GREEN_MS = 5 * 60_000L;
+
+    /** The next stretch of the route (metres) looked at by the live grid's cells: what the warnings come from. */
+    static final double NEAR_M = 15_000;
+
+    /**
+     * For the card, truthfully: how fresh what matters now is -- {FRESH_*, time}. On the map, what you see (or around
+     * you). Choosing a route ([choosing]): the route -- its first 15 km cell by cell, all of it square by square.
+     * Navigating ([driving]): the next 15 km of the route and what is around you. Offline or at the limit, that is said
+     * only when it leaves something of it missing or old (the time of the next try then); all of it there and fresh,
+     * it is "aktuell" -- the limit holds back nothing that matters.
+     */
+    static long[] cardFreshness(boolean choosing, boolean driving) {
+        if (!ON) return new long[]{FRESH_NONE, 0};
+        long now = System.currentTimeMillis();
+        long[] f;
+        List<Route> offered = ROUTES;
+        // Choosing: the route tapped (first in the list); else the one you are on.
+        Route r = !routeLive() ? null : choosing && !offered.isEmpty() ? offered.get(0) : route();
+        if (choosing && r != null) {
+            f = routeFreshness(r, 0, true);
+        } else if (driving && r != null) {
+            long[] around = freshnessOf(true, true);
+            long[] ahead = routeFreshness(r, Math.max(0, BlitzerWarn.progressOn(r)), false);
+            f = around[0] == FRESH_FAR || around[0] == FRESH_NONE ? ahead : worse(around, ahead);
+        } else {
+            f = freshnessOf(true, false);
+        }
+        if (retryAt > now && !green(f, now)) {
+            boolean limit = budgetPause || (lastError != null && lastError.startsWith("HTTP 429"));
+            return new long[]{limit ? FRESH_LIMIT : FRESH_OFFLINE, retryAt};
+        }
+        return f;
+    }
+
+    /** Whether [f] (cardFreshness) is fresh enough for a green dot: all of it there, at most GREEN_MS old. */
+    static boolean green(long[] f, long now) {
+        return f[0] == FRESH_NOW || (f[0] == FRESH_OLDER && now - f[1] < GREEN_MS);
+    }
+
+    /** The worse of two freshnesses: loading or missing parts over old ones, the older time of two. */
+    private static long[] worse(long[] a, long[] b) {
+        int ra = rank(a[0]), rb = rank(b[0]);
+        if (ra != rb) return ra > rb ? a : b;
+        if (a[0] == FRESH_OLDER || a[0] == FRESH_NOW) return a[1] <= b[1] ? a : b;
+        return a;
+    }
+
+    private static int rank(long state) {
+        if (state == FRESH_NOW) return 0;
+        if (state == FRESH_OLDER) return 1;
+        if (state == FRESH_LOADING) return 2;
+        if (state == FRESH_PARTLY) return 3;
+        if (state == FRESH_FAR) return 4;
+        return 5;
+    }
+
+    /**
+     * How fresh route [r] is from [from] metres along it: its next 15 km by the live grid's cells (as the view is
+     * judged), and -- [whole] -- every square of the rest downloaded within the route's refresh too. {FRESH_*, time}.
+     */
+    static long[] routeFreshness(Route r, double from, boolean whole) {
+        long now = System.currentTimeMillis();
+        if (r == null) return new long[]{FRESH_NONE, 0};
+        double[] line = r.line, cum = r.cum;
+        int n = Math.min(line.length / 2, cum.length);
+        if (n < 2) return new long[]{FRESH_NONE, 0};
+        double start = Math.max(0, from), near = start + NEAR_M;
+        CellCount cells = new CellCount();
+        Set<Long> seenCells = new HashSet<>(), seenTiles = new HashSet<>();
+        boolean missing = false, queued = false;
+        long tilesOldest = Long.MAX_VALUE;
+        int i = 0;
+        while (i + 1 < n && cum[i + 1] < start) i++;
+        for (; i + 1 < n; i++) {
+            double a = cum[i], b = cum[i + 1];
+            if (a > near && !whole) break;
+            int steps = Math.max(1, (int) Math.ceil((b - a) / 400));
+            for (int k = 0; k <= steps; k++) {
+                double f = (double) k / steps, along = a + (b - a) * f;
+                if (along < start - 1) continue;
+                double lat = line[2 * i] + (line[2 * i + 2] - line[2 * i]) * f, lng = line[2 * i + 1] + (line[2 * i + 3] - line[2 * i + 1]) * f;
+                if (along <= near) {
+                    long cy = (long) Math.floor((lat + 90) / CELL), cx = (long) Math.floor((lng + 180) / CELL);
+                    if (seenCells.add(cellKey(cy, cx))) countCell(cells, cy, cx, now);
+                }
+                if (whole) {
+                    long t = tile(lat, lng);
+                    if (seenTiles.add(t)) {
+                        Long at = FETCHED.get(t);
+                        if (at == null || now - at >= ROUTE_REFETCH) {
+                            missing = true;
+                            if (QUEUED_BLOCKS.contains(block(t))) queued = true;
+                        } else {
+                            tilesOldest = Math.min(tilesOldest, at);
+                        }
+                    }
+                }
+            }
+        }
+        if (cells.nCells == 0 && !whole) return new long[]{FRESH_NONE, 0};
+        boolean loading = false;
+        if (cells.nCells > 0 && (cells.never || cells.onItsWay)) {
+            double[] box = routeBox(line, cum, start, near);
+            loading = box != null && loadingIn(box);
+        }
+        long[] f = cells.nCells > 0 ? judge(cells, loading, false, now) : new long[]{FRESH_NOW, now};
+        if (missing) return worse(f, new long[]{queued ? FRESH_LOADING : FRESH_PARTLY, 0});
+        return f;
+    }
+
+    /** The box (s, w, n, e) round the stretch of [line] from [from] to [to] metres along it; null when there is none. */
+    private static double[] routeBox(double[] line, double[] cum, double from, double to) {
+        int n = Math.min(line.length / 2, cum.length);
+        double s = 90, w = 180, nn = -90, e = -180;
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            if (cum[i] < from - 500 || cum[i] > to + 500) continue;
+            any = true;
+            s = Math.min(s, line[2 * i]);
+            nn = Math.max(nn, line[2 * i]);
+            w = Math.min(w, line[2 * i + 1]);
+            e = Math.max(e, line[2 * i + 1]);
+        }
+        return any ? new double[]{s, w, nn, e} : null;
+    }
+
+    /**
+     * How far ahead of [from] metres route [r] is known whole (every square along it downloaded within the route's
+     * refresh): the card says "Route frei" only for all of it, "Frei für 12 km" for a part. Infinity: to its end.
+     */
+    static double routeChecked(Route r, double from) {
+        if (r == null) return 0;
+        long now = System.currentTimeMillis();
+        double[] line = r.line, cum = r.cum;
+        int n = Math.min(line.length / 2, cum.length);
+        double start = Math.max(0, from);
+        int i = 0;
+        while (i + 1 < n && cum[i + 1] < start) i++;
+        Map<Long, Boolean> known = new HashMap<>();
+        for (; i + 1 < n; i++) {
+            double a = cum[i], b = cum[i + 1];
+            int steps = Math.max(1, (int) Math.ceil((b - a) / 1000));
+            for (int k = 0; k <= steps; k++) {
+                double f = (double) k / steps, along = a + (b - a) * f;
+                if (along < start - 1) continue;
+                double lat = line[2 * i] + (line[2 * i + 2] - line[2 * i]) * f, lng = line[2 * i + 1] + (line[2 * i + 3] - line[2 * i + 1]) * f;
+                long t = tile(lat, lng);
+                Boolean ok = known.get(t);
+                if (ok == null) {
+                    Long at = FETCHED.get(t);
+                    ok = at != null && now - at < ROUTE_REFETCH;
+                    known.put(t, ok);
+                }
+                if (!ok) return Math.max(0, along - start);
+            }
+        }
+        return Double.POSITIVE_INFINITY;
     }
 
     /** The last freshness's parts of the view: all, never downloaded, only in groups, on their way (the card explains). */
@@ -4451,20 +4705,44 @@ public final class BlitzerDe {
 
     /** Why the dot has its colour, in words (the card's status line, tapped). */
     static String freshnessWhy() {
-        long[] f = freshness();
+        return why(freshness(), null);
+    }
+
+    /**
+     * Why the card's dot has its colour (cardFreshness): choosing a route, about the route; navigating, about its next
+     * 15 km and around you; else about what you see.
+     */
+    static String cardFreshnessWhy(boolean choosing, boolean driving) {
+        boolean route = (choosing || driving) && routeLive();
+        String what = !route ? null : choosing ? t("die ganze Route", "the whole route")
+                : t("die nächsten 15 km der Route und um dich herum", "the route's next 15 km and around you");
+        return why(cardFreshness(choosing, driving), what);
+    }
+
+    /** [f] (a freshness) in words; [what]: what it is about (null: what you see). */
+    private static String why(long[] f, String what) {
         long now = System.currentTimeMillis();
         switch ((int) f[0]) {
             case FRESH_NOW:
-                return t("Grün: alles, was du siehst, ist vollständig geladen; der älteste Teil ist ", "Green: all you see is loaded whole; the oldest part is ")
-                        + span(now - f[1]) + t(" alt.", " old.");
             case FRESH_OLDER:
+                if (green(f, now)) {
+                    String w = what != null ? what : t("alles, was du siehst", "all you see");
+                    return t("Grün: ", "Green: ") + w + t(" ist vollständig geladen; der älteste Teil ist ", " is loaded whole; the oldest part is ")
+                            + span(now - f[1]) + t(" alt.", " old.")
+                            + (retryAt > now ? t(" Blitzer.de bremst gerade die Anfragen, davon fehlt aber nichts.",
+                            " Blitzer.de is slowing the requests down just now, but none of it is missing.") : "");
+                }
                 return t("Gelb: der älteste Teil ist von ", "Yellow: the oldest part is from ") + clock(f[1]) + " (" + span(now - f[1])
                         + t("). Mobile Blitzer, Kontrollen und Gefahren kommen jede Minute neu, feste Blitzer alle ",
                         "). Mobile cameras, checks and hazards come every minute, fixed cameras every ") + TTL / 60_000L
                         + t(" Min. – ⟳ lädt sofort.", " min -- ⟳ loads now.");
             case FRESH_LOADING:
-                return t("Blau: lädt gerade", "Blue: loading") + (freshPending > 0 ? " " + freshPending + t(" Teile", " parts") : "") + " …";
+                return t("Blau: lädt gerade", "Blue: loading") + (what == null && freshPending > 0 ? " " + freshPending + t(" Teile", " parts") : "") + " …";
             case FRESH_PARTLY: {
+                if (what != null) {
+                    return t("Gelb: ein Teil davon ist noch nicht geladen (", "Yellow: part of it is not loaded yet (") + what
+                            + t("); er lädt, sobald Blitzer.de es zulässt – ⟳ fragt sofort.", "); it loads as soon as Blitzer.de allows -- ⟳ asks now.");
+                }
                 StringBuilder b = new StringBuilder(t("Gelb: nicht alles geladen – ", "Yellow: not all loaded -- "));
                 if (freshPartly > 0) b.append(freshPartly).append(t(" von ", " of ")).append(freshCells)
                         .append(t(" Teilen gab Blitzer.de nur als Gruppe (zu weit herausgezoomt)", " parts Blitzer.de gave only as groups (zoomed out too far)"));
@@ -4476,7 +4754,8 @@ public final class BlitzerDe {
                         "Grey: Blitzer.de loads nothing this far out. Zoom in, or 🔍 \"Search this area\".");
             case FRESH_LIMIT:
                 return t("Gelb: Blitzer.de erlaubt nur eine bestimmte Zahl Anfragen in 5 Minuten; weiter in ",
-                        "Yellow: Blitzer.de allows only so many requests in 5 minutes; again in ") + Math.max(1, (f[1] - now + 999) / 1000) + " s.";
+                        "Yellow: Blitzer.de allows only so many requests in 5 minutes; again in ") + Math.max(1, (f[1] - now + 999) / 1000) + " s"
+                        + (what != null ? t(". Noch nicht alles geladen: ", ". Not all loaded yet: ") + what : "") + ".";
             case FRESH_OFFLINE: {
                 String e = lastError;
                 return t("Rot: keine Antwort von blitzer.de", "Red: no answer from blitzer.de") + (e != null && !e.isEmpty() ? " (" + e + ")" : "")
