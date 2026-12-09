@@ -80,7 +80,7 @@ val enableNonOneUiPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_SAMSUNG_GALLERY)
-    dependsOn(manifestPatch, oneUiMembersPatch, mediaChangesPatch, videoEditPatch, photoEditPatch, locationMetadataPatch)
+    dependsOn(manifestPatch, oneUiMembersPatch, mediaChangesPatch, videoEditPatch, photoEditPatch, locationMetadataPatch, wallpaperPatch)
     extendWith(SAMSUNG_GALLERY_EXTENSION)
 
     execute {
