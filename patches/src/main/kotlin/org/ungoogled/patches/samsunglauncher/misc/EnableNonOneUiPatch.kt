@@ -211,6 +211,13 @@ private val REBASES = mapOf(
  * The lists cover Android 15, 16 and 17 (16.0's also Android 13), and the generated helpers take objects untyped: on
  * Android 16+ a rebased listener (TaskSnapshotListener) no longer verified as the class the call named, and the
  * launcher did not start.
+ *
+ * A rebased object (TaskSnapshotListener, CompositionSamplingListener, ...) can never satisfy the real method's
+ * parameter type again -- register/unregisterTaskSnapshotListener resolved but crashed with IllegalArgumentException
+ * on Android 17/18 (issue #281), the same call having simply been refused to reflection (member() -> MISSING, no
+ * invoke attempted) on the Android 16/17 builds this was first verified against. OneUi.call/get/set now treat that
+ * exception the same as a missing member (see OneUi): whichever framework build answers the lookup, a rebased
+ * argument degrades instead of crashing.
  */
 private val hiddenApisPatch = bytecodePatch(
     description = "Answers Android's hidden parts where an installed app may not use them.",
