@@ -220,6 +220,10 @@ internal val localSavedPlacesPatch = bytecodePatch(
         val state = intFields.single { it.name == stateName }
         val count = intFields.single { it.name != stateName }
 
+        // Home and Work as Maps' own quick buttons (issue #252). microG Maps keeps the account's and its
+        // own way of setting them; Local saved's fill in only when the account has none.
+        homeWorkShortcuts(featureIdGetter.returnType, positionGetter.returnType, setFlow = !accountSaves)
+
         if (accountSaves) {
             addLocalSavedRow()
             // A place imported from Google Takeout still takes its position from Maps when shown;
@@ -718,9 +722,11 @@ internal val localSavedPlacesPatch = bytecodePatch(
         extension.methods.remove(extension.methods.single { it.name == "showAddPlace" })
         extension.methods.add(
             ImmutableMethod(
-                SAVED_PLACES, "showAddPlace", listOf(ImmutableMethodParameter("Landroid/app/Activity;", null, null)), "V",
-                AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null, MutableMethodImplementation(5),
+                SAVED_PLACES, "showAddPlace",
+                listOf(ImmutableMethodParameter("Landroid/app/Activity;", null, null), ImmutableMethodParameter("Ljava/lang/String;", null, null)),
+                "V", AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null, MutableMethodImplementation(5),
             ).toMutable().apply {
+                // The search hint: the one given (Home / Work's "Set home"), else Maps' "Add a place".
                 addInstructions(
                     0,
                     """
@@ -730,9 +736,12 @@ internal val localSavedPlacesPatch = bytecodePatch(
                         check-cast v0, $provider
                         invoke-interface { v0 }, $provider->$providerMethod()$helperType
                         move-result-object v0
+                        move-object v2, p1
+                        if-nez v2, :hinted
                         const v1, $ADD_PLACE_HINT
                         invoke-virtual { p0, v1 }, Landroid/app/Activity;->getString(I)Ljava/lang/String;
                         move-result-object v2
+                        :hinted
                         const/4 v1, 0x0
                         invoke-static { v0, v1, v2, v1 }, ${picker.type}->${factory.name}(${helperType}ZLjava/lang/String;Z)${picker.type}
                         move-result-object v0

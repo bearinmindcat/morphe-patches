@@ -352,8 +352,8 @@ final class SavedStore {
         return added;
     }
 
-    static synchronized void setHome(Context c, Place p) { home = p; save(c); }
-    static synchronized void setWork(Context c, Place p) { work = p; save(c); }
+    static synchronized void setHome(Context c, Place p) { home = p; save(c); SavedPlaces.aliasesChanged(); }
+    static synchronized void setWork(Context c, Place p) { work = p; save(c); SavedPlaces.aliasesChanged(); }
 
     /** Gives [p] the label [label] (a label names one place; giving it again moves it). */
     static synchronized void setLabel(Context c, String label, Place p) {

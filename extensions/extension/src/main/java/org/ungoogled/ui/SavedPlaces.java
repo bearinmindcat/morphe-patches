@@ -91,9 +91,10 @@ public final class SavedPlaces {
                 pickOpen = false;
                 a.getWindow().getDecorView().postDelayed(() -> {
                     try {
-                        showAddPlace(a);
+                        showAddPlace(a, pickAlias == 0 ? null : aliasHint(a, pickAlias));
                     } catch (Throwable t) {
                         pickList = null;
+                        pickAlias = 0;
                         android.util.Log.w("UA", "Add a place", t);
                     }
                 }, 250);
@@ -124,6 +125,8 @@ public final class SavedPlaces {
      */
     static void addPlaceTo(Activity from, String listId) {
         pickList = listId;
+        pickAlias = 0;
+        reopenLabeled = false;
         pickAt = System.currentTimeMillis();
         pickOpen = true;
         from.startActivity(new Intent().setClassName(from.getPackageName(), "com.google.android.maps.MapsActivity")
@@ -131,10 +134,11 @@ public final class SavedPlaces {
     }
 
     /**
-     * Opens Maps' "Add a place" screen over [maps] (Maps' own activity). The body is the patch's:
-     * it builds the screen exactly as a list's Add does in Maps and shows it.
+     * Opens Maps' "Add a place" screen over [maps] (Maps' own activity), with the search hint [hint] (null:
+     * Maps' own "Add a place"). The body is the patch's: it builds the screen exactly as a list's Add does in
+     * Maps and shows it.
      */
-    public static void showAddPlace(Activity maps) {}
+    public static void showAddPlace(Activity maps, String hint) {}
 
     /**
      * From the start of "Add a place"'s pick (after interacted saw the place): true when the place went
@@ -146,13 +150,196 @@ public final class SavedPlaces {
         if (was) {
             Activity a = resumed.get();
             String list = reopenList;
-            if (a != null && list != null) {
+            if (a != null && reopenLabeled) {
+                // Set from Local saved's Labeled page: back to it.
+                reopenLabeled = false;
+                a.getWindow().getDecorView().postDelayed(() -> a.startActivity(YouActivity.labeledIntent(a)), 300);
+            } else if (a != null && list != null) {
                 String name = SavedStore.lists.get(list);
                 Toast.makeText(a, name != null ? "Added to " + name : "Added", Toast.LENGTH_SHORT).show();
                 a.getWindow().getDecorView().postDelayed(() -> a.startActivity(YouActivity.listIntent(a, list)), 300);
             }
         }
         return was;
+    }
+
+    // ---- Home and Work as Maps' quick buttons (issue #252) --------------------------------
+
+    static final int HOME = 1, WORK = 2;
+    private static int pickAlias;
+    private static boolean reopenLabeled;
+
+    /**
+     * From Maps' alias card, the Home and Work shortcuts it shows with the search box empty (on the home
+     * screen and in directions' start and destination pickers), with the Google account's personal places:
+     * Local saved's Home and Work are added, as Maps' own, when the account has none. A tap then routes to
+     * them, or fills the waypoint, as for an account's.
+     */
+    public static Object withLocalAliases(Object list) {
+        try {
+            if (!(list instanceof List)) return list;
+            Context c = Shapes.appContext();
+            if (c == null) return list;
+            SavedStore.load(c);
+            SavedStore.Place home = SavedStore.home, work = SavedStore.work;
+            if ((home == null || !home.located()) && (work == null || !work.located())) {
+                addedHome = addedWork = false;
+                return list;
+            }
+            boolean hasHome = false, hasWork = false;
+            for (Object o : (List<?>) list) {
+                int k = aliasType(o);
+                if (k == HOME) hasHome = true;
+                else if (k == WORK) hasWork = true;
+            }
+            List<Object> out = new ArrayList<>((List<?>) list);
+            addedHome = !hasHome && home != null && home.located();
+            addedWork = !hasWork && work != null && work.located();
+            if (addedHome) out.add(alias(HOME, home));
+            if (addedWork) out.add(alias(WORK, work));
+            return out.size() == ((List<?>) list).size() ? list : SavedOnMap.immutable(out);
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "home and work shortcuts", t);
+            return list;
+        }
+    }
+
+    /**
+     * From the search page, with each of its answers to "show the alias card?" -- signed in, and the
+     * account's personal places on: yes as well when Local saved has Home or Work, and always in Ungoogled
+     * Maps, whose "Set location" sets them in Local saved.
+     */
+    public static boolean aliasCard(boolean maps) {
+        if (maps || Shapes.localSavedPatched()) return true;
+        try {
+            Context c = Shapes.appContext();
+            if (c == null) return false;
+            SavedStore.load(c);
+            return (SavedStore.home != null && SavedStore.home.located()) || (SavedStore.work != null && SavedStore.work.located());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static Object alias(int kind, SavedStore.Place p) {
+        long high = 0, low = 0;
+        int colon = p.ftid == null ? -1 : p.ftid.indexOf(':');
+        if (colon > 2 && p.ftid.startsWith("0x") && p.ftid.startsWith("0x", colon + 1)) {
+            high = Long.parseUnsignedLong(p.ftid.substring(2, colon), 16);
+            low = Long.parseUnsignedLong(p.ftid.substring(colon + 3), 16);
+        }
+        return newAlias(kind, high, low, p.lat, p.lng, p.name != null ? p.name : "");
+    }
+
+    /** Whether the last alias card update added Local saved's Home / Work (the account had none). */
+    private static volatile boolean addedHome, addedWork;
+
+    /**
+     * From Maps' personal place -> waypoint conversion, with the entity type it picked: Home and Work go
+     * as Maps' Home / Work entities, which Google's server resolves from the account -- signed out, routing to
+     * Local saved's Home failed ("Something went wrong"). One of ours goes as a plain place (still named
+     * Home or Work, with its feature id and position).
+     */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static Object waypointType(Object alias, Object type) {
+        try {
+            // Maps copies its personal places around (they are Serializable), so ours are known by kind:
+            // a Home that the account lacks is Local saved's.
+            int kind = aliasType(alias);
+            boolean ours = kind == HOME ? addedHome : kind == WORK && addedWork;
+            if (!ours || !(type instanceof Enum)) return type;
+            android.util.Log.i("UA", "home and work: " + (kind == HOME ? "Home" : "Work") + " from Local saved as a plain waypoint");
+            return Enum.valueOf(((Enum) type).getDeclaringClass(), "ENTITY_TYPE_DEFAULT");
+        } catch (Throwable t) {
+            return type;
+        }
+    }
+
+    private static final List<java.lang.ref.WeakReference<Object>> aliasCards = new ArrayList<>();
+
+    /** From the start of the alias card manager's update: remembered, to be updated again when Home or Work changes here. */
+    public static void aliasCardManager(Object manager) {
+        synchronized (aliasCards) {
+            for (java.util.Iterator<java.lang.ref.WeakReference<Object>> it = aliasCards.iterator(); it.hasNext(); ) {
+                Object o = it.next().get();
+                if (o == null) it.remove();
+                else if (o == manager) return;
+            }
+            aliasCards.add(new java.lang.ref.WeakReference<>(manager));
+        }
+    }
+
+    /** From SavedStore, after Home or Work changed: Maps' Home and Work shortcuts show the new ones. */
+    static void aliasesChanged() {
+        List<Object> live = new ArrayList<>();
+        synchronized (aliasCards) {
+            for (java.lang.ref.WeakReference<Object> r : aliasCards) {
+                Object o = r.get();
+                if (o != null) live.add(o);
+            }
+        }
+        for (Object o : live) {
+            try {
+                updateAliasCard(o);
+            } catch (Throwable t) {
+                android.util.Log.w("UA", "home and work shortcuts update", t);
+            }
+        }
+    }
+
+    /** Rewritten by the patch: runs the alias card manager's own update. */
+    static void updateAliasCard(Object manager) {}
+
+    /** Rewritten by the patch: 1 when [alias], one of Maps' personal places, is Home, 2 Work, 0 anything else. */
+    static int aliasType(Object alias) { return 0; }
+
+    /** Rewritten by the patch: Maps' personal place for Home (1) or Work (2) -- feature id, position and address. */
+    static Object newAlias(int kind, long high, long low, double lat, double lng, String address) { return null; }
+
+    /**
+     * From the start of Maps' "set Home / Work" (the alias card's "Set location", and every other way in),
+     * with the kind it sets: Maps keeps Home and Work in the Google account, so signed out it only asked to
+     * sign in. Maps' own "Add a place" search opens instead, titled "Set home" / "Set work", and the place
+     * picked there becomes Local saved's. True when it is handled; any other kind keeps Maps' own.
+     */
+    public static boolean setAlias(Object type) {
+        try {
+            String name = type instanceof Enum ? ((Enum<?>) type).name() : null;
+            int kind = "HOME".equals(name) ? HOME : "WORK".equals(name) ? WORK : 0;
+            if (kind == 0) return false;
+            Activity a = resumed.get();
+            if (a == null || a.getClass().getName().startsWith("org.ungoogled.")) return false;
+            pickList = null;
+            pickAlias = kind;
+            reopenLabeled = false;
+            pickAt = System.currentTimeMillis();
+            showAddPlace(a, aliasHint(a, kind));
+            return true;
+        } catch (Throwable t) {
+            pickAlias = 0;
+            android.util.Log.w("UA", "set home or work", t);
+            return false;
+        }
+    }
+
+    /** From Local saved's Labeled page: back to Maps, which opens its "Set home" / "Set work" search. */
+    static void setAliasFrom(Activity from, boolean home) {
+        pickList = null;
+        pickAlias = home ? HOME : WORK;
+        reopenLabeled = true;
+        pickAt = System.currentTimeMillis();
+        pickOpen = true;
+        from.startActivity(new Intent().setClassName(from.getPackageName(), "com.google.android.maps.MapsActivity")
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    private static String aliasHint(Context c, int kind) {
+        int id = kind == HOME ? Res.string_SET_HOME_TITLE : Res.string_SET_WORK_TITLE;
+        try {
+            return c.getString(id);
+        } catch (Throwable t) {
+            return kind == HOME ? "Set home" : "Set work";
+        }
     }
 
     // ---- hooks ------------------------------------------------------------------
@@ -196,6 +383,19 @@ public final class SavedPlaces {
             p.photos.addAll(photoUrls(photos, photoField));
             p.rating = rating;
             p.reviews = Math.max(0, reviews);
+            if (kind == PICKED && pickAlias != 0) {
+                // Picked on "Set home" / "Set work": Local saved's Home or Work.
+                int alias = pickAlias;
+                pickAlias = 0;
+                if (System.currentTimeMillis() - pickAt > PICK_WINDOW) return;
+                SavedStore.load(c);
+                if (alias == HOME) SavedStore.setHome(c, SavedStore.aliasOf(p));
+                else SavedStore.setWork(c, SavedStore.aliasOf(p));
+                Toast.makeText(c, (alias == HOME ? "Home" : "Work") + " set to " + p.name, Toast.LENGTH_SHORT).show();
+                reopenList = null;
+                picked = true;
+                return;
+            }
             if (kind == PICKED) {
                 // Picked on "Add a place" for one of the user's lists: into that list.
                 String list = pickList;

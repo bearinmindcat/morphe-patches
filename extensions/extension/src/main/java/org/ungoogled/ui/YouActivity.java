@@ -996,17 +996,23 @@ public final class YouActivity extends UiScreen {
 
     private View aliasRow(String label, SavedStore.Place p, boolean home) {
         Drawable icon = drawable(home ? HOME : WORK, t2(), new PathIcon(PathIcon.LABEL, t2()));
-        LinearLayout r = iconRow(icon, label, p != null ? name(p) : "Not set. Choose Set as " + label + " in a place's menu.");
+        // Ungoogled Maps sets it through Maps' own place search (issue #252); microG Maps from a place's menu.
+        boolean search = Shapes.localSavedPatched();
+        LinearLayout r = iconRow(icon, label, p != null ? name(p)
+                : search ? "Set location" : "Not set. Choose Set as " + label + " in a place's menu.");
         r.setOnClickListener(v -> {
             if (p != null) SavedPlaces.directions(this, p);
+            else if (search) SavedPlaces.setAliasFrom(this, home);
             else Toast.makeText(this, "Open a place's menu (⋮), then Set as " + label, Toast.LENGTH_SHORT).show();
         });
         if (p != null) r.setOnLongClickListener(v -> {
             new AlertDialog.Builder(this, SavedPlaces.dialogTheme(this))
                     .setTitle(label + ": " + name(p))
-                    .setItems(new String[]{"Directions", "Open", "Clear " + label}, (d, which) -> {
+                    .setItems(search ? new String[]{"Directions", "Open", "Change " + label, "Clear " + label}
+                            : new String[]{"Directions", "Open", "Clear " + label}, (d, which) -> {
                         if (which == 0) SavedPlaces.directions(this, p);
                         else if (which == 1) SavedPlaces.open(this, p);
+                        else if (search && which == 2) SavedPlaces.setAliasFrom(this, home);
                         else { if (home) SavedStore.setHome(this, null); else SavedStore.setWork(this, null); render(); }
                     })
                     .show();

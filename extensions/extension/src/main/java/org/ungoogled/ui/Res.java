@@ -54,4 +54,6 @@ public final class Res {
     public static int string_EXPAND_MEDIA_REMOTE_CONTROL_CONTENT_DESCRIPTION;
     public static int string_MEDIA_BROWSE;
     public static int string_MINIMIZE_MEDIA_REMOTE_CONTROL_CONTENT_DESCRIPTION;
+    public static int string_SET_HOME_TITLE;
+    public static int string_SET_WORK_TITLE;
 }
