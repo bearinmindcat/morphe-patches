@@ -112,9 +112,12 @@ private val manifestPatch = resourcePatch {
                 (0 until list.length).map { (list.item(it) as Element).getAttribute("android:name") }.toSet()
             }
             // Time conditions set alarm clocks, which SystemUI may; any other app needs an exact-alarm permission.
+            // The app picker (an "open app" action's target, "App opened" trigger) listed almost nothing without
+            // sharedUserId's package-visibility exemption (issue #276): Android 11+ hides other apps from a normal
+            // app's queries/intents unless it declares QUERY_ALL_PACKAGES.
             for (permission in listOf(
                 "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
-                "android.permission.USE_EXACT_ALARM",
+                "android.permission.USE_EXACT_ALARM", "android.permission.QUERY_ALL_PACKAGES",
             )) {
                 if (permission in declared) continue
                 root.appendChild(manifest.createElement("uses-permission").apply { setAttribute("android:name", permission) })
