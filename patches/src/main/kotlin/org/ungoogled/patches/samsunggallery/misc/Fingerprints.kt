@@ -38,3 +38,18 @@ internal object OrientationTagFeatureFingerprint : Fingerprint(
     filters = listOf(string("SUPPORT_SEC_MP_ORIENTATION_TAG")),
     custom = { _, classDef -> classDef.superclass == "Lcom/samsung/android/gallery/support/utils/Features;" },
 )
+
+/**
+ * The SUPPORT_LOCATION constant of Gallery's Features: (IS_CHINESE_DEVICE || SUPPORT_GOOGLE_PLAY_SERVICE) &&
+ * !DISABLED_MENU_K05 -- SUPPORT_GOOGLE_PLAY_SERVICE is GoogleApiAvailability's own "is Play Services installed and
+ * current" check, so without genuine Play Services (every non-One-UI target, issue #270) this is false and the
+ * menu's "Location" item, People/Pet's map pins and the details screen's map are built without ever registering a
+ * data source for them (SearchDataBasePublisher's constructor only maps "Category/Location" when this is true) --
+ * not a data problem, nothing downstream (MediaMirror's real coordinates, Locations' geocoding) ever runs.
+ */
+internal object SupportLocationFeatureFingerprint : Fingerprint(
+    name = "<init>",
+    parameters = listOf(),
+    filters = listOf(string("SUPPORT_LOCATION")),
+    custom = { _, classDef -> classDef.superclass == "Lcom/samsung/android/gallery/support/utils/Features;" },
+)

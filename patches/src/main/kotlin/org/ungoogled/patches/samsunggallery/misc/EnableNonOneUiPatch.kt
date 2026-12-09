@@ -80,7 +80,7 @@ val enableNonOneUiPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_SAMSUNG_GALLERY)
-    dependsOn(manifestPatch, oneUiMembersPatch, mediaChangesPatch, videoEditPatch, photoEditPatch)
+    dependsOn(manifestPatch, oneUiMembersPatch, mediaChangesPatch, videoEditPatch, photoEditPatch, locationMetadataPatch)
     extendWith(SAMSUNG_GALLERY_EXTENSION)
 
     execute {
@@ -124,6 +124,20 @@ val enableNonOneUiPatch = bytecodePatch(
                 return v0
             """,
         ) ?: throw PatchException("Gallery's SUPPORT_SEC_MP_ORIENTATION_TAG feature has no getEnabling()")
+
+        // The "Location" menu item (and the map pins it feeds elsewhere) requires genuine Google Play Services,
+        // which no non-One-UI target has (issue #270); the actual data -- real coordinates, geocoded place names
+        // -- is MediaMirror's and Locations' job (org.ungoogled.samsunggallery), already built to answer honestly
+        // empty when there is truly nothing geotagged.
+        mutableClassDefBy(SupportLocationFeatureFingerprint.classDef.type).methods.firstOrNull {
+            it.name == "getEnabling" && it.parameterTypes.isEmpty() && it.returnType == "Z"
+        }?.addInstructions(
+            0,
+            """
+                const/4 v0, 0x1
+                return v0
+            """,
+        ) ?: throw PatchException("Gallery's SUPPORT_LOCATION feature has no getEnabling()")
 
         // A selfie's embedded EXIF thumbnail need not be mirrored the way the photo is (GrapheneOS Camera mirrors by EXIF
         // orientation, other cameras mirror the pixels but keep an unmirrored thumbnail): the grid and the viewer's first

@@ -4,6 +4,7 @@ import android.content.ContentProvider;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
@@ -56,7 +57,7 @@ public final class MediaMirror extends ContentProvider {
      * The copy's shape: a copy kept from a run with another value is made again. Raise it whenever what the copy holds
      * changes (columns left out, values derived).
      */
-    private static final int LAYOUT = 2;
+    private static final int LAYOUT = 3;
     /**
      * MediaStore's columns the copy leaves out: no statement of Gallery's reads them. xmp is large; oem_metadata (Android
      * 16) is answered only as NULL to apps, and naming it in a projection fails ("Invalid column NULL AS
@@ -254,6 +255,7 @@ public final class MediaMirror extends ContentProvider {
         // media provider; here by album (bucket id), so files added later are hidden too and the state outlives the copy.
         d.execSQL("CREATE TABLE IF NOT EXISTS " + SAVED + ".hidden_album (bucket_id INTEGER PRIMARY KEY, path TEXT)");
         ExifOrientation.createTable(d, SAVED);
+        Locations.createTable(d, SAVED);
         SearchIndex.createTables(d, SAVED);
         // One UI's view puts every kind of tag together; tag_type 0 = the user's own, 4 and 5 what the photo shows.
         // Gallery orders by its rowid.
@@ -373,6 +375,7 @@ public final class MediaMirror extends ContentProvider {
                 } finally {
                     d.endTransaction();
                 }
+                Locations.fill(this, d, SAVED);
             }
             return;
         }
@@ -417,9 +420,14 @@ public final class MediaMirror extends ContentProvider {
                 if (!full) removed = dropRemoved(c, d, files, where);
                 long copied = System.currentTimeMillis();
                 fillSamsungColumns(d);
-                if (!columns(d, "files").contains("orientation_tag")) {
+                Set<String> haveFiles = columns(d, "files");
+                if (!haveFiles.contains("orientation_tag")) {
                     d.execSQL("ALTER TABLE files ADD COLUMN orientation_tag NUMERIC");
                 }
+                // MediaStore's generic Files collection (what "files" mirrors) has no latitude/longitude columns at
+                // all ("Invalid column latitude"); ExifOrientation reads them from each photo's own EXIF instead.
+                if (!haveFiles.contains("latitude")) d.execSQL("ALTER TABLE files ADD COLUMN latitude NUMERIC");
+                if (!haveFiles.contains("longitude")) d.execSQL("ALTER TABLE files ADD COLUMN longitude NUMERIC");
                 ExifOrientation.fill(this, d, SAVED);
                 // Gallery decides whether its lists changed from a stamp that includes One UI's
                 // local_metadata.generation_modified; without the table the whole stamp was NULL, always "the same",
@@ -443,8 +451,20 @@ public final class MediaMirror extends ContentProvider {
                 d.endTransaction();
             }
         }
+        Locations.fill(this, d, SAVED);
         syncedGeneration = generation;
         syncedVersion = version;
+    }
+
+    /**
+     * Whether the app can read a photo's real GPS position (issue #270): MediaStore's generic Files collection (what
+     * the copy is a mirror of) has no latitude/longitude columns at all ("Invalid column latitude" -- confirmed live,
+     * not just per Images/Video's own collections, which do carry them); ExifOrientation reads the coordinates from
+     * each photo's own EXIF instead, the same way it already reads orientation and date taken, and needs this
+     * permission for the FUSE layer to hand back the real tag instead of a redacted one.
+     */
+    static boolean hasMediaLocation(Context c) {
+        return c.checkSelfPermission(android.Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
     private static Cursor queryFiles(Context c, Uri files, String[] projection, String selection) {
