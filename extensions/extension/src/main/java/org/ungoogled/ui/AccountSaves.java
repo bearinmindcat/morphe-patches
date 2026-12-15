@@ -21,21 +21,23 @@ import java.util.Map;
  * SAVES_LIST) and a row per saved place (SAVES_ITEM), each holding the protobuf Maps synced.
  * They are only read here; saving, editing and syncing stay with Maps.
  *
- * Fields read, from Maps 26.36's protos:
- *   list   item_proto 1 { 1 { 2 type, 5 title } }; its id is server_id, client_id before its first sync
- *   place  item_proto 1 { 1 { 2 place { 5 name, 6 { 3 lat, 4 lng }, 7 { 1 cell, 2 fingerprint } },
- *          4 note, 8 { 1 { 1 [ { 3 list id } ] } } } }, with the feature_fprint, latitude_e6 and
- *          longitude_e6 columns as a fallback
+ * Fields read, from Maps 26.44's protos (26.36's, which they replace, as a fallback):
+ *   list   item_proto 1 { 1 { 1 { 2 type }, 5 title } }; its id is server_id, client_id before its first sync
+ *          (26.36: type at 1 { 1 { 2 } }, which 26.44 sets to 1 on every list)
+ *   place  item_proto 1 { 4 list id, 1 { 2 place { 5 name, 6 { 3 lat, 4 lng }, 7 { 1 cell, 2 fingerprint } },
+ *          4 note } }, the list id also the client_id's prefix ("list:1:ftid"; one row per list the place is in),
+ *          with the feature_fprint, latitude_e6 and longitude_e6 columns as a fallback
+ *          (26.36: list ids at 1 { 1 { 8 { 1 { 1 [ { 3 list id } ] } } } })
  * A row in sync_state 3 is a deletion still on its way to the account, and Maps skips it too.
  */
 final class AccountSaves {
     static final String KEY_PULLED_AT = "account_pulled_at";
     private static final String DB = "gmm_sync.db";
     private static final int SAVES_LIST = 13, SAVES_ITEM = 14, DELETED = 3;
-    /** Maps' list types (EntityListType); wishlist is Travel plans, "just save" a place in no list. */
-    private static final int FAVORITES = 2, WANT_TO_GO = 3, STARRED = 4, WISHLIST = 5, JUST_SAVE = 6;
+    /** Maps' list types (EntityListType); wishlist is Travel plans, "just save" a place in no list, followed places are not saves. */
+    private static final int FAVORITES = 2, WANT_TO_GO = 3, FOLLOWED = 4, WISHLIST = 5, JUST_SAVE = 6;
     /** Ids here of the account's own lists. */
-    private static final String OWN = "g:";
+    static final String OWN = "g:";
 
     private AccountSaves() {}
 
@@ -49,7 +51,7 @@ final class AccountSaves {
         if (!file.exists()) return new Result();   // never synced anything: nothing to pull
         Map<String, String> where = new HashMap<>();          // account list id -> list here, "" = none
         Map<String, String> names = new LinkedHashMap<>();    // list here -> name, for the account's own lists
-        List<SavedStore.Place> found = new ArrayList<>();
+        Map<String, SavedStore.Place> byKey = new LinkedHashMap<>();   // a place is one row per list it is in
         int lists = 0;
         SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY);
         try {
@@ -60,7 +62,8 @@ final class AccountSaves {
                     String id = server != null && !server.isEmpty() ? server : client;
                     if (id == null || id.isEmpty()) continue;
                     Msg list = new Msg(q.getBlob(2)).msg(1).msg(1);
-                    String here = listHere((int) list.num(2), id);
+                    Msg kind = list.msg(1);
+                    String here = listHere((int) (kind.has(2) ? kind.num(2) : list.num(2)), id, server != null && !server.isEmpty());
                     if (here.startsWith(OWN)) {
                         String title = list.str(5).trim();
                         names.put(here, title.isEmpty() ? "Saved list" : title);
@@ -70,16 +73,19 @@ final class AccountSaves {
                     if (!here.isEmpty()) lists++;
                 }
             }
-            try (Cursor q = db.rawQuery("SELECT feature_fprint, latitude_e6, longitude_e6, timestamp, item_proto FROM sync_item_data "
+            try (Cursor q = db.rawQuery("SELECT feature_fprint, latitude_e6, longitude_e6, timestamp, item_proto, client_id FROM sync_item_data "
                     + "WHERE corpus = ? AND sync_state != ?", new String[]{Integer.toString(SAVES_ITEM), Integer.toString(DELETED)})) {
                 while (q.moveToNext()) {
                     SavedStore.Place p = place(q, where);
-                    if (p != null) found.add(p);
+                    if (p == null) continue;
+                    SavedStore.Place was = byKey.putIfAbsent(p.key(), p);
+                    if (was != null) was.lists.addAll(p.lists);
                 }
             }
         } finally {
             db.close();
         }
+        List<SavedStore.Place> found = new ArrayList<>(byKey.values());
         // Oldest first, so the newest saves come out on top here as well.
         found.sort((a, b) -> Long.compare(a.added, b.added));
         Result r = new Result();
@@ -91,13 +97,16 @@ final class AccountSaves {
         return r;
     }
 
-    /** Where an account list goes here: Maps' own lists onto the same lists here, the user's own lists by their id. */
-    private static String listHere(int type, String id) {
+    /**
+     * Where an account list goes here: Maps' own lists onto the same lists here, the user's own lists by their id.
+     * "Offers" is a Favorites-type row that never synced to the account: not a list.
+     */
+    private static String listHere(int type, String id, boolean synced) {
         switch (type) {
-            case FAVORITES: return SavedStore.FAVOURITES;
+            case FAVORITES: return synced ? SavedStore.FAVOURITES : "";
             case WANT_TO_GO: return SavedStore.WANT_TO_GO;
-            case STARRED: return SavedStore.STARRED;
             case WISHLIST: return SavedStore.TRAVEL;
+            case FOLLOWED:
             case JUST_SAVE: return "";
             default: return OWN + id;
         }
@@ -105,10 +114,12 @@ final class AccountSaves {
 
     /** One saved place, or null for a saved item that is not a place. */
     private static SavedStore.Place place(Cursor q, Map<String, String> where) {
-        Msg item = new Msg(q.getBlob(4)).msg(1).msg(1);
+        Msg outer = new Msg(q.getBlob(4)).msg(1);
+        Msg item = outer.msg(1);
         // The place: the item itself, or inside one of the item kinds that carry a place.
         Msg place = item.has(2) ? item.msg(2) : item.has(12) ? item.msg(12).msg(3) : item.msg(17).msg(1);
         SavedStore.Place p = new SavedStore.Place();
+        p.account = true;
         Msg id = place.msg(7);
         long cell = id.num(1), fingerprint = id.num(2);
         if (fingerprint == 0 && !q.isNull(0)) fingerprint = q.getLong(0);
@@ -130,11 +141,24 @@ final class AccountSaves {
         p.note = item.str(4).trim();
         long t = q.isNull(3) ? 0 : q.getLong(3);
         p.added = t <= 0 ? System.currentTimeMillis() : t < 100_000_000_000L ? t * 1000 : t > 100_000_000_000_000L ? t / 1000 : t;
-        for (Msg ref : item.msg(8).msg(1).msgs(1)) {
-            String here = where.get(ref.str(3));
+        // The list: beside the item, else the client id's prefix, else (older Maps) inside the item.
+        List<String> refs = new ArrayList<>();
+        String client = q.isNull(5) ? "" : q.getString(5);
+        if (!outer.str(4).isEmpty()) refs.add(outer.str(4));
+        else if (client.indexOf(":1:") > 0) refs.add(client.substring(0, client.indexOf(":1:")));
+        else for (Msg ref : item.msg(8).msg(1).msgs(1)) refs.add(ref.str(3));
+        for (String ref : refs) {
+            String here = where.get(ref);
             if (here != null && !here.isEmpty()) p.lists.add(here);
         }
         return p;
+    }
+
+    /** The account's copy on the phone changed since the last pull (what opening Local saved checks; no network). */
+    static boolean stale(Context c) {
+        File file = c.getDatabasePath(DB);
+        long changed = Math.max(file.lastModified(), new File(file.getPath() + "-wal").lastModified());
+        return changed > c.getSharedPreferences(Shapes.PREFS, Context.MODE_PRIVATE).getLong(KEY_PULLED_AT, 0);
     }
 
     /** A protobuf message read just far enough: each field's values in order, numbers as Long, the rest as bytes. */

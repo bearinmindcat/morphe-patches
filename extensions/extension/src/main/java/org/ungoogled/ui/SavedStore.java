@@ -44,6 +44,8 @@ final class SavedStore {
         final List<String> photos = new ArrayList<>();
         float rating = Float.NaN;
         int reviews;
+        /** Came from the Google account (Pull), so a later pull drops it once the account no longer has it. */
+        boolean account;
 
         String photo() { return photos.isEmpty() ? "" : photos.get(0); }
 
@@ -81,6 +83,7 @@ final class SavedStore {
             o.put("lat", lat);
             o.put("lng", lng);
             o.put("added", added);
+            if (account) o.put("account", true);
             o.put("lists", new JSONArray(lists));
             return o;
         }
@@ -97,6 +100,7 @@ final class SavedStore {
             p.lat = o.optDouble("lat");
             p.lng = o.optDouble("lng");
             p.added = o.optLong("added", System.currentTimeMillis());
+            p.account = o.optBoolean("account", false);
             JSONArray l = o.optJSONArray("lists");
             if (l != null) for (int i = 0; i < l.length(); i++) p.lists.add(l.optString(i));
             p.lists.remove(OLD_SAVED);
@@ -326,26 +330,47 @@ final class SavedStore {
         save(c);
     }
 
+    /** A list the account decides: its own lists here ("g:") and the Maps lists it has (not Starred places). */
+    private static boolean ofAccount(String id) {
+        return id.startsWith(AccountSaves.OWN) || WANT_TO_GO.equals(id) || TRAVEL.equals(id) || FAVOURITES.equals(id);
+    }
+
     /**
-     * microG Maps' Pull from Google account: [names] are the account's own lists (id here -> name),
-     * added or renamed; [found] its saved places, each in the lists it is in. A place already here
-     * joins those lists and keeps its own note unless it has none; nothing here is removed.
-     * Returns how many places are new.
+     * microG Maps' Pull from Google account, which mirrors the account: [names] are the account's own
+     * lists (id here -> name), added or renamed, and those it no longer has go; [found] its saved places,
+     * each in the lists it is in. A place already here takes those lists in place of the account lists it
+     * had (its Starred and own lists stay) and keeps its own note unless it has none. A place that came
+     * from the account and is gone from it goes too, unless it is in a list of the user's own here.
+     * Nothing saved here is removed. Returns how many places are new.
      */
     static synchronized int mergePulled(Context c, Map<String, String> names, List<Place> found) {
         load(c);
+        Set<String> gone = new java.util.HashSet<>();
+        for (String id : lists.keySet()) if (id.startsWith(AccountSaves.OWN) && !names.containsKey(id)) gone.add(id);
+        for (String id : gone) { lists.remove(id); emojis.remove(id); hiddenOnMap.remove(id); }
+        for (Place p : places.values()) p.lists.removeAll(gone);
         lists.putAll(names);
+        Set<String> now = new java.util.HashSet<>();
         int added = 0;
         for (Place p : found) {
+            now.add(p.key());
             Place old = places.get(p.key());
             if (old == null) {
                 places.put(p.key(), p);
                 added++;
                 continue;
             }
+            old.account = true;
+            old.lists.removeIf(SavedStore::ofAccount);
             old.lists.addAll(p.lists);
             if (old.note.isEmpty()) old.note = p.note;
             if (old.lat == 0 && old.lng == 0) { old.lat = p.lat; old.lng = p.lng; }
+        }
+        for (java.util.Iterator<Place> it = places.values().iterator(); it.hasNext();) {
+            Place p = it.next();
+            if (!p.account || now.contains(p.key())) continue;
+            p.lists.removeIf(SavedStore::ofAccount);
+            if (p.lists.isEmpty()) it.remove();
         }
         ensureDefaultLists();
         save(c);
