@@ -121,6 +121,8 @@ public final class YouActivity extends UiScreen {
         super.onResume();
         if (LIST.equals(page) && !SavedStore.lists.containsKey(listId)) { finish(); return; }
         render();
+        // Maps' copy of the account's lists is newer than the last pull: pull it now (read-only, no network).
+        if (YOU.equals(page) && AccountSaves.stale(this)) pullFromAccount(true);
     }
 
     /** Back to Maps: a place saved or unsaved here must not keep its old Save button. */
@@ -216,13 +218,13 @@ public final class YouActivity extends UiScreen {
         body.addView(listLikeRow(new PathIcon(PathIcon.DOWNLOAD, accent()), "Pull from Google account",
                 at == 0 ? null : System.currentTimeMillis() - at < DateUtils.MINUTE_IN_MILLIS ? "Last pulled just now"
                         : "Last pulled " + DateUtils.getRelativeTimeSpanString(at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
-                v -> pullFromAccount(), null));
+                v -> pullFromAccount(false), null));
     }
 
     private boolean pulling;
 
-    /** Reads the account's lists off the phone (no network) and adds what is new here. */
-    private void pullFromAccount() {
+    /** Reads the account's lists off the phone (no network) and mirrors them here; [quiet] says nothing unless it worked. */
+    private void pullFromAccount(boolean quiet) {
         if (pulling) return;
         pulling = true;
         new Thread(() -> {
@@ -246,8 +248,8 @@ public final class YouActivity extends UiScreen {
             runOnUiThread(() -> {
                 pulling = false;
                 if (isFinishing() || isDestroyed()) return;
-                if (ok != null) Toast.makeText(this, ok, Toast.LENGTH_LONG).show();
-                else new AlertDialog.Builder(this, SavedPlaces.dialogTheme(this))
+                if (ok != null) { if (!quiet) Toast.makeText(this, ok, Toast.LENGTH_LONG).show(); }
+                else if (!quiet) new AlertDialog.Builder(this, SavedPlaces.dialogTheme(this))
                         .setTitle("Nothing to pull").setMessage(failed).setPositiveButton("OK", null).show();
                 render();
             });
