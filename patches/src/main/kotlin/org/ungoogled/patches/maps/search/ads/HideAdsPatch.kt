@@ -12,6 +12,7 @@ import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.Method
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
@@ -32,6 +33,9 @@ import org.ungoogled.patches.shared.addInstructionsAtLabel
 
 /** The unified row oneof case of a sponsored placemark. */
 private const val AD_CASE = 5
+
+/** The data element number the params of a sponsored search result card carry (every other card has its own). */
+private const val AD_DATA_ELEMENT = 239189
 
 internal val hideAdsPatch = bytecodePatch(
     description = "Hides promoted map pins -- on the map, in search results and along a route, in directions and navigation -- " +
@@ -437,6 +441,126 @@ internal val hideAdsPatch = bytecodePatch(
                     xor-int/lit8 v$flag, v$flag, 0x1
                 """,
                 ExternalLabel("suggestion_ads_off", code[at + 1]),
+            )
+        }
+
+        // Sponsored cards in the search results list (26.44: the card is no longer built from a unified row of the ad
+        // case). The list's items are "layout items" (a layout, a view model, an enabled flag), collected one by one
+        // into a snapshot list that the list's adapter is then filled from (and told about by item counts). Every item
+        // is added through one small method of the snapshot; a card that is an ad has an Elements view model (the
+        // server-drawn card) whose UserEvent3Params carry the ad card's data element number, read off the same
+        // "ved" string the params' toString decodes. While hiding ads that method adds nothing for such an item, so the
+        // adapter never holds, creates, binds or measures it. Items that are not ads are added unchanged.
+        run {
+            val item = LayoutItemFingerprint.classDef
+            val itemClass = mutableClassDefBy(item.type)
+            fun Method.code() = implementation?.instructions?.toList().orEmpty()
+            fun Method.sameAs(o: Method) = name == o.name && returnType == o.returnType &&
+                parameterTypes.map(CharSequence::toString) == o.parameterTypes.map(CharSequence::toString)
+
+            // The eager wrapper the item's view model is built into (the constructor taking the model itself), the lazy
+            // interface it implements and the item's getter that asks that interface: the model is only read when it
+            // is already there.
+            val eager = item.methods.single {
+                it.name == "<init>" && it.parameterTypes.size == 3 && it.parameterTypes[2].toString() == "Z" &&
+                    it.code().any { insn -> insn.opcode == Opcode.NEW_INSTANCE }
+            }.code().first { it.opcode == Opcode.NEW_INSTANCE }.let { ((it as ReferenceInstruction).reference as TypeReference).type }
+            val lazyType = classDefByOrNull(eager)!!.interfaces.single().toString()
+            val lazyField = item.instanceFields.single { it.type == lazyType }.name
+            val modelGetter = item.methods.singleOrNull { m ->
+                m.parameterTypes.isEmpty() && !AccessFlags.STATIC.isSet(m.accessFlags) && m.returnType.startsWith("L") &&
+                    m.code().any { insn -> insn.opcode == Opcode.INVOKE_INTERFACE && ((insn as ReferenceInstruction).reference as MethodReference).definingClass == lazyType }
+            } ?: throw PatchException("layout item's view model getter not found")
+
+            // The Elements view model interface: one getter hands out the element holder, another the event params.
+            val params = Ue3ParamsFingerprint.classDef
+            val holder = ElementHolderFingerprint.classDef.type
+            val models = mutableListOf<Pair<String, String>>()
+            classDefForEach { c ->
+                if (!AccessFlags.INTERFACE.isSet(c.accessFlags)) return@classDefForEach
+                val ofParams = c.methods.filter { it.parameterTypes.isEmpty() && it.returnType == params.type }
+                if (ofParams.size == 1 && c.methods.any { it.parameterTypes.isEmpty() && it.returnType == holder }) models += c.type to ofParams[0].name
+            }
+            val (model, paramsGetter) = models.singleOrNull() ?: throw PatchException("Elements view model interface: found ${models.size}")
+
+            // The data element number, as the params' toString reads it: `ved = this.<String field>; p = decode(ved);
+            // number = p.<int field>`, just before its "dataElement" label.
+            val toString = params.methods.single { it.name == "toString" && it.parameterTypes.isEmpty() }.code()
+            val label = toString.indexOfFirst { it.opcode == Opcode.CONST_STRING && ((it as ReferenceInstruction).reference as StringReference).string == "dataElement" }
+            if (label < 0) throw PatchException("event params no longer name a dataElement")
+            fun <T> before(from: Int, test: (Instruction) -> T?): T? = (from downTo 0).firstNotNullOfOrNull { test(toString[it]) }
+            val number = before(label) { insn -> ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.takeIf { insn.opcode == Opcode.IGET && it.type == "I" } }
+                ?: throw PatchException("dataElement number field not found")
+            val decode = before(label) { insn ->
+                ((insn as? ReferenceInstruction)?.reference as? MethodReference)?.takeIf {
+                    insn.opcode == Opcode.INVOKE_STATIC && it.returnType == number.definingClass && it.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/String;")
+                }
+            } ?: throw PatchException("dataElement decoder not found")
+            val ved = before(label) { insn ->
+                ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.takeIf {
+                    insn.opcode == Opcode.IGET_OBJECT && it.definingClass == params.type && it.type == "Ljava/lang/String;"
+                }
+            } ?: throw PatchException("ved string field not found")
+
+            itemClass.methods.add(
+                ImmutableMethod(
+                    item.type, "uaKeep", listOf(ImmutableMethodParameter(item.type, null, null)), item.type,
+                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null, MutableMethodImplementation(3),
+                ).toMutable().apply {
+                    addInstructions(
+                        0,
+                        """
+                            sget-boolean v0, $SHAPES->HIDE_ADS:Z
+                            if-eqz v0, :keep
+                            iget-object v0, p0, ${item.type}->$lazyField:$lazyType
+                            instance-of v1, v0, $eager
+                            if-eqz v1, :keep
+                            invoke-virtual { p0 }, ${item.type}->${modelGetter.name}()${modelGetter.returnType}
+                            move-result-object v0
+                            instance-of v1, v0, $model
+                            if-eqz v1, :keep
+                            check-cast v0, $model
+                            invoke-interface { v0 }, $model->$paramsGetter()${params.type}
+                            move-result-object v0
+                            if-eqz v0, :keep
+                            iget-object v0, v0, ${ved.definingClass}->${ved.name}:Ljava/lang/String;
+                            invoke-static { v0 }, ${decode.definingClass}->${decode.name}(Ljava/lang/String;)${decode.returnType}
+                            move-result-object v0
+                            if-eqz v0, :keep
+                            iget v0, v0, ${number.definingClass}->${number.name}:I
+                            const v1, $AD_DATA_ELEMENT
+                            if-ne v0, v1, :keep
+                            const/4 p0, 0x0
+                            :keep
+                            return-object p0
+                        """,
+                    )
+                },
+            )
+
+            // The snapshot's add method: the one small non-static method taking a layout item that adds it to a list.
+            val adders = mutableListOf<Pair<String, Method>>()
+            classDefForEach { c ->
+                if (c.type == item.type) return@classDefForEach
+                for (m in c.methods) {
+                    if (AccessFlags.STATIC.isSet(m.accessFlags) || m.returnType != "V" || m.parameterTypes.map(CharSequence::toString) != listOf(item.type)) continue
+                    val code = m.code()
+                    if (code.size <= 8 && code.any { insn -> ((insn as? ReferenceInstruction)?.reference as? MethodReference).let { it?.definingClass == "Ljava/util/List;" && it.name == "add" } }) {
+                        adders += c.type to m
+                    }
+                }
+            }
+            val (adderOwner, adderFound) = adders.singleOrNull() ?: throw PatchException("results snapshot's add method: found ${adders.size}")
+            val adder = mutableClassDefBy(adderOwner).methods.single { it.sameAs(adderFound) }
+            val end = adder.implementation!!.instructions.last()
+            adder.addInstructionsWithLabels(
+                0,
+                """
+                    invoke-static { p1 }, ${item.type}->uaKeep(${item.type})${item.type}
+                    move-result-object p1
+                    if-eqz p1, :ad_dropped
+                """,
+                ExternalLabel("ad_dropped", end),
             )
         }
     }

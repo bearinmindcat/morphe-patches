@@ -33,3 +33,18 @@ internal object PromotedHotelLogFingerprint : Fingerprint(
 internal object NavigationAdsLabelControllerFingerprint : Fingerprint(
     filters = listOf(string("NavigationAdsLabelController.onNavigationUiStateChanged")),
 )
+
+/** A search results list item (layout, view model, enabled flag); its toString names it. */
+internal object LayoutItemFingerprint : Fingerprint(
+    filters = listOf(string("LayoutItem(layout=")),
+)
+
+/** The event params of a UI element (ved, data element, visual element); the class is named in its toString. */
+internal object Ue3ParamsFingerprint : Fingerprint(
+    filters = listOf(string("UserEvent3Params")),
+)
+
+/** The holder of a server-drawn Elements card; named in its toString. */
+internal object ElementHolderFingerprint : Fingerprint(
+    filters = listOf(string("ElementHolder(elementsOutput=")),
+)
