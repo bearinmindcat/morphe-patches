@@ -36,7 +36,7 @@ private const val ONE_KEY_BANNER_ADAPTER = "Lol8;"
 @Suppress("unused")
 val hideOneKeyPromosPatch = bytecodePatch(
     name = "Hide One Key promos",
-    description = "Removes the One Key loyalty banner and credit-card promo on the home screen, search results and property pages.",
+    description = "Hides One Key sign-up sheets and banners.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_HOTELSCOM)
