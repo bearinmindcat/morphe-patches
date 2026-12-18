@@ -137,6 +137,20 @@ private val resourcesPatch = resourcePatch(
             activity.setAttribute("android:theme", "@android:style/Theme.Translucent.NoTitleBar")
             application.appendChild(activity)
 
+            // Normal-level, auto-granted once declared: StatusBar's fallback for the swipe-down-for-notifications
+            // gesture (see StatusBar.expand) needs it off One UI, where the live SystemUiProxy never connects.
+            val expandStatusBar = "android.permission.EXPAND_STATUS_BAR"
+            val permissionList = manifest.getElementsByTagName("uses-permission")
+            val hasExpandStatusBar = (0 until permissionList.length).any {
+                (permissionList.item(it) as Element).getAttribute("android:name") == expandStatusBar
+            }
+            if (!hasExpandStatusBar) {
+                manifest.documentElement.insertBefore(
+                    manifest.createElement("uses-permission").apply { setAttribute("android:name", expandStatusBar) },
+                    application,
+                )
+            }
+
             // A Pixel's private space is a hidden profile that only a home app holding ACCESS_HIDDEN_PROFILES sees.
             // 18.x asks for it, but has no private space screen: its apps were listed in the Work tab, also while the
             // private space was locked. Without it the private space stays hidden, as with other installed launchers.
@@ -565,7 +579,7 @@ val enableNonOneUiPatch = bytecodePatch(
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_SAMSUNG_LAUNCHER)
-    dependsOn(versionCheckPatch, resourcesPatch, oneUiMembersPatch, hiddenApisPatch, systemPrivilegesPatch)
+    dependsOn(versionCheckPatch, resourcesPatch, oneUiMembersPatch, hiddenApisPatch, systemPrivilegesPatch, statusBarGesturePatch)
     extendWith(SAMSUNG_LAUNCHER_EXTENSION)
     // Samsung's names exist only on Samsung phones, which have this package themselves; Home Up uses them.
     dependsOn(org.ungoogled.patches.shared.launcherCoexistencePatch(keep = setOf("com.samsung.", "com.sec.", "com.honeyspace.")))
