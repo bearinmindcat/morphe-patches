@@ -1,9 +1,12 @@
 package org.ungoogled.patches.hostelworld.misc
 
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.util.returnEarly
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import org.ungoogled.patches.shared.Constants.COMPATIBILITY_HOSTELWORLD
 import org.w3c.dom.Element
 
@@ -13,6 +16,24 @@ private const val SEGMENT_INITIALIZER = "Lcom/hostelworld/app/application/startu
 private const val ITERABLE_INITIALIZER = "Lcom/hostelworld/app/application/startup/IterableInitializer;"
 private const val UXCAM_INITIALIZER = "Lcom/hostelworld/app/application/startup/UXCameraInitializer;"
 private const val TRACKER_INITIALIZER = "Lcom/hostelworld/app/application/startup/TrackerInitializer;"
+
+/** Segment analytics-kotlin's own settings fetcher: the one call that reaches `cdn-settings.segment.com`. */
+private const val SETTINGS_KT = "Lcom/segment/analytics/kotlin/core/SettingsKt;"
+
+/**
+ * Hostelworld's own `Analytics(writeKey, context) { ... }` builder (its `.source` is
+ * `SegmentModule.kt`'s companion, decompiled as a top-level `object` -- the Dagger-generated static
+ * factory for this type is `lr0.c`). This is the REAL, always-reachable construction site: `kr0.a`
+ * (the app-wide tracker wrapper used by `op0.c`, the tracking sink injected into every feature's
+ * ViewModel) depends on this `Analytics` singleton directly, so it gets built the first time ANY
+ * screen fires a tracking event -- entirely independent of `SegmentInitializer`/`TrackerInitializer`
+ * above, which only cover the ones-shot startup ping.
+ */
+private const val SEGMENT_MODULE = "Llr0/b;"
+private const val CONFIGURATION = "Lcom/segment/analytics/kotlin/core/Configuration;"
+
+/** The UserLeap SDK's own entry point; `Sprig.configure(..)` is a thin delegate to this. */
+private const val USER_LEAP = "Lcom/userleap/UserLeap;"
 
 /** Firebase's own switches: Analytics, Crashlytics, Performance and Sessions off; no advertising ID. */
 private val TELEMETRY_METADATA = listOf(
@@ -78,6 +99,27 @@ private val telemetryManifestPatch = resourcePatch(
  * Left alone: Firebase Cloud Messaging's own initializer (push delivery is a feature, not
  * tracking) and a separate "Monitors" initializer whose bound implementations could not be
  * identified from the obfuscated marker interfaces alone.
+ *
+ * None of the above actually stops Segment or Sprig, because `SegmentInitializer`/
+ * `TrackerInitializer` only cover a one-shot startup ping -- the real `Analytics` singleton
+ * ([SEGMENT_MODULE]) is built the first time ANY screen's ViewModel fires a tracking event
+ * through the app-wide `op0.c`/`kr0.a` sink, via normal Dagger injection, with no dependency on
+ * either Initializer. So instead of chasing every call site, three choke points in the actual
+ * network/SDK plumbing are closed:
+ * - [SEGMENT_MODULE]'s `Analytics(writeKey, context) { .. }` builder is the one place that sets
+ *   up the `Configuration` Hostelworld's `Analytics` is built with; it now also turns off
+ *   `autoAddSegmentDestination`, so even a built `Analytics` never gets a default HTTP
+ *   destination to post events to (`api.segment.io` / the EU host a remote config can redirect
+ *   it to).
+ * - [SETTINGS_KT]'s `fetchSettings(..)` is the Segment SDK's own (shared, not Hostelworld's)
+ *   single call to `cdn-settings.segment.com`; forced to return null, the same outcome the SDK
+ *   already produces on a plain network failure, so every destination update this drives is a
+ *   no-op.
+ * - [USER_LEAP]'s `configure(..)` (both overloads; `Sprig.configure(..)` is a thin delegate to
+ *   it) is UserLeap/Sprig's only entry point into its own network client -- its sole current
+ *   caller, `SprigDestination.update(..)`, needs a `SegmentInitializer`-added destination AND a
+ *   real settings fetch to ever run, both already closed above, but this closes the SDK's own
+ *   door too.
  */
 @Suppress("unused")
 val removeTelemetryPatch = bytecodePatch(
@@ -102,5 +144,42 @@ val removeTelemetryPatch = bytecodePatch(
             } ?: throw PatchException("$initializer: its (Context)V worker method was not found")
             method.returnEarly()
         }
+
+        // The real Analytics() builder: also turn off the default Segment.io destination, so a
+        // built Analytics has nowhere to send events (api.segment.io / its EU redirect). `lr0.b`
+        // has TWO methods taking a single Configuration: this one and a public synthetic bridge
+        // to it -- found by its actual body, not just its signature, to never patch the bridge.
+        val segmentModule = mutableClassDefByOrNull(SEGMENT_MODULE)
+            ?: throw PatchException("$SEGMENT_MODULE not found")
+        fun methodRefName(insn: com.android.tools.smali.dexlib2.iface.instruction.Instruction) =
+            ((insn as? ReferenceInstruction)?.reference as? MethodReference)?.name
+        val configure = segmentModule.methods.firstOrNull { method ->
+            method.parameterTypes.size == 1 && method.parameterTypes[0] == CONFIGURATION &&
+                method.implementation?.instructions?.any { methodRefName(it) == "setTrackDeepLinks" } == true
+        } ?: throw PatchException("$SEGMENT_MODULE->(Configuration) builder (setting trackDeepLinks) not found")
+        val configureInstructions = configure.implementation!!.instructions.toList()
+        val setTrackDeepLinksIndex = configureInstructions.indexOfLast { methodRefName(it) == "setTrackDeepLinks" }
+        configure.addInstructions(
+            setTrackDeepLinksIndex + 1,
+            """
+                const/4 v0, 0x0
+                invoke-virtual {p0, v0}, $CONFIGURATION->setAutoAddSegmentDestination(Z)V
+            """,
+        )
+
+        // The Segment SDK's own cdn-settings.segment.com fetch: force the same outcome as a
+        // network failure, which the SDK already handles as a no-op settings update.
+        val fetchSettings = mutableClassDefByOrNull(SETTINGS_KT)?.methods?.firstOrNull {
+            it.name == "fetchSettings" && it.parameterTypes.size == 3
+        } ?: throw PatchException("$SETTINGS_KT->fetchSettings(..) not found")
+        fetchSettings.returnEarly(null as Void?)
+
+        // UserLeap/Sprig's own configure(..): both overloads, its only door to the network.
+        val userLeap = mutableClassDefByOrNull(USER_LEAP) ?: throw PatchException("$USER_LEAP not found")
+        val configureOverloads = userLeap.methods.filter { it.name == "configure" }
+        if (configureOverloads.size != 2) {
+            throw PatchException("$USER_LEAP->configure(..) overloads: expected 2, found ${configureOverloads.size}")
+        }
+        configureOverloads.forEach { it.returnEarly() }
     }
 }
