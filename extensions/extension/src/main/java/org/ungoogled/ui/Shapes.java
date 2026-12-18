@@ -99,6 +99,8 @@ public final class Shapes {
     public static boolean localSavedPatched() { return false; }
     /** Add microG support: microG Maps, which signs in through microG. */
     public static boolean microgPatched() { return false; }
+    /** Don't duck media for voice guidance: navigation's spoken prompts request no audio focus. */
+    public static boolean navVoiceFocusPatched() { return false; }
 
     /**
      * Change package name: in place of the app's package name where Maps looks itself up in its
@@ -138,6 +140,8 @@ public final class Shapes {
     public static volatile boolean BETTER_OFFLINE = betterOfflinePatched();
     /** When the speeding chime sounds, one of SpeedAlerts' choices. */
     public static volatile int SPEEDING_CHIME = speedingChimePatched() ? SpeedAlerts.RED : SpeedAlerts.OFF;
+    /** Off by default, unlike most of the others: keeps Maps' own stock ducking/pausing behaviour. */
+    public static volatile boolean NAV_VOICE_NO_DUCK = false;
 
     /** Set right before an account-sheet row opens something of ours, so the sheet's tap
      *  dispatcher returns NO_DISMISS once instead of closing the sheet behind it. */
@@ -293,6 +297,22 @@ public final class Shapes {
     public static void setHideScreenshotShareEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_HIDE_SCREENSHOT_SHARE, on).commit();
         HIDE_SCREENSHOT_SHARE = on && screenshotSharePatched();
+    }
+
+    // ---- Don't duck media for voice guidance --------------------------------------
+    // Navigation's one audio-focus request point (issue #308). Off by default, so Maps'
+    // own behaviour (duck or pause other audio) is unchanged unless switched on. Read
+    // every time a prompt is about to play, so a change needs no restart.
+
+    public static final String KEY_NAV_VOICE_NO_DUCK = "nav_voice_no_duck";
+
+    public static boolean navVoiceNoDuckEnabled(Context c) {
+        return navVoiceFocusPatched() && prefs(c).getBoolean(KEY_NAV_VOICE_NO_DUCK, false);
+    }
+
+    public static void setNavVoiceNoDuckEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_NAV_VOICE_NO_DUCK, on).commit();
+        NAV_VOICE_NO_DUCK = on && navVoiceFocusPatched();
     }
 
     // ---- Speeding chime ----------------------------------------------------------
@@ -945,6 +965,7 @@ public final class Shapes {
             HIDE_DIRECTORY = hideDirectoryEnabled(base);
             HIDE_AI = hideAiEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
+            NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);
             SPEEDING_CHIME = speedingChime(base);
             if (speedCamerasPatched()) SpeedCameras.refresh(base);
             if (wazeAlertsPatched()) WazeAlerts.refresh(base);

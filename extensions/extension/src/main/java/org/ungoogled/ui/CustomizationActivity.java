@@ -152,7 +152,8 @@ public final class CustomizationActivity extends Activity {
                 Shapes.mapRegionPatched(), "Map region",
                 Shapes.proxyPatched(), "Proxy",
                 Shapes.playingMediaPatched(), "Follow playing media",
-                Shapes.anyMediaPatched(), "Media apps in navigation"));
+                Shapes.anyMediaPatched(), "Media apps in navigation",
+                Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance"));
     }
 
     /** A section's row: its title, what it holds, and its page when tapped. Left out when it holds nothing. */
@@ -391,6 +392,14 @@ public final class CustomizationActivity extends Activity {
                 });
             });
             body.addView(appsRow);
+        }
+
+        if (Shapes.navVoiceFocusPatched()) {
+            Switch noDuck = new Switch(this);
+            noDuck.setChecked(Shapes.navVoiceNoDuckEnabled(this));
+            body.addView(toggleRow("Don't duck media for voice guidance", "Music keeps its volume while Maps speaks; off is Maps' own behavior", noDuck));
+            // read right before each spoken prompt, so no restart
+            noDuck.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setNavVoiceNoDuckEnabled(this, on));
         }
     }
 
