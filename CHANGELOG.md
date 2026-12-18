@@ -1,3 +1,19 @@
+## [2.10.5](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.4...v2.10.5) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* add google translate patches ([3ac26e1](https://github.com/bearinmindcat/morphe-patches/commit/3ac26e1020b0a7ab655976f4c33ca7d2584f4819))
+* add kayak and momondo patches ([abc68a8](https://github.com/bearinmindcat/morphe-patches/commit/abc68a885da0dbecf16375063a3db642ba42c0d1))
+* gmail builds as microg by default on non-mount installs; issue [#258](https://github.com/bearinmindcat/morphe-patches/issues/258) ([8e8fd97](https://github.com/bearinmindcat/morphe-patches/commit/8e8fd9786bbebf87c653daaa40da1ec585d806fb))
+* lg gallery no longer crashes on a zero-sized fast-scroll texture; issue [#265](https://github.com/bearinmindcat/morphe-patches/issues/265) ([1131bbe](https://github.com/bearinmindcat/morphe-patches/commit/1131bbe903fa3c0216771641e96a450f19484acd))
+* maps shows home and work shortcuts from local saved places; issue [#252](https://github.com/bearinmindcat/morphe-patches/issues/252) ([a2ffe19](https://github.com/bearinmindcat/morphe-patches/commit/a2ffe19613e6885fcac8c27df039d8f42231ff65))
+* modes and routines app picker lists apps off one ui; issue [#276](https://github.com/bearinmindcat/morphe-patches/issues/276) ([705b68b](https://github.com/bearinmindcat/morphe-patches/commit/705b68b13b48862b0cc266b61ba7b8ec1c64d417))
+* one ui home no longer crashes on android 17 and 18; issue [#281](https://github.com/bearinmindcat/morphe-patches/issues/281) ([7dc1bb7](https://github.com/bearinmindcat/morphe-patches/commit/7dc1bb7e5777e7b525448db31c1987a1fb417149))
+* oneplus my files finds its storage volume's real path; issue [#284](https://github.com/bearinmindcat/morphe-patches/issues/284) ([87057c7](https://github.com/bearinmindcat/morphe-patches/commit/87057c752dae403ba7076c61a428bfba32d2621a))
+* samsung gallery reads a photo's real gps position and geocodes its location category; issue [#270](https://github.com/bearinmindcat/morphe-patches/issues/270) ([2fe85dd](https://github.com/bearinmindcat/morphe-patches/commit/2fe85dda77a2f5f2ad2565938e98f2ae91ddf792))
+* samsung gallery set as wallpaper opens android's own crop flow off one ui; issue [#277](https://github.com/bearinmindcat/morphe-patches/issues/277) ([b9eeb7b](https://github.com/bearinmindcat/morphe-patches/commit/b9eeb7be67843e36ea4ea95d9b5f7d1a00f1acb5))
+* samsung gallery treats a refused samsung provider as absent; issue [#262](https://github.com/bearinmindcat/morphe-patches/issues/262) ([8f7cd4c](https://github.com/bearinmindcat/morphe-patches/commit/8f7cd4c16859c55c432e7b360d9f4a0a9b15d3d6))
+
 ## [2.10.4](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.3...v2.10.4) (2026-11-30)
 
 ### 🐛 Bug Fixes

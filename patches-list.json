@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "2.10.4",
+  "version": "2.10.5",
   "patches": [
     {
       "name": "120 refresh rate",
@@ -228,6 +228,54 @@
           "required": true,
           "type": "kotlin.String",
           "default": "org.ungoogled.android.apps.photos.microg",
+          "values": null
+        }
+      ]
+    },
+    {
+      "name": "Add microG-RE support",
+      "description": "Builds microG Translate, a separate app next to Google Translate that signs in through microG-RE. Not for root installs.",
+      "default": false,
+      "category": "microG-RE",
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.translate",
+          "name": "Google Translate",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "10.44.66.1019099605.2-release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "keepIconAndName",
+          "title": "Keep Translate's icon and name",
+          "description": "No microG badge on the icon and no \"microG\" in the name. Still a separate app.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": false,
+          "values": null
+        },
+        {
+          "key": "packageName",
+          "title": "Package name",
+          "description": "The package microG Translate installs under. Must be a valid Android package name.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "org.ungoogled.android.apps.translate.microg",
           "values": null
         }
       ]
@@ -1232,6 +1280,33 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Black theme",
+      "description": "Pure black dark mode.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.translate",
+          "name": "Google Translate",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "10.44.66.1019099605.2-release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
               "description": null
             }
           ]
@@ -3260,6 +3335,52 @@
       "options": []
     },
     {
+      "name": "Disable rating and update prompts",
+      "description": "No rating, app update, sign-in or new-feature prompts.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.kayak.android",
+          "name": "KAYAK",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF6421",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        },
+        {
+          "packageName": "com.momondo.flightsearch",
+          "name": "momondo",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#2E095E",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Disable telemetry",
       "description": "Turns off Samsung Analytics and crash reports.",
       "default": true,
@@ -4197,6 +4318,7 @@
         "BytecodePatch",
         "ResourcePatch",
         "BytecodePatch",
+        "BytecodePatch",
         "BytecodePatch"
       ],
       "compatiblePackages": [
@@ -5086,6 +5208,8 @@
       "category": null,
       "dependencies": [
         "ResourcePatch",
+        "BytecodePatch",
+        "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch",
@@ -6785,6 +6909,33 @@
       "options": []
     },
     {
+      "name": "Hide AI",
+      "description": "Hides Practice, the Gemini model picker, AI tools and AI promos; translations use the classic model.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.translate",
+          "name": "Google Translate",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "10.44.66.1019099605.2-release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Hide Bitmoji and mojitok",
       "description": "Removes the Bitmoji and mojitok sticker services.",
       "default": false,
@@ -7165,6 +7316,50 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide ads",
+      "description": "Hides sponsored results and ads in flight, stay and car results.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.kayak.android",
+          "name": "KAYAK",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF6421",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        },
+        {
+          "packageName": "com.momondo.flightsearch",
+          "name": "momondo",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#2E095E",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
               "description": null
             }
           ]
@@ -8940,6 +9135,52 @@
       "options": []
     },
     {
+      "name": "Open links in browser",
+      "description": "Opens partner sites in a browser tab instead of the in-app web view.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.kayak.android",
+          "name": "KAYAK",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF6421",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        },
+        {
+          "packageName": "com.momondo.flightsearch",
+          "name": "momondo",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#2E095E",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Open photos in your gallery app",
       "description": "Opens photos in your gallery app when OPPO's gallery is disabled or removed. Root (mount) install only.",
       "default": true,
@@ -9589,6 +9830,33 @@
     },
     {
       "name": "Remove sign-in prompts",
+      "description": "Removes the \"Back up your translation history\" sheet and the Saved screen's sign-in card.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.translate",
+          "name": "Google Translate",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "10.44.66.1019099605.2-release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove sign-in prompts",
       "description": "Stops Waze's own reminder to register your account.",
       "default": true,
       "category": null,
@@ -10131,6 +10399,53 @@
     },
     {
       "name": "Remove telemetry",
+      "description": "No analytics, attribution, session replay, crash reports or advertising ID.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.kayak.android",
+          "name": "KAYAK",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF6421",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        },
+        {
+          "packageName": "com.momondo.flightsearch",
+          "name": "momondo",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#2E095E",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove telemetry",
       "description": "Stops the Facebook SDK and Firebase Analytics from contacting their servers.",
       "default": true,
       "category": null,
@@ -10269,6 +10584,35 @@
               "isExperimental": false,
               "minSdk": 30,
               "description": "needs Android 11 or newer"
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove telemetry",
+      "description": "Stops usage logging, performance reports, surveys, promo fetches and Google's push sign-up.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.translate",
+          "name": "Google Translate",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "10.44.66.1019099605.2-release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
             }
           ]
         }
@@ -10644,6 +10988,52 @@
       "options": []
     },
     {
+      "name": "Show total price",
+      "description": "Shows stay prices with taxes and fees included, the nightly price under them.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.kayak.android",
+          "name": "KAYAK",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF6421",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        },
+        {
+          "packageName": "com.momondo.flightsearch",
+          "name": "momondo",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#2E095E",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Skip Play Protect screen",
       "description": "Keeps Gmail working where Google shows \"This device isn't Play Protect certified\".",
       "default": false,
@@ -10671,6 +11061,60 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "Sort by price",
+      "description": "Results open sorted cheapest first, or by the sort you last picked.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.kayak.android",
+          "name": "KAYAK",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF6421",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        },
+        {
+          "packageName": "com.momondo.flightsearch",
+          "name": "momondo",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#2E095E",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "268.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "rememberSort",
+          "title": "Remember sort",
+          "description": "New searches use the sort you last picked instead of cheapest first.",
+          "required": true,
+          "type": "kotlin.Boolean",
+          "default": true,
+          "values": null
+        }
+      ]
     },
     {
       "name": "Speed camera alerts",

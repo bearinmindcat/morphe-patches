@@ -14,7 +14,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v2.10.4](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.4)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;269 patches total
+> **[v2.10.5](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;286 patches total
 <details>
 <summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;34 patches</summary>
 <br>
@@ -128,6 +128,22 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
+<summary><img src="docs/icons/translate.png" width="20" height="20" align="top"> Google Translate&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/translate.png" width="20" height="20" align="top"> Google Translate&nbsp;&nbsp;•&nbsp;&nbsp;5 patches</summary>
+<br>
+
+**Supported version(s):** 10.44.66.1019099605.2-release
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Add microG-RE support](#add-microg-re-support) | Builds microG Translate, a separate app next to Google Translate that signs in through microG-RE. Not for root installs. | • Keep Translate's icon and name<br>• Package name |
+| [Black theme](#black-theme) | Pure black dark mode. |  |
+| [Hide AI](#hide-ai) | Hides Practice, the Gemini model picker, AI tools and AI promos; translations use the classic model. |  |
+| [Remove sign-in prompts](#remove-sign-in-prompts) | Removes the "Back up your translation history" sheet and the Saved screen's sign-in card. |  |
+| [Remove telemetry](#remove-telemetry) | Stops usage logging, performance reports, surveys, promo fetches and Google's push sign-up. |  |
+
+</details>
+
+<details>
 <summary><img src="docs/icons/waze.png" width="20" height="20" align="top"> Waze&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/waze.png" width="20" height="20" align="top"> De-Waze&nbsp;&nbsp;•&nbsp;&nbsp;28 patches</summary>
 <br>
 
@@ -189,6 +205,40 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 |----------|----------------|-----------|
 | [Change app name](#change-app-name) | Renames PdfCraft on the home screen. | • App name |
 | [Custom icon](#custom-icon) | Replaces the launcher icon with a PDF icon or your own image. | • Icon<br>• Your own image<br>• Background<br>• Fill the whole icon |
+
+</details>
+
+<details>
+<summary><img src="docs/icons/kayak.png" width="20" height="20" align="top"> KAYAK&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/kayak.png" width="20" height="20" align="top"> KAYAK&nbsp;&nbsp;•&nbsp;&nbsp;6 patches</summary>
+<br>
+
+**Supported version(s):** 268.1
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Disable rating and update prompts](#disable-rating-and-update-prompts) | No rating, app update, sign-in or new-feature prompts. |  |
+| [Hide ads](#hide-ads) | Hides sponsored results and ads in flight, stay and car results. |  |
+| [Open links in browser](#open-links-in-browser) | Opens partner sites in a browser tab instead of the in-app web view. |  |
+| [Remove telemetry](#remove-telemetry) | No analytics, attribution, session replay, crash reports or advertising ID. |  |
+| [Show total price](#show-total-price) | Shows stay prices with taxes and fees included, the nightly price under them. |  |
+| [Sort by price](#sort-by-price) | Results open sorted cheapest first, or by the sort you last picked. | • Remember sort |
+
+</details>
+
+<details>
+<summary><img src="docs/icons/momondo.png" width="20" height="20" align="top"> momondo&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/momondo.png" width="20" height="20" align="top"> momondo&nbsp;&nbsp;•&nbsp;&nbsp;6 patches</summary>
+<br>
+
+**Supported version(s):** 268.1
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Disable rating and update prompts](#disable-rating-and-update-prompts) | No rating, app update, sign-in or new-feature prompts. |  |
+| [Hide ads](#hide-ads) | Hides sponsored results and ads in flight, stay and car results. |  |
+| [Open links in browser](#open-links-in-browser) | Opens partner sites in a browser tab instead of the in-app web view. |  |
+| [Remove telemetry](#remove-telemetry) | No analytics, attribution, session replay, crash reports or advertising ID. |  |
+| [Show total price](#show-total-price) | Shows stay prices with taxes and fees included, the nightly price under them. |  |
+| [Sort by price](#sort-by-price) | Results open sorted cheapest first, or by the sort you last picked. | • Remember sort |
 
 </details>
 
