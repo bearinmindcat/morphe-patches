@@ -1,6 +1,7 @@
 package org.ungoogled.samsungkeyboard;
 
 import android.app.Application;
+import android.app.SemStatusBarManager;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -547,5 +548,47 @@ public final class SystemAccess {
 
     public static void windowManagerRemoveViewImmediate(WindowManager wm, View view) {
         if (!REFUSED.remove(view)) wm.removeViewImmediate(view);
+    }
+
+    // SemStatusBarManager (status/navigation bar control; STATUS_BAR_SERVICE, a system app's own permission)
+
+    /**
+     * The multimodal switcher (voice/handwriting/settings panel) clears its navigation-bar shortcut and nudges the
+     * status bar as it closes a panel, e.g. when the settings cog opens Settings and the keyboard's view tears down.
+     * Android refuses all four calls to an ordinary app (issue #306: an uncaught SecurityException on
+     * setNavigationBarShortcut crashed the keyboard every time a panel closed); refused, the bar is simply left alone.
+     */
+    public static void semStatusBarManagerCollapsePanels(SemStatusBarManager m) {
+        try {
+            m.collapsePanels();
+        } catch (SecurityException e) {
+            refused("collapse panels", e);
+        }
+    }
+
+    public static void semStatusBarManagerDisable(SemStatusBarManager m, int flags) {
+        try {
+            m.disable(flags);
+        } catch (SecurityException e) {
+            refused("disable status bar", e);
+        }
+    }
+
+    public static boolean semStatusBarManagerIsPanelExpanded(SemStatusBarManager m) {
+        try {
+            return m.isPanelExpanded();
+        } catch (SecurityException e) {
+            refused("panel expanded", e);
+            return false;
+        }
+    }
+
+    public static void semStatusBarManagerSetNavigationBarShortcut(
+            SemStatusBarManager m, String name, android.widget.RemoteViews views, int p2, int p3) {
+        try {
+            m.setNavigationBarShortcut(name, views, p2, p3);
+        } catch (SecurityException e) {
+            refused("navigation bar shortcut", e);
+        }
     }
 }

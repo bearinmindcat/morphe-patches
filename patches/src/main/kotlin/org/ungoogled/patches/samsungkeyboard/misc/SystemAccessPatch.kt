@@ -27,6 +27,7 @@ private val OWNERS = mapOf(
     "Landroid/telephony/TelephonyManager;" to "telephonyManager",
     "Landroid/view/ViewManager;" to "viewManager",
     "Landroid/view/WindowManager;" to "windowManager",
+    "Landroid/app/SemStatusBarManager;" to "semStatusBarManager",
 )
 
 /**
