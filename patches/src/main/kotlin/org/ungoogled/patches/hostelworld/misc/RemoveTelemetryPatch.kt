@@ -17,6 +17,12 @@ private const val ITERABLE_INITIALIZER = "Lcom/hostelworld/app/application/start
 private const val UXCAM_INITIALIZER = "Lcom/hostelworld/app/application/startup/UXCameraInitializer;"
 private const val TRACKER_INITIALIZER = "Lcom/hostelworld/app/application/startup/TrackerInitializer;"
 
+/**
+ * Usebutton's own affiliate-attribution SDK (`app-0d59b0ff1c810795.mobileapi.usebutton.com`).
+ * Structurally identical to the other five `(Context)V` startup workers below.
+ */
+private const val BUTTON_INITIALIZER = "Lcom/hostelworld/app/application/startup/ButtonInitializer;"
+
 /** Segment analytics-kotlin's own settings fetcher: the one call that reaches `cdn-settings.segment.com`. */
 private const val SETTINGS_KT = "Lcom/segment/analytics/kotlin/core/SettingsKt;"
 
@@ -78,7 +84,7 @@ private val telemetryManifestPatch = resourcePatch(
 }
 
 /**
- * Hostelworld starts five trackers at launch through AndroidX App Startup
+ * Hostelworld starts six trackers at launch through AndroidX App Startup
  * (`com.hostelworld.app.application.startup.*Initializer`, each a plain
  * `(Context)` worker method wrapped by a tiny bridge the framework calls):
  *
@@ -93,12 +99,30 @@ private val telemetryManifestPatch = resourcePatch(
  *   started.
  * - UXCam (full session-replay screen recording, with its own text-field/sensitive-screen
  *   occlusion already on, which only limits what gets recorded): never started.
+ * - Usebutton (affiliate-attribution SDK, `ButtonMerchant.configure(context, "app-...")`):
+ *   never started. `ButtonMerchant`'s other entry points (`reportOrder`, `reportCustomEvent`,
+ *   `handlePostInstallIntent`) all gate on `ButtonRepository.getApplicationId() == null` and
+ *   fall back to a local no-op callback instead of touching the network, so leaving
+ *   `configure(..)` uncalled is sufficient -- confirmed by reading
+ *   `ButtonInternalImpl`'s own guards, not just by never seeing the call made.
  * - A generic "Startup" event that a small custom tracker abstraction fans out to
  *   `Segment`/`Iterable` on process start: never fired.
  *
  * Left alone: Firebase Cloud Messaging's own initializer (push delivery is a feature, not
- * tracking) and a separate "Monitors" initializer whose bound implementations could not be
- * identified from the obfuscated marker interfaces alone.
+ * tracking) and a separate "Monitors" initializer, now read in full -- its seven getters are
+ * app-feature observers (push registration, check-in, profile load, bookings/threePi sync,
+ * a feature-flag cache, social-pass purchase flow), not trackers; nothing to patch there.
+ *
+ * `QuantumMetric` (`cdn.quantummetric.com`) does NOT belong to this app: exhaustively grepped
+ * for across all 7 raw dex files, every resource/asset and every native lib in this APK with
+ * zero hits (no `com.quantummetric` class of any kind, no manifest meta-data, no `.version`/
+ * `.kotlin_module` marker -- contrast with Usebutton above, whose exact app id string IS
+ * present). The DNS capture that attributed it to Hostelworld (`hostel-apps.md`,
+ * 2026-12-18) was a combined multi-app session sharing one `travelverify` scratch dir with
+ * Tripadvisor and Hotels.com; `cdn.quantummetric.com`/`ingest.quantummetric.com` are
+ * Hotels.com's (`com.expedia.bookings.appstartup.QuantumInitializer`, 59 matches incl. the
+ * literal CDN URL, confirmed by grepping that app's own dex), not Hostelworld's -- Tripadvisor's
+ * dex has zero matches either. No patch added for it here; it is not this app's tracker.
  *
  * None of the above actually stops Segment or Sprig, because `SegmentInitializer`/
  * `TrackerInitializer` only cover a one-shot startup ping -- the real `Analytics` singleton
@@ -124,8 +148,8 @@ private val telemetryManifestPatch = resourcePatch(
 @Suppress("unused")
 val removeTelemetryPatch = bytecodePatch(
     name = "Remove telemetry",
-    description = "No analytics, AppsFlyer attribution, Segment, Iterable push tracking or UXCam " +
-        "session recording; drops the advertising ID permissions.",
+    description = "No analytics, AppsFlyer/Usebutton attribution, Segment, Iterable push tracking " +
+        "or UXCam session recording; drops the advertising ID permissions.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_HOSTELWORLD)
@@ -138,6 +162,7 @@ val removeTelemetryPatch = bytecodePatch(
             ITERABLE_INITIALIZER,
             UXCAM_INITIALIZER,
             TRACKER_INITIALIZER,
+            BUTTON_INITIALIZER,
         ).forEach { initializer ->
             val method = mutableClassDefByOrNull(initializer)?.methods?.firstOrNull {
                 it.returnType == "V" && it.parameterTypes.map(CharSequence::toString) == listOf(CONTEXT)
