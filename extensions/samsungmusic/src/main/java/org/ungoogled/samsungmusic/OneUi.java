@@ -126,6 +126,12 @@ public final class OneUi {
             return answer != Fallbacks.NONE ? answer : absent(receiver, key);
         } catch (IllegalAccessException e) {
             return absent(receiver, key);
+        } catch (IllegalArgumentException e) {
+            // The method resolved by signature (member() above), but an argument does not fit it: an object
+            // rebased off a hidden base class no longer satisfies the real parameter type once reflection can
+            // reach the member for real (member() returned MISSING here while the member stayed hidden-API-
+            // blocked). "Not there" as well -- a rebased object was never going to be usable here.
+            return absent(receiver, key);
         }
     }
 
@@ -157,7 +163,7 @@ public final class OneUi {
         if (receiver == null && !java.lang.reflect.Modifier.isStatic(((Field) f).getModifiers())) return absent(null, key);
         try {
             return ((Field) f).get(receiver);
-        } catch (IllegalAccessException e) {
+        } catch (IllegalAccessException | IllegalArgumentException e) {
             return absent(receiver, key);
         }
     }
@@ -167,7 +173,7 @@ public final class OneUi {
         if (f == MISSING) return;
         try {
             ((Field) f).set(receiver, value);
-        } catch (IllegalAccessException e) {
+        } catch (IllegalAccessException | IllegalArgumentException e) {
             // Left as it is.
         }
     }
