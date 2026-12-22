@@ -132,6 +132,8 @@ public final class Customization {
         final Object stock;
         /** A number kept in tenths and shown with one decimal (the arrow head). */
         boolean tenths;
+        /** A number kept in hundredths and shown with two decimals (the alert distance multiplier). */
+        boolean hundredths;
         /** Six hex digits, a colour (the day background). */
         boolean hex;
 
@@ -152,6 +154,13 @@ public final class Customization {
         static Label tenths(String title, String unit, int maxTenths, int stockTenths) {
             Label l = new Label(title, unit, 1, maxTenths, stockTenths);
             l.tenths = true;
+            return l;
+        }
+
+        /** No Waze default: these are patch-only numbers (the alert distance multiplier), not a Waze config. */
+        static Label hundredths(String title, String unit, int maxHundredths) {
+            Label l = new Label(title, unit, 1, maxHundredths);
+            l.hundredths = true;
             return l;
         }
 
@@ -179,11 +188,20 @@ public final class Customization {
     static final String ZONE_POSITION = "ZONE_POSITION";
     /** How loud the camera chime is (issue #87), for Speed camera alerts and Flock cameras alike. */
     static final String CAMERA_CHIME = "CAMERA_CHIME";
+    /**
+     * Alert distances' mode (issue #305): "fixed" keeps the numbers below as absolute metres (unchanged
+     * behaviour); "multiplier" scales Waze's own distance for each alert by ALERT_DISTANCE_MULTIPLIER instead.
+     */
+    static final String ALERT_DISTANCE_MODE = "ALERT_DISTANCE_MODE", ALERT_DISTANCE_MULTIPLIER = "ALERT_DISTANCE_MULTIPLIER";
+    private static final String[] DISTANCE_MODES = {"fixed", "multiplier"};
+    private static final String[] DISTANCE_MODE_NAMES = {"Fixed distance", "Multiplier"};
 
     /** ConfigValues name -> how it is shown. Only these are offered for changing. */
     private static final Map<String, Label> VALUE_LABELS = new LinkedHashMap<>();
 
     static {
+        VALUE_LABELS.put(ALERT_DISTANCE_MODE, new Label("Distance mode", DISTANCE_MODES, DISTANCE_MODE_NAMES));
+        VALUE_LABELS.put(ALERT_DISTANCE_MULTIPLIER, Label.hundredths("Multiplier", "x", 1000));
         VALUE_LABELS.put("CONFIG_VALUE_ALERTS_POLICE_ALERT_DISTANCE_METERS", new Label("Police", "m", 1, 20000));
         VALUE_LABELS.put("CONFIG_VALUE_ALERTS_ALERTER_ALERT_DISTANCE", new Label("Speed cameras", "m", 1, 20000));
         VALUE_LABELS.put("CONFIG_VALUE_ALERTS_HAZARD_ALERT_DISTANCE_METERS", new Label("Hazards", "m", 1, 20000));
@@ -489,10 +507,30 @@ public final class Customization {
 
     private static void keep(String feature, String name, int id, Object value) {
         try {
-            apply(feature, new Kept(name, id, current(name, value)));
+            apply(feature, new Kept(name, id, effectiveValue(feature, name, value)));
         } catch (Throwable t) {
             Log.w("UA", "Waze customization: " + name, t);
         }
+    }
+
+    /**
+     * The value actually kept for [name]: ordinarily the one changed on the Customization screen, else the
+     * patch's [value] (as before). Issue #305: while Alert distances' Distance mode is "multiplier", every
+     * number it keeps scales Waze's OWN distance (its compile-time default, wazeDefault -- the same number
+     * already shown as "Waze X" in the edit dialog and given back by the "off" path below) by
+     * ALERT_DISTANCE_MULTIPLIER, instead of [value]'s fixed metres -- so a 1.0x multiplier behaves like stock
+     * Waze, and whatever made Waze itself vary 400-900 m by situation varies the same way, scaled.
+     */
+    private static Object effectiveValue(String feature, String name, Object value) {
+        if ("alertDistances".equals(feature) && value instanceof Integer
+                && "multiplier".equals(string(ALERT_DISTANCE_MODE, "fixed"))) {
+            Object stock = wazeDefault(name);
+            if (stock instanceof Number) {
+                int hundredths = number(ALERT_DISTANCE_MULTIPLIER, 150);
+                return Math.round(((Number) stock).floatValue() * hundredths / 100f);
+            }
+        }
+        return current(name, value);
     }
 
     private static void apply(String feature, Kept k) throws Exception {
@@ -1055,6 +1093,9 @@ public final class Customization {
         if (label.tenths && value instanceof Number) {
             return String.format(Locale.getDefault(), "%.1f", ((Number) value).intValue() / 10.0) + (label.unit.isEmpty() ? "" : " " + label.unit);
         }
+        if (label.hundredths && value instanceof Number) {
+            return String.format(Locale.getDefault(), "%.2f", ((Number) value).intValue() / 100.0) + (label.unit.isEmpty() ? "" : " " + label.unit);
+        }
         if (value instanceof Number) {
             long n = ((Number) value).longValue() / label.scale;
             return NumberFormat.getIntegerInstance().format(n) + (label.unit.isEmpty() ? "" : " " + label.unit);
@@ -1076,7 +1117,7 @@ public final class Customization {
         now.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         col.addView(now);
         Runnable refresh = () -> {
-            Object value = current(v.name, v.patched);
+            Object value = effectiveValue(v.feature, v.name, v.patched);
             boolean changed = !value.equals(v.patched);
             now.setText(shown(label, value) + (changed ? "  ·  patch " + shown(label, v.patched) : ""));
         };
@@ -1108,6 +1149,9 @@ public final class Customization {
             } else if (label.tenths) {
                 input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
                 input.setText(String.format(Locale.ROOT, "%.1f", ((Number) value).intValue() / 10.0));
+            } else if (label.hundredths) {
+                input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                input.setText(String.format(Locale.ROOT, "%.2f", ((Number) value).intValue() / 100.0));
             } else {
                 input.setInputType(InputType.TYPE_CLASS_NUMBER);
                 input.setText(String.valueOf(((Number) value).longValue() / label.scale));
@@ -1120,6 +1164,7 @@ public final class Customization {
             unit.setTextColor(night ? 0xFF9AA0A6 : 0xFF5F6368);
             String range = label.hex ? "Six hex digits, like EBE7DD"
                     : label.tenths ? String.format(Locale.ROOT, "0–%.1f", label.max / 10.0)
+                    : label.hundredths ? String.format(Locale.ROOT, "0–%.2f", label.max / 100.0)
                     : "0–" + label.max + (label.unit.isEmpty() ? "" : " " + label.unit);
             unit.setText(info + "  ·  " + range);
             box.addView(input);
@@ -1136,6 +1181,10 @@ public final class Customization {
                         int kept = Math.round(Float.parseFloat(typed.replace(',', '.')) * 10);
                         if (kept < 0 || kept > label.max) throw new NumberFormatException();
                         change(v.name, v.patched instanceof Integer && kept == (Integer) v.patched ? null : kept);
+                    } else if (label.hundredths) {
+                        int kept = Math.round(Float.parseFloat(typed.replace(',', '.')) * 100);
+                        if (kept < 0 || kept > label.max) throw new NumberFormatException();
+                        change(v.name, v.patched instanceof Integer && kept == (Integer) v.patched ? null : kept);
                     } else {
                         long n = Long.parseLong(typed);
                         if (n < 0 || n > label.max) throw new NumberFormatException();
@@ -1146,6 +1195,7 @@ public final class Customization {
                 } catch (NumberFormatException e) {
                     android.widget.Toast.makeText(a, label.hex ? "Enter six hex digits, like EBE7DD"
                             : label.tenths ? String.format(Locale.ROOT, "Enter a number from 0 to %.1f", label.max / 10.0)
+                            : label.hundredths ? String.format(Locale.ROOT, "Enter a number from 0 to %.2f", label.max / 100.0)
                             : "Enter a number from 0 to " + label.max, android.widget.Toast.LENGTH_LONG).show();
                 }
             });

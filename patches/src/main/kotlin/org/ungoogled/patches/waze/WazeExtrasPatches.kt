@@ -5,6 +5,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.patch.floatOption
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.smali.ExternalLabel
@@ -206,8 +207,30 @@ val wazeAlertDistancesPatch = bytecodePatch(
     val between by intOption(key = "between", default = 200, title = "Least distance between two alerts", description = "Waze: 300 m.")
     val speedDecrease by intOption(key = "speedDecrease", default = 1000, title = "Reduced speed ahead", description = "Waze: 1000 m.")
     val averageSpeedZones by intOption(key = "averageSpeedZones", default = 600, title = "Average speed zones", description = "Waze: 600 m.")
+    // Issue #305: scale Waze's own distance for every alert instead of replacing it with one of the fixed
+    // numbers above -- Customization.effectiveValue reads this mode and multiplies Customization.wazeDefault
+    // (Waze's compile-time default, the same number the "off" path already gives back) by the factor below.
+    val distanceMode by stringOption(
+        key = "distanceMode",
+        default = "fixed",
+        values = mapOf("Fixed distance" to "fixed", "Multiplier" to "multiplier"),
+        title = "Distance mode",
+        description = "Multiplier scales Waze's own distance for every alert; fixed uses the numbers above.",
+        required = true,
+    )
+    val multiplier by floatOption(
+        key = "multiplier",
+        default = 1.5f,
+        title = "Multiplier",
+        description = "Only used in Multiplier mode. 1.0 leaves Waze's own distance unchanged.",
+        required = true,
+    )
 
     execute {
+        val multiplierHundredths = Math.round(multiplier!! * 100)
+        if (multiplierHundredths !in 10..1000) throw PatchException("the multiplier must be 0.1 to 10.0")
+        declareWazeValue("alertDistances", "ALERT_DISTANCE_MODE", distanceMode!!)
+        declareWazeValue("alertDistances", "ALERT_DISTANCE_MULTIPLIER", multiplierHundredths)
         police?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_POLICE_ALERT_DISTANCE_METERS", it) }
         // Waze's camera alerts (speed, red light, average speed, ...) all use its general alert distance; the
         // three enforcement distances below are only for countries where Waze turns cameras into zones.
