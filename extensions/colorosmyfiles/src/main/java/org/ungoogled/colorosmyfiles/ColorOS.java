@@ -100,14 +100,31 @@ public final class ColorOS {
     }
 
     /**
-     * The first removable volume's real mount path, for the generated OplusUsbEnvironment / OppoUsbEnvironment
-     * stand-ins' getExternalPath() (issue #284, follow-up): their generator default, "no separate SD card known",
-     * hardcoded null -- fine off ColorOS, but KtUtils.checkHasSdcard() and GetSDCardStorageUseCase call this SAME
-     * stand-in on every phone (privateFrameworkClassesPatch routes the real OPPO/OnePlus classes here too, see
-     * issue #155), so a genuine Realme/OPPO device with an SD card got "externalSdcardMounted false" and
-     * sdCardTotalSize=0 even though android.os.storage.StorageManager already lists the card as a mounted,
-     * removable StorageVolume (the same list VolumeEnvironment's own generic fallback path reads correctly).
-     * Answers null when there is no removable volume, exactly like the stand-in it replaces.
+     * The first removable volume Android's own StorageManager knows about (the real SD card, when there is one).
+     * Used by the ColorOS USB-environment stand-ins' getExternalPath()/getExternalSdDirectory()/
+     * isExternalSDRemoved() (issue #284, follow-up): their generator defaults hardcoded "no separate SD card
+     * known" -- fine off ColorOS, but the same stand-in also answers for genuine OPPO/OnePlus/realme phones once
+     * privateFrameworkClassesPatch (issue #155) routes their real classes through it too, so a real device with a
+     * real SD card got "no SD card" even though StorageManager already lists it as a mounted, removable
+     * StorageVolume.
+     */
+    public static android.os.storage.StorageVolume externalSdVolume(android.content.Context context) {
+        if (context == null) return null;
+        try {
+            Object service = context.getSystemService(android.content.Context.STORAGE_SERVICE);
+            if (!(service instanceof android.os.storage.StorageManager)) return null;
+            for (android.os.storage.StorageVolume volume : ((android.os.storage.StorageManager) service).getStorageVolumes()) {
+                if (volume.isRemovable()) return volume;
+            }
+        } catch (RuntimeException e) {
+            // No storage service, or getStorageVolumes() failed.
+        }
+        return null;
+    }
+
+    /**
+     * The first removable volume's real mount path (trying each removable volume in turn, in case one's path
+     * does not resolve), or null exactly like the stand-in this replaces when none does.
      */
     public static String externalSdPath(android.content.Context context) {
         if (context == null) return null;
@@ -124,6 +141,12 @@ public final class ColorOS {
             // No storage service, or getStorageVolumes() failed: answer as the generator did.
         }
         return null;
+    }
+
+    /** The same volume as externalSdPath(), as a java.io.File, for getExternalSdDirectory(). */
+    public static java.io.File externalSdDirectory(android.content.Context context) {
+        String path = externalSdPath(context);
+        return path == null ? null : new java.io.File(path);
     }
 
     /** Remembers the Android object a ColorOS wrapper stand-in was constructed around. */

@@ -57,6 +57,98 @@ public final class ColorOS {
         }
     }
 
+    private static Method getDirectory, getPathFileHidden, getPathHidden;
+
+    /**
+     * The volume's real mount path, for the ColorOS StorageVolumeWrapper stand-in's getPath() (issue #284): the
+     * generator's old default answer, "", left every volume but Internal Storage invisible to the app (an SD
+     * card's listing depends entirely on this call). API 30+: the public
+     * android.os.storage.StorageVolume.getDirectory(). Below that, StorageVolume has no public path accessor; try
+     * its two older hidden methods by reflection (best effort -- a high targetSdk app may have them hidden-API-
+     * blocked on some Android 10 builds, in which case this falls back to "", same as before).
+     */
+    public static String storageVolumePath(android.os.storage.StorageVolume volume) {
+        if (volume == null) return "";
+        try {
+            if (getDirectory == null) {
+                getDirectory = android.os.storage.StorageVolume.class.getMethod("getDirectory");
+            }
+            Object dir = getDirectory.invoke(volume);
+            if (dir instanceof java.io.File) return ((java.io.File) dir).getPath();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // API < 30, or getDirectory() unavailable: fall through to the older accessors below.
+        }
+        try {
+            if (getPathFileHidden == null) {
+                getPathFileHidden = android.os.storage.StorageVolume.class.getMethod("getPathFile");
+            }
+            Object file = getPathFileHidden.invoke(volume);
+            if (file instanceof java.io.File) return ((java.io.File) file).getPath();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // Not present, or hidden-API blocked: try the plain getPath() next.
+        }
+        try {
+            if (getPathHidden == null) {
+                getPathHidden = android.os.storage.StorageVolume.class.getMethod("getPath");
+            }
+            Object path = getPathHidden.invoke(volume);
+            if (path != null) return path.toString();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            // Hidden-API blocked on this build: no accessor left, answer as the generator did.
+        }
+        return "";
+    }
+
+    /**
+     * The first removable volume Android's own StorageManager knows about (the real SD card, when there is one).
+     * Used by the ColorOS USB-environment stand-ins' getExternalPath()/getExternalSdDirectory()/
+     * isExternalSDRemoved() (issue #284, follow-up): their generator defaults hardcoded "no separate SD card
+     * known" -- fine off ColorOS, but the same stand-in also answers for genuine OPPO/OnePlus/realme phones once
+     * privateFrameworkClassesPatch (issue #155) routes their real classes through it too, so a real device with a
+     * real SD card got "no SD card" even though StorageManager already lists it as a mounted, removable
+     * StorageVolume.
+     */
+    public static android.os.storage.StorageVolume externalSdVolume(android.content.Context context) {
+        if (context == null) return null;
+        try {
+            Object service = context.getSystemService(android.content.Context.STORAGE_SERVICE);
+            if (!(service instanceof android.os.storage.StorageManager)) return null;
+            for (android.os.storage.StorageVolume volume : ((android.os.storage.StorageManager) service).getStorageVolumes()) {
+                if (volume.isRemovable()) return volume;
+            }
+        } catch (RuntimeException e) {
+            // No storage service, or getStorageVolumes() failed.
+        }
+        return null;
+    }
+
+    /**
+     * The first removable volume's real mount path (trying each removable volume in turn, in case one's path
+     * does not resolve), or null exactly like the stand-in this replaces when none does.
+     */
+    public static String externalSdPath(android.content.Context context) {
+        if (context == null) return null;
+        try {
+            Object service = context.getSystemService(android.content.Context.STORAGE_SERVICE);
+            if (!(service instanceof android.os.storage.StorageManager)) return null;
+            for (android.os.storage.StorageVolume volume : ((android.os.storage.StorageManager) service).getStorageVolumes()) {
+                if (volume.isRemovable()) {
+                    String path = storageVolumePath(volume);
+                    if (!path.isEmpty()) return path;
+                }
+            }
+        } catch (RuntimeException e) {
+            // No storage service, or getStorageVolumes() failed: answer as the generator did.
+        }
+        return null;
+    }
+
+    /** The same volume as externalSdPath(), as a java.io.File, for getExternalSdDirectory(). */
+    public static java.io.File externalSdDirectory(android.content.Context context) {
+        String path = externalSdPath(context);
+        return path == null ? null : new java.io.File(path);
+    }
+
     /** Remembers the Android object a ColorOS wrapper stand-in was constructed around. */
     public static void wrap(Object wrapper, Object wrapped) {
         if (wrapper != null && wrapped != null) WRAPPED.put(wrapper, wrapped);

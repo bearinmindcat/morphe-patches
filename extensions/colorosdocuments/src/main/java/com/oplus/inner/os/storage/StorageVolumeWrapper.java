@@ -6,7 +6,7 @@ public class StorageVolumeWrapper {
         return 0;
     }
     public static java.lang.String getPath(android.os.storage.StorageVolume p0) {
-        return "";
+        return org.ungoogled.colorosdocuments.ColorOS.storageVolumePath(p0);
     }
     public static int getReadOnlyType(android.os.storage.StorageVolume p0) {
         return 0;

@@ -161,17 +161,45 @@ METHODS = {
     # The Bezier interpolators: Android's PathInterpolator with the same control points.
     'Landroid/view/animation/OplusBezierInterpolator;-><init>(DDDDZ)V': 'super((float) p0, (float) p1, (float) p2, (float) p3);',
     'Landroid/view/animation/OppoBezierInterpolator;-><init>(DDDDZ)V': 'super((float) p0, (float) p1, (float) p2, (float) p3);',
-    # The phone's storage as Android reports it (ColorOS's USB environment helpers; no separate SD card or OTG known).
+    # The phone's storage as Android reports it (ColorOS's USB environment helpers). Internal storage is always
+    # Android's own primary external storage. The SD-card-shaped answers (getExternalPath/getExternalSdDirectory/
+    # isExternalSDRemoved) used to hardcode "no separate SD card known" -- true off ColorOS, but this same stand-in
+    # also answers for genuine OPPO/OnePlus/realme phones once privateFrameworkClassesPatch (issue #155) routes
+    # their real classes through it too, so a real device with a real SD card got "no SD card" even though
+    # android.os.storage.StorageManager already lists it as a mounted, removable StorageVolume (issue #284). They
+    # now resolve that same volume generically (RUNTIME.ColorOS.externalSdPath/externalSdDirectory/externalSdVolume),
+    # still answering null/true exactly as before when there genuinely is none.
     **{f'L{p}/os/{n}UsbEnvironment;->{k}': v for p, n in (('com/oplus', 'Oplus'), ('com/oppo', 'Oppo')) for k, v in {
         'getInternalSdDirectory(Landroid/content/Context;)Ljava/io/File;': 'return android.os.Environment.getExternalStorageDirectory();',
         'getExternalStorageDirectory()Ljava/io/File;': 'return android.os.Environment.getExternalStorageDirectory();',
         'getInternalPath(Landroid/content/Context;)Ljava/lang/String;': 'return android.os.Environment.getExternalStorageDirectory().getAbsolutePath();',
         'getInternalSdState(Landroid/content/Context;)Ljava/lang/String;': 'return android.os.Environment.getExternalStorageState();',
         'getExternalSdState(Landroid/content/Context;)Ljava/lang/String;': 'return android.os.Environment.MEDIA_REMOVED;',
-        'isExternalSDRemoved(Landroid/content/Context;)Z': 'return true;',
-        'getExternalPath(Landroid/content/Context;)Ljava/lang/String;': 'return null;',
-        'getExternalSdDirectory(Landroid/content/Context;)Ljava/io/File;': 'return null;',
+        'isExternalSDRemoved(Landroid/content/Context;)Z': 'return RUNTIME.ColorOS.externalSdVolume(p0) == null;',
+        'getExternalPath(Landroid/content/Context;)Ljava/lang/String;': 'return RUNTIME.ColorOS.externalSdPath(p0);',
+        'getExternalSdDirectory(Landroid/content/Context;)Ljava/io/File;': 'return RUNTIME.ColorOS.externalSdDirectory(p0);',
     }.items()},
+    # ColorOS's own StorageVolume wrapper (the "inner" classes several apps use instead of the real
+    # android.os.storage.StorageVolume): getPath() used to hardcode "" (issue #284), hiding every volume but
+    # Internal Storage. Real path via the same RUNTIME.ColorOS.storageVolumePath() the USB-environment fix above
+    # shares.
+    **{f'L{p}/inner/os/storage/StorageVolumeWrapper;->getPath(Landroid/os/storage/StorageVolume;)Ljava/lang/String;':
+       'return RUNTIME.ColorOS.storageVolumePath(p0);' for p in ('com/oplus', 'com/color', 'com/oneplus')},
+    # ColorOS's large-font accessibility cap (TextSizeUtil's native getSuitableFontSize): the generator's generic
+    # "absent" default for an unmatched float-returning method is 0, right for a count but fatal for a font SIZE --
+    # callers pass the view's own already-resolved size as p0 and feed the result straight into
+    # TextView.setTextSize(), so 0 renders the text zero pixels tall (issue #317). Answering the input unchanged
+    # skips ColorOS's extra cap instead of zeroing the text out.
+    **{f'L{p}/util/{n}ChangeTextUtil;->getSuitableFontSize(FFI)F': 'return p0;'
+       for p, n in (('com/oplus', 'Oplus'), ('com/color', 'Color'))},
+    # OnePlus Launcher's own (non-"Oplus") storage wrapper: the volume list and a path's size used to hardcode an
+    # empty list / 0 bytes; Android's own StorageManager and File answer both for real.
+    'Lcom/oneplus/inner/os/storage/StorageManagerWrapper;->getVolumeList(Landroid/os/storage/StorageManager;)[Landroid/os/storage/StorageVolume;':
+        'return p0 == null ? new android.os.storage.StorageVolume[0] : p0.getStorageVolumes().toArray(new android.os.storage.StorageVolume[0]);',
+    'Lcom/oneplus/inner/os/storage/StorageManagerWrapper;->getVolumeList(Landroid/os/storage/StorageManager;II)[Landroid/os/storage/StorageVolume;':
+        'return p0 == null ? new android.os.storage.StorageVolume[0] : p0.getStorageVolumes().toArray(new android.os.storage.StorageVolume[0]);',
+    'Lcom/oneplus/inner/os/storage/StorageManagerWrapper;->getPhoneSize(Landroid/os/storage/StorageManager;Ljava/lang/String;Z)J':
+        'if (p1 == null) return 0L; java.io.File f = new java.io.File(p1); return p2 ? f.getTotalSpace() : f.getUsableSpace();',
 }
 
 # --- Added for OnePlus My Files (coloros-ports-c) ---

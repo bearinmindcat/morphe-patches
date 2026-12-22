@@ -3,10 +3,10 @@ package com.oppo.os;
 /** Generated stand-in (.github/scripts/coloros-standins): names and signatures OnePlus Recorder uses, answering "absent" off ColorOS (no OPPO code). */
 public class OppoUsbEnvironment {
     public static java.lang.String getExternalPath(android.content.Context p0) {
-        return null;
+        return org.ungoogled.colorosrecorder.ColorOS.externalSdPath(p0);
     }
     public static java.io.File getExternalSdDirectory(android.content.Context p0) {
-        return null;
+        return org.ungoogled.colorosrecorder.ColorOS.externalSdDirectory(p0);
     }
     public static java.lang.String getExternalSdState(android.content.Context p0) {
         return android.os.Environment.MEDIA_REMOVED;

@@ -3,10 +3,10 @@ package com.oppo.os;
 /** Generated stand-in (.github/scripts/coloros-standins): names and signatures OnePlus Clock uses, answering "absent" off ColorOS (no OPPO code). */
 public class OppoUsbEnvironment {
     public static java.lang.String getExternalPath(android.content.Context p0) {
-        return null;
+        return org.ungoogled.colorosclock.ColorOS.externalSdPath(p0);
     }
     public static java.io.File getExternalSdDirectory(android.content.Context p0) {
-        return null;
+        return org.ungoogled.colorosclock.ColorOS.externalSdDirectory(p0);
     }
     public static java.lang.String getExternalSdState(android.content.Context p0) {
         return android.os.Environment.MEDIA_REMOVED;
@@ -33,7 +33,7 @@ public class OppoUsbEnvironment {
         return 0;
     }
     public static boolean isExternalSDRemoved(android.content.Context p0) {
-        return true;
+        return org.ungoogled.colorosclock.ColorOS.externalSdVolume(p0) == null;
     }
     public static boolean isNestMounted() {
         return false;
