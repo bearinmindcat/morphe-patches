@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.app.PendingIntent;
 import android.app.WallpaperManager;
 import android.app.job.JobScheduler;
+import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
@@ -107,6 +108,15 @@ public final class Android13 {
                 case "getDrawable(I)Landroid/graphics/drawable/Drawable;":
                     if (receiver instanceof WallpaperManager) return ((WallpaperManager) receiver).getDrawable();
                     break;
+                // PackageInfoFlags wraps a long the app can no longer read back below Android 13; the real call is
+                // made with plain flags 0 instead (the caller sees a PackageInfo, just not narrowed by that flag).
+                case "getPackageInfo(Ljava/lang/String;Landroid/content/pm/PackageManager$PackageInfoFlags;)Landroid/content/pm/PackageInfo;":
+                    if (!(receiver instanceof PackageManager)) break;
+                    try {
+                        return ((PackageManager) receiver).getPackageInfo((String) args[0], 0);
+                    } catch (PackageManager.NameNotFoundException e) {
+                        return null;
+                    }
                 // Java 21's sequenced collections and Java 16's Stream.toList (Android 15 / 14).
                 case "toList()Ljava/util/List;":
                     return Collections.unmodifiableList((List<Object>) ((Stream<Object>) receiver).collect(Collectors.toList()));

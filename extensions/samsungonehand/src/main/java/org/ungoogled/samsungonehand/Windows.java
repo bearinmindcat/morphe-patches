@@ -1,6 +1,9 @@
 package org.ungoogled.samsungonehand;
 
 import android.content.Context;
+import android.graphics.Rect;
+import android.graphics.Region;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewManager;
@@ -25,6 +28,9 @@ public final class Windows {
 
     /** Windows added through the accessibility service, and the WindowManager that holds each. */
     private static final Map<View, WindowManager> ADDED = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Each added window's own full-size params, as added, kept for {@link #resizeToTouchable}. */
+    private static final Map<View, WindowManager.LayoutParams> ORIGINAL = Collections.synchronizedMap(new WeakHashMap<>());
 
     private Windows() {
     }
@@ -68,6 +74,9 @@ public final class Windows {
         Object insets = Insets.take(view);
         own.addView(view, params);
         ADDED.put(view, own);
+        WindowManager.LayoutParams original = new WindowManager.LayoutParams();
+        original.copyFrom(params);
+        ORIGINAL.put(view, original);
         if (insets != null) Insets.drive(view, insets);
     }
 
@@ -75,6 +84,11 @@ public final class Windows {
         WindowManager own = ADDED.get(view);
         if (own != null) {
             ViewGroup.LayoutParams params = lp instanceof WindowManager.LayoutParams ? overlay((WindowManager.LayoutParams) lp) : lp;
+            if (params instanceof WindowManager.LayoutParams) {
+                WindowManager.LayoutParams original = new WindowManager.LayoutParams();
+                original.copyFrom((WindowManager.LayoutParams) params);
+                ORIGINAL.put(view, original);
+            }
             if (attached(view)) own.updateViewLayout(view, params);
             return;
         }
@@ -124,8 +138,48 @@ public final class Windows {
         window.setAttributes(system(lp) ? overlay(lp) : lp);
     }
 
+    /**
+     * Below Android 13 there is no public way to give only PART of a window its own touchable area (see
+     * {@link Insets}): instead, the window itself is shrunk to [region]'s bounds (screen pixels, from
+     * {@link Insets#drive}'s captured on-screen position), so pixels outside it belong to no window of ours and
+     * Android gives them to whatever is behind -- the same effect [region] would have had. Content inside the window
+     * is offset so it still draws at the same screen position it would full-size (only that part is ever visible
+     * anyway: the rest of the handle's full-height window is there only so a touch anywhere on the edge finds it).
+     * A null or empty [region] restores the window to its own last full-size params.
+     */
+    static void resizeToTouchable(View view, Region region, int[] screenOrigin) {
+        WindowManager own = ADDED.get(view);
+        WindowManager.LayoutParams original = ORIGINAL.get(view);
+        if (own == null || original == null || !attached(view)) return;
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams();
+        params.copyFrom(original);
+        View content = view instanceof ViewGroup && ((ViewGroup) view).getChildCount() > 0
+            ? ((ViewGroup) view).getChildAt(0) : null;
+        if (region == null || region.isEmpty()) {
+            if (content != null) {
+                content.setTranslationX(0);
+                content.setTranslationY(0);
+            }
+            view.setSystemGestureExclusionRects(Collections.emptyList());
+        } else {
+            Rect bounds = region.getBounds();
+            params.gravity = Gravity.TOP | Gravity.START;
+            params.x = screenOrigin[0] + bounds.left;
+            params.y = screenOrigin[1] + bounds.top;
+            params.width = Math.max(bounds.width(), 1);
+            params.height = Math.max(bounds.height(), 1);
+            if (content != null) {
+                content.setTranslationX(-bounds.left);
+                content.setTranslationY(-bounds.top);
+            }
+            view.setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, params.width, params.height)));
+        }
+        own.updateViewLayout(view, params);
+    }
+
     /** The service went away, and with it every overlay it held. */
     static void forget() {
         ADDED.clear();
+        ORIGINAL.clear();
     }
 }

@@ -146,12 +146,15 @@ public final class Access {
      * download. It still says yes after the user allowed restricted settings, hence "if it's greyed out".
      */
     static boolean restricted(Context c) {
+        // Restricted settings is an Android 13+ feature (InstallSourceInfo.getPackageSource() -- the only part of
+        // this class below that needs it -- came with it); below that there is nothing to warn about.
+        if (android.os.Build.VERSION.SDK_INT < 33) return false;
         try {
             if ((c.getApplicationInfo().flags & ApplicationInfo.FLAG_SYSTEM) != 0) return false;
             InstallSourceInfo source = c.getPackageManager().getInstallSourceInfo(c.getPackageName());
             int from = source.getPackageSource();
             return from == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE || from == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE;
-        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+        } catch (PackageManager.NameNotFoundException | RuntimeException | LinkageError e) {
             return false;
         }
     }

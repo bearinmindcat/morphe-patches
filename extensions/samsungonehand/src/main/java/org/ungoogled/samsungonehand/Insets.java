@@ -3,6 +3,7 @@ package org.ungoogled.samsungonehand;
 import android.graphics.Rect;
 import android.graphics.Region;
 import android.graphics.RegionIterator;
+import android.os.Build;
 import android.view.AttachedSurfaceControl;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -60,7 +61,13 @@ public final class Insets {
         mode = value;
     }
 
-    /** Before each frame of the shown window: the listener's region becomes the window's touchable region. */
+    /**
+     * Before each frame of the shown window: the listener's region becomes the window's touchable region. Below
+     * Android 13 (where {@link AttachedSurfaceControl#setTouchableRegion} does not exist -- the class itself is
+     * missing below Android 12) the window is shrunk to the region's bounds instead, through
+     * {@link Windows#resizeToTouchable}: the on-screen position of the ORIGINAL, full-size window is captured once,
+     * before this listener ever resizes it, since the app's own region is always relative to that full window.
+     */
     static void drive(View root, Object listener) {
         Method compute = null;
         for (Method m : listener.getClass().getMethods()) {
@@ -70,10 +77,16 @@ public final class Insets {
         Method onCompute = compute;
         Region[] applied = {null};
         boolean[] set = {false};
+        int[] origin = {0, 0};
+        boolean[] originCaptured = {false};
         root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
             @Override
             public boolean onPreDraw() {
                 if (!root.isAttachedToWindow()) return true;
+                if (!originCaptured[0]) {
+                    root.getLocationOnScreen(origin);
+                    originCaptured[0] = true;
+                }
                 Region region;
                 try {
                     mode = 0;
@@ -85,18 +98,24 @@ public final class Insets {
                     return true;
                 }
                 if (set[0] && (region == null ? applied[0] == null : region.equals(applied[0]))) return true;
-                AttachedSurfaceControl surface = root.getRootSurfaceControl();
-                if (surface == null) return true;
-                surface.setTouchableRegion(region);
-                // Gesture navigation's back swipe would take a swipe that starts on a handle at the screen's edge:
-                // the handles are kept from it (Android grants up to 200 dp of each edge).
-                List<Rect> rects = new ArrayList<>();
-                if (region != null) {
-                    RegionIterator parts = new RegionIterator(region);
-                    Rect part = new Rect();
-                    while (parts.next(part)) rects.add(new Rect(part));
+                if (Build.VERSION.SDK_INT >= 33) {
+                    AttachedSurfaceControl surface = root.getRootSurfaceControl();
+                    if (surface == null) return true;
+                    surface.setTouchableRegion(region);
+                    // Gesture navigation's back swipe would take a swipe starting on a handle at the screen's edge:
+                    // the handles are kept from it (Android grants up to 200 dp of each edge).
+                    List<Rect> rects = new ArrayList<>();
+                    if (region != null) {
+                        RegionIterator parts = new RegionIterator(region);
+                        Rect part = new Rect();
+                        while (parts.next(part)) rects.add(new Rect(part));
+                    }
+                    root.setSystemGestureExclusionRects(rects);
+                } else {
+                    // The window becomes exactly the region's bounds (see Windows#resizeToTouchable), so excluded
+                    // from gesture navigation is simply the whole (now small) window, which it sets itself.
+                    Windows.resizeToTouchable(root, region, origin);
                 }
-                root.setSystemGestureExclusionRects(rects);
                 applied[0] = region;
                 set[0] = true;
                 return true;

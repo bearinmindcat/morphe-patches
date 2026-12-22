@@ -42,18 +42,29 @@ internal fun lowerMinSdkPatch(level: Int = 33) = resourcePatch(
     }
 }
 
+/** Android's own version number for API [level] ("13" for 33); wrong for 32 (12L has no number of its own). */
+private fun androidVersion(level: Int) = if (level >= 33) level - 20 else level - 19
+
 /**
- * Lets an app built for Android 14 or newer run on Android 13: [lowerMinSdkPatch] plus [redirectNewerAndroidMembers]
- * through the extension's Android13 class ([helper], also the class the shims go into). [app] names the log.
+ * Lets an app built for Android 14 or newer run on Android [level] (29 to 36; default 33 = Android 13):
+ * [lowerMinSdkPatch] plus [redirectNewerAndroidMembers] through the extension's Android13 class ([helper], also the
+ * class the shims go into). [app] names the log. [members] lets a caller add members only it needs below Android 13
+ * (that threshold never needed them) on top of the shared [NEWER_ANDROID_MEMBERS].
  */
-internal fun android13Patch(extension: String, helper: String, app: String) = bytecodePatch(
-    description = "Lets the app run on Android 13.",
+internal fun android13Patch(
+    extension: String,
+    helper: String,
+    app: String,
+    level: Int = 33,
+    members: Map<String, Int> = NEWER_ANDROID_MEMBERS,
+) = bytecodePatch(
+    description = "Lets the app run on Android ${androidVersion(level)}.",
 ) {
     extendWith(extension)
-    dependsOn(lowerMinSdkPatch(33))
+    dependsOn(lowerMinSdkPatch(level))
 
     execute {
-        val (calls, fields) = redirectNewerAndroidMembers(helper, helper)
+        val (calls, fields) = redirectNewerAndroidMembers(helper, helper, members)
         val records = replaceRecordSuperclass()
         // Android 13 fails on a blur of radius 0, which Samsung's animations start with (Samsung capture's countdown).
         val blurs = redirectCalls(

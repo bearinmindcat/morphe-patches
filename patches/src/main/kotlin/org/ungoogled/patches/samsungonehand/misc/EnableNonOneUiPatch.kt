@@ -17,6 +17,7 @@ import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import org.ungoogled.patches.samsung.NEWER_ANDROID_MEMBERS
 import org.ungoogled.patches.samsung.android13Patch
 import org.ungoogled.patches.samsung.convertSprDrawables
 import org.ungoogled.patches.samsung.redirectCalls
@@ -47,10 +48,16 @@ private val oneUiMembersPatch = bytecodePatch(
 }
 
 /**
- * 9.3.13.0 asks for Android 14 but runs on Android 13: the few Android 14 and newer calls it makes without checking
- * the version (scrolling, back gestures, NFC) go through Android13, which answers them there.
+ * 9.3.13.0 asks for Android 14 but runs down to Android 11: the Android 12-14+ calls it makes without checking the
+ * version (scrolling, back gestures, NFC, app widgets, PositionedGlyphs, ...) go through Android13, which answers
+ * them there. [ONE_HAND_ANDROID11_MEMBERS] adds the Android 12/12L/13 members this app needs that the other
+ * Android-13-only ports never did (their own floor is already Android 13).
  */
-private val android13Patch = android13Patch(SAMSUNG_ONE_HAND_EXTENSION, "$EXT/Android13;", "OneHandOperation")
+private val android13Patch = android13Patch(
+    SAMSUNG_ONE_HAND_EXTENSION, "$EXT/Android13;", "OneHandOperation",
+    level = 30,
+    members = NEWER_ANDROID_MEMBERS + ONE_HAND_ANDROID11_MEMBERS,
+)
 
 /**
  * Declares the accessibility service the user turns on (extension ActionService): it performs gestures and Android's
