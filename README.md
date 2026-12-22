@@ -14,9 +14,9 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v2.10.5](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.5)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;286 patches total
+> **[v2.10.6](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.6)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;298 patches total
 <details>
-<summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;34 patches</summary>
+<summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;35 patches</summary>
 <br>
 
 <p>
@@ -44,6 +44,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Change app name](#change-app-name) | Sets the launcher and in-app app name. | • App name |
 | [Change package name](#change-package-name) | Installs alongside stock Google Maps under its own package name. On by default, because stock Maps comes built into most phones and cannot be replaced by a patched copy. | • Package name |
 | [Customization screen](#customization-screen) | Adds a Customization row under Settings on the account sheet and at the top of Settings, with switches for the patches here that can be turned back off inside the app. |  |
+| [Don't duck media for voice guidance](#don-t-duck-media-for-voice-guidance) | Navigation's spoken prompts no longer take audio focus, so music and podcasts keep their volume instead of being ducked or paused. Off by default. |  |
 | [Flock cameras](#flock-cameras) | Puts Flock and other license plate reader cameras on the map, from OpenStreetMap -- the cameras DeFlock's volunteers map -- and chimes and shows a note when one is coming up ahead. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads the ones near you from an OpenStreetMap server, over the same area as the speed cameras. |  |
 | [Follow playing media](#follow-playing-media) | Navigation's media controls show what any app is playing (needs notification access). |  |
 | [Hide ads and clutter](#hide-ads-and-clutter) | Hides promoted map pins (on the map, in search results and along a route) and "Sponsored" search results, Gemini's AI summaries ("Know before you go" and the review summary), the row of businesses under an address on its place sheet, the home tab's Explore feed, the Explore / Contribute / You tabs and the share sheet Maps opens on a screenshot. Each can be switched back on on the Customization screen. |  |
@@ -243,6 +244,49 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
+<summary><img src="docs/icons/hotelscom.png" width="20" height="20" align="top"> Hotels.com&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/hotelscom.png" width="20" height="20" align="top"> Hotels.com&nbsp;&nbsp;•&nbsp;&nbsp;3 patches</summary>
+<br>
+
+**Supported version(s):** 2026.47.1
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Hide One Key promos](#hide-one-key-promos) | Hides One Key sign-up sheets and banners. |  |
+| [No rating prompts](#no-rating-prompts) | Hides the in-app "Rate this app" prompt. |  |
+| [Remove telemetry](#remove-telemetry) | No analytics or crash reports, no AppsFlyer attribution; drops the advertising ID permissions. |  |
+
+</details>
+
+<details>
+<summary><img src="docs/icons/tripadvisor.png" width="20" height="20" align="top"> Tripadvisor&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/tripadvisor.png" width="20" height="20" align="top"> Tripadvisor&nbsp;&nbsp;•&nbsp;&nbsp;4 patches</summary>
+<br>
+
+**Supported version(s):** 70.6
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Hide ads](#hide-ads) | Removes the banner ad unit from feeds, lists and trip details. |  |
+| [Hide membership upsell](#hide-membership-upsell) | Removes the sign-up interstitial Tripadvisor sometimes shows for its Plus/rewards membership while navigating. |  |
+| [No rating prompts](#no-rating-prompts) | Hides the in-app rating/survey prompt shown after viewing hotels, restaurants, attractions or places. |  |
+| [Remove telemetry](#remove-telemetry) | No analytics, attribution or crash reports; drops the advertising ID permissions. |  |
+
+</details>
+
+<details>
+<summary><img src="docs/icons/hostelworld.png" width="20" height="20" align="top"> Hostelworld&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/hostelworld.png" width="20" height="20" align="top"> Hostelworld&nbsp;&nbsp;•&nbsp;&nbsp;3 patches</summary>
+<br>
+
+**Supported version(s):** 9.112.1
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Hide urgency messages](#hide-urgency-messages) | Hides the "Only N beds/rooms left" and "Booked N times today" badges. |  |
+| [Remember result sort](#remember-result-sort) | New searches keep the sort order you last picked instead of resetting to Recommended. |  |
+| [Remove telemetry](#remove-telemetry) | No analytics, AppsFlyer/Usebutton attribution, Segment, Iterable push tracking or UXCam session recording; drops the advertising ID permissions. |  |
+
+</details>
+
+<details>
 <summary>📱 Launchers&nbsp;&nbsp;•&nbsp;&nbsp;10 apps&nbsp;&nbsp;•&nbsp;&nbsp;13 patches</summary>
 <br>
 <blockquote>
@@ -372,7 +416,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary>📱 Samsung Apps&nbsp;&nbsp;•&nbsp;&nbsp;32 apps&nbsp;&nbsp;•&nbsp;&nbsp;105 patches</summary>
+<summary>📱 Samsung Apps&nbsp;&nbsp;•&nbsp;&nbsp;32 apps&nbsp;&nbsp;•&nbsp;&nbsp;106 patches</summary>
 <br>
 <blockquote>
 
@@ -590,7 +634,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary><img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/sboard.png" width="20" height="20" align="top"> SBoard&nbsp;&nbsp;•&nbsp;&nbsp;18 patches</summary>
+<summary><img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/sboard.png" width="20" height="20" align="top"> SBoard&nbsp;&nbsp;•&nbsp;&nbsp;19 patches</summary>
 <br>
 
 **Supported version(s):** 5.9.40.75, 5.9.40.48, 5.9.40.12, 5.9.40.11, 5.9.40.6, 5.9.30.97, 5.9.30.95, 5.9.30.90
@@ -610,6 +654,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Hide store links](#hide-store-links) | Removes the Galaxy Store sticker button and Contact us. |  |
 | [Hide tips](#hide-tips) | Stops the keyboard's pop-up tips. |  |
 | [Key vibration length](#key-vibration-length) | Adds a key vibration length slider to Touch feedback (One UI). |  |
+| [Local AI](#local-ai) | Translates with the Local Model Host app's on-device AI model and scans text from pictures. |  |
 | [More toolbar buttons](#more-toolbar-buttons) | Shows more buttons on the toolbar before the ... button. | • Buttons |
 | [No contacts access](#no-contacts-access) | Removes the contacts permission (names in suggestions). |  |
 | [One-handed keyboard on every phone](#one-handed-keyboard-on-every-phone) | Offers the one-handed keyboard mode on every phone. |  |

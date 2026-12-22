@@ -1,3 +1,25 @@
+## [2.10.6](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.5...v2.10.6) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* add hostelworld patches ([ee2cd55](https://github.com/bearinmindcat/morphe-patches/commit/ee2cd55d5016a70a422af6e43f58f6e049f058f4))
+* add hotels.com patches ([bf4893b](https://github.com/bearinmindcat/morphe-patches/commit/bf4893b4fb3f01583fd8f8022bd8f05d6e2fd184))
+* add tripadvisor patches ([5bc05a1](https://github.com/bearinmindcat/morphe-patches/commit/5bc05a15e82581b70ddc1918d80c6dce5c2af80e))
+* don't-duck patch finds its target method and compiles cleanly; issue [#308](https://github.com/bearinmindcat/morphe-patches/issues/308) ([d8267ce](https://github.com/bearinmindcat/morphe-patches/commit/d8267ce8b87874d2b787fd6bdabd205c2eda8d38))
+* hostelworld sends no analytics to segment or sprig ([ded1c6b](https://github.com/bearinmindcat/morphe-patches/commit/ded1c6bc9a30c2b90255447c7dd53c622c614851))
+* hostelworld sends no analytics to segment or sprig ([ba39248](https://github.com/bearinmindcat/morphe-patches/commit/ba39248b4073da5fd4b53b07e350caf5a210d222))
+* hostelworld sends nothing to quantum metric or button ([594ff1f](https://github.com/bearinmindcat/morphe-patches/commit/594ff1f602bd98e44af4839c70bbd4d78bffc5ef))
+* hostelworld sends nothing to quantum metric or button ([57b82d5](https://github.com/bearinmindcat/morphe-patches/commit/57b82d5376db59ae7ff6b5a804fed9ef01098da4))
+* hotels.com describes what hide one key promos hides ([8288f08](https://github.com/bearinmindcat/morphe-patches/commit/8288f08f60abead51a5e3ea41608fe2a2d5973c7))
+* hotels.com hides its one key promos ([4857c75](https://github.com/bearinmindcat/morphe-patches/commit/4857c75375a8dcf0735ee2f0ec18133e52a131de))
+* maps hides sponsored cards in search results on 26.44; issue [#230](https://github.com/bearinmindcat/morphe-patches/issues/230) ([5bfcaba](https://github.com/bearinmindcat/morphe-patches/commit/5bfcaba5ce3fe3c5d906f114b7462b3f4da7e501))
+* maps local saved pull from google account matches 26.44 and mirrors the account; issue [#61](https://github.com/bearinmindcat/morphe-patches/issues/61) ([c4bd7f7](https://github.com/bearinmindcat/morphe-patches/commit/c4bd7f7d6096f82f4a9bbd28629fb1e311828d44))
+* maps' voice guidance can play without taking audio focus, so music keeps its volume; issue [#308](https://github.com/bearinmindcat/morphe-patches/issues/308) ([24448b1](https://github.com/bearinmindcat/morphe-patches/commit/24448b1b33df5bc4a9a6d0cae6f5c7d0b2a5a6a6))
+* samsung keyboard's settings cog no longer crashes it; issue [#306](https://github.com/bearinmindcat/morphe-patches/issues/306) ([2400b89](https://github.com/bearinmindcat/morphe-patches/commit/2400b89bd090e22fa1a1e52e35c631c24d58c3da))
+* sboard can scan text from an image ([1509870](https://github.com/bearinmindcat/morphe-patches/commit/1509870dd07961815e84b9ccf0a62fddc43334a8))
+* sboard translates on the device with a local ai model ([21de2ff](https://github.com/bearinmindcat/morphe-patches/commit/21de2ff3242f801278d404c1d20ed35ec19af35e))
+* tripadvisor hides its membership upsell interstitial and rating prompt ([92133a9](https://github.com/bearinmindcat/morphe-patches/commit/92133a98f488a006a6db6fab67a9062a8109505d))
+
 ## [2.10.5](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.4...v2.10.5) (2026-12-18)
 
 ### 🐛 Bug Fixes

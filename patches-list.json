@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "2.10.5",
+  "version": "2.10.6",
   "patches": [
     {
       "name": "120 refresh rate",
@@ -3567,6 +3567,36 @@
       "options": []
     },
     {
+      "name": "Don't duck media for voice guidance",
+      "description": "Navigation's spoken prompts no longer take audio focus, so music and podcasts keep their volume instead of being ducked or paused. Off by default.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.maps",
+          "name": "Google Maps",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "26.44.06.1006895251",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Enable non-ColorOS ROM support",
       "description": "Makes OnePlus Calculator installable and usable on non-ColorOS ROMs.",
       "default": true,
@@ -7088,6 +7118,33 @@
       "options": []
     },
     {
+      "name": "Hide One Key promos",
+      "description": "Hides One Key sign-up sheets and banners.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.hcom.android",
+          "name": "Hotels.com",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#E91401",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "2026.47.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Hide Samsung Pass",
       "description": "Removes the Samsung Pass button from the toolbar.",
       "default": false,
@@ -7369,6 +7426,33 @@
     },
     {
       "name": "Hide ads",
+      "description": "Removes the banner ad unit from feeds, lists and trip details.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.tripadvisor.tripadvisor",
+          "name": "Tripadvisor",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#00EB5B",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "70.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide ads",
       "description": "Removes sponsored pins, stop ads and ad tracking.",
       "default": true,
       "category": null,
@@ -7506,6 +7590,33 @@
               "isExperimental": false,
               "minSdk": 33,
               "description": "needs Android 13 or newer"
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide membership upsell",
+      "description": "Removes the sign-up interstitial Tripadvisor sometimes shows for its Plus/rewards membership while navigating.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.tripadvisor.tripadvisor",
+          "name": "Tripadvisor",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#00EB5B",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "70.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
             }
           ]
         }
@@ -7927,6 +8038,33 @@
       "options": []
     },
     {
+      "name": "Hide urgency messages",
+      "description": "Hides the \"Only N beds/rooms left\" and \"Booked N times today\" badges.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.hostelworld.app",
+          "name": "Hostelworld",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#F05420",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "9.112.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 23,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Icon pack",
       "description": "Adds an icon pack choice to Home settings. Root (mount) install only.",
       "default": true,
@@ -8169,6 +8307,84 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Local AI",
+      "description": "Translates with the Local Model Host app's on-device AI model and scans text from pictures.",
+      "default": false,
+      "category": "SBoard",
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.samsung.android.honeyboard",
+          "name": "Samsung Keyboard",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#3E91FF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.9.40.75",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.48",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.12",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.11",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.97",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.95",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.90",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
               "description": null
             }
           ]
@@ -9029,6 +9245,60 @@
       "options": []
     },
     {
+      "name": "No rating prompts",
+      "description": "Hides the in-app \"Rate this app\" prompt.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.hcom.android",
+          "name": "Hotels.com",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#E91401",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "2026.47.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "No rating prompts",
+      "description": "Hides the in-app rating/survey prompt shown after viewing hotels, restaurants, attractions or places.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.tripadvisor.tripadvisor",
+          "name": "Tripadvisor",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#00EB5B",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "70.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Offline saved places",
       "description": "Save places without a Google account, kept only on the phone: Save opens Maps' own \"Place saved\" sheet (Want to go, Travel plans, Starred places, Favorites, your own lists, a note), and a \"Local saved\" row on the account sheet rebuilds Maps' You tab -- your recent places, your lists and labels (Home, Work, your own) -- with export and import (backup file, KML, Google Takeout's saved lists and Saved Places.json, several files or the whole Takeout .zip at once). It also has a Timeline: where the phone has been, grouped into days and visits, kept only on the phone, with GPX export. Recording is off until switched on there; it shows a notification while it runs. With Add microG-RE support, Maps' own Save keeps syncing to your account and Local saved instead copies the account's saved lists to the phone (Pull from Google account).",
       "default": true,
@@ -9520,6 +9790,33 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remember result sort",
+      "description": "New searches keep the sort order you last picked instead of resetting to Recommended.",
+      "default": true,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.hostelworld.app",
+          "name": "Hostelworld",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#F05420",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "9.112.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 23,
               "description": null
             }
           ]
@@ -10399,6 +10696,64 @@
     },
     {
       "name": "Remove telemetry",
+      "description": "No analytics, AppsFlyer/Usebutton attribution, Segment, Iterable push tracking or UXCam session recording; drops the advertising ID permissions.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.hostelworld.app",
+          "name": "Hostelworld",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#F05420",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "9.112.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 23,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove telemetry",
+      "description": "No analytics or crash reports, no AppsFlyer attribution; drops the advertising ID permissions.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.hcom.android",
+          "name": "Hotels.com",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#E91401",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "2026.47.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove telemetry",
       "description": "No analytics, attribution, session replay, crash reports or advertising ID.",
       "default": true,
       "category": null,
@@ -10612,6 +10967,35 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Remove telemetry",
+      "description": "No analytics, attribution or crash reports; drops the advertising ID permissions.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.tripadvisor.tripadvisor",
+          "name": "Tripadvisor",
+          "description": null,
+          "apkFileType": "XAPK",
+          "appIconColor": "#00EB5B",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "70.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
               "description": null
             }
           ]
