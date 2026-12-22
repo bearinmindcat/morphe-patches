@@ -141,6 +141,14 @@ private val REFUSED_CALLS = setOf(
  * rebased. Its settings are kept locally where Android refuses the write; where the system launcher's own code needs
  * what only the system has (window size from the configuration, a shared clock listener, wallpaper color science),
  * Launcher3's or the platform's ordinary answers are used.
+ *
+ * A rebased object (CompositionSamplingListener, WindowlessWindowManager, TextClock$ClockEventDelegate, ...) can never
+ * satisfy the real method's parameter type again: where a platform build refuses the member to reflection, member()
+ * answers MISSING and no call is attempted (harmless); where the same member is reflectively answerable instead --
+ * seen on 4.0.20 alone, since it alone rebases WindowlessWindowManager -- invoke() throws IllegalArgumentException
+ * (same mechanism as issue #281, One UI Home's TaskSnapshotListener/CompositionSamplingListener on Android 17/18).
+ * Members.call/get/set treat that exception the same as a missing member, so a rebased argument degrades instead of
+ * crashing whichever framework build answers the lookup.
  */
 private val hiddenApisPatch = bytecodePatch(
     description = "Answers Android's hidden parts where an installed app may not use them.",
