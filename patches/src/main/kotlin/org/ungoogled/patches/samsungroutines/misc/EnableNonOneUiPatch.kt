@@ -5,10 +5,15 @@ import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import org.ungoogled.patches.samsung.android13Patch
 import org.ungoogled.patches.samsung.convertSprDrawables
 import org.ungoogled.patches.samsung.galaxyStoreChecksPatch
@@ -407,6 +412,78 @@ private val android13Patch =
     android13Patch(SAMSUNG_ROUTINES_EXTENSION, "Lorg/ungoogled/samsungroutines/Android13;", "SamsungRoutines")
 
 /**
+ * Every condition and action learns whether the phone actually supports it through one check, run once for each of
+ * them by a single loop (SupportStateUpdater) with no per-item recovery: on One UI that check always has a real
+ * answer, but elsewhere a condition or action whose provider does not exist, or answers oddly, throws instead of
+ * returning -- and that one throw aborts the loop, leaving it and every condition/action still due to run in that
+ * same pass stuck at their default "not checked yet" state forever (the one state, 0, the Save button's validity
+ * check treats as not provisioned). Save then cannot enable for ANY of them, including built-in ones that are
+ * otherwise fine, such as "Start manually". The check already treats "no answer from the provider" as -1, an
+ * existing "could not tell, so not supported" value distinct from "not checked yet": this patch gives any OTHER
+ * failure -- an actual exception, not merely a null answer -- that same already-existing fallback, so one
+ * condition or action's failure only ever marks that one as unsupported instead of leaving every other one
+ * unprovisioned.
+ */
+private val supportStateHardeningPatch = bytecodePatch(
+    description = "Stops one condition or action's support check from blocking every other one's.",
+) {
+    execute {
+        for ((fingerprint, movedName) in listOf(
+            ConditionSupportCheckFingerprint to "uaConditionSupportCheckBody",
+            ActionSupportCheckFingerprint to "uaActionSupportCheckBody",
+        )) {
+            val method = fingerprint.method
+            if (!AccessFlags.STATIC.isSet(method.accessFlags)) throw PatchException("support check is not static")
+            val type = method.definingClass
+            val owner = mutableClassDefBy(type)
+            if (owner.methods.any { it.name == movedName }) throw PatchException("support check already wrapped")
+            val parameters = method.parameterTypes.map(CharSequence::toString)
+            val returnType = method.returnType
+            val signature = "(${parameters.joinToString("")})$returnType"
+
+            // The original body, unchanged, under a new name.
+            owner.methods.add(
+                ImmutableMethod(
+                    type, movedName, parameters.map { ImmutableMethodParameter(it, null, null) }, returnType,
+                    AccessFlags.PRIVATE.value or AccessFlags.STATIC.value, null, null,
+                    MutableMethodImplementation(method.implementation!!),
+                ).toMutable(),
+            )
+
+            // A thin wrapper in its place: on any failure, fall back to -1, the value the check already uses for
+            // "no answer from the provider" -- so this one item is left unsupported instead of aborting the pass
+            // that every other condition and action's own support check still needs to run in.
+            val wrapper = ImmutableMethod(
+                type, method.name, parameters.map { ImmutableMethodParameter(it, null, null) }, returnType,
+                method.accessFlags, method.annotations, null, MutableMethodImplementation(3),
+            ).toMutable()
+            wrapper.addInstructions(
+                0,
+                """
+                    invoke-static { p0, p1 }, $type->$movedName$signature
+                    move-result v0
+                    return v0
+                    move-exception v0
+                    const/4 v0, -0x1
+                    return v0
+                """,
+            )
+            // The call and its move-result (indices 0..1) are covered; the handler starts at the move-exception.
+            wrapper.implementation!!.addCatch(
+                "Ljava/lang/Throwable;",
+                wrapper.implementation!!.newLabelForIndex(0),
+                wrapper.implementation!!.newLabelForIndex(2),
+                wrapper.implementation!!.newLabelForIndex(3),
+            )
+            if (!owner.methods.removeIf { it.name == method.name && it.parameterTypes.map(CharSequence::toString) == parameters && it.returnType == returnType }) {
+                throw PatchException("support check not found for replacement")
+            }
+            owner.methods.add(wrapper)
+        }
+    }
+}
+
+/**
  * Off One UI Modes and Routines cannot install (SystemUI's user id), then crashes at start on SystemUI's privileges
  * (a "system exempted" foreground service, Do not disturb rules, settings writes), and its engine never sees a
  * condition change: One UI's event delegation service, which watches broadcasts for it, does not exist, and Android
@@ -426,7 +503,7 @@ val enableNonOneUiPatch = bytecodePatch(
     dependsOn(
         manifestPatch, launcherIconPatch, foregroundPatch, engineHostPatch, pendingIntentsPatch, batteryEventPatch, zenPatch,
         settingsPatch, activityStartsPatch, notificationsPatch, oneUiMembersPatch, systemServicesPatch, sprDrawablesPatch,
-        wifiPatch,
+        wifiPatch, supportStateHardeningPatch,
         galaxyStoreChecksPatch("Modes and Routines"),
         android13Patch,
     )
