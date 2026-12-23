@@ -84,6 +84,7 @@ public final class Shapes {
     public static boolean hideDirectoryPatched() { return false; }
     public static boolean hideAiPatched() { return false; }
     public static boolean whatsAppButtonPatched() { return false; }
+    public static boolean hideReviewsPatched() { return false; }
     public static boolean screenshotSharePatched() { return false; }
     public static boolean highRefreshPatched() { return false; }
     public static boolean timelinePatched() { return false; }
@@ -136,6 +137,7 @@ public final class Shapes {
     public static volatile boolean HIDE_DIRECTORY = hideDirectoryPatched();
     public static volatile boolean HIDE_AI = hideAiPatched();
     public static volatile boolean WHATSAPP_BUTTON = whatsAppButtonPatched();
+    public static volatile boolean HIDE_REVIEWS = hideReviewsPatched();
     public static volatile boolean HIDE_SCREENSHOT_SHARE = screenshotSharePatched();
     /** Off by default, unlike the others: it costs battery. */
     public static volatile boolean HIGH_REFRESH = false;
@@ -300,6 +302,21 @@ public final class Shapes {
     public static void setWhatsAppButtonEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_WHATSAPP_BUTTON, on).commit();
         WHATSAPP_BUTTON = on && whatsAppButtonPatched();
+    }
+
+    // ---- Hide reviews ----------------------------------------------------------
+    // The Reviews tab and the "Related to your search" review quote on place sheets (issue
+    // #302). Off by default. Read every time a place sheet is bound, so a change needs no restart.
+
+    public static final String KEY_HIDE_REVIEWS = "hide_reviews";
+
+    public static boolean hideReviewsEnabled(Context c) {
+        return hideReviewsPatched() && prefs(c).getBoolean(KEY_HIDE_REVIEWS, false);
+    }
+
+    public static void setHideReviewsEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_HIDE_REVIEWS, on).commit();
+        HIDE_REVIEWS = on && hideReviewsPatched();
     }
 
     // ---- Hide screenshot sharing -------------------------------------------------
@@ -983,6 +1000,7 @@ public final class Shapes {
             HIDE_DIRECTORY = hideDirectoryEnabled(base);
             HIDE_AI = hideAiEnabled(base);
             WHATSAPP_BUTTON = whatsAppButtonEnabled(base);
+            HIDE_REVIEWS = hideReviewsEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);
             SPEEDING_CHIME = speedingChime(base);

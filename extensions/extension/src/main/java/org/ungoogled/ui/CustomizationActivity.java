@@ -144,6 +144,7 @@ public final class CustomizationActivity extends Activity {
                 Shapes.hideTabsPatched(), "Bottom tabs",
                 Shapes.hideDirectoryPatched(), "Suggestions",
                 Shapes.hideAiPatched(), "AI",
+                Shapes.hideReviewsPatched(), "Reviews",
                 Shapes.screenshotSharePatched(), "Screenshot sharing"));
         section(body, PAGE_MISC, names(
                 Shapes.navZoomPatched(), "Zoom controls in navigation",
@@ -265,6 +266,14 @@ public final class CustomizationActivity extends Activity {
             body.addView(toggleRow("Hide AI", null, ai));
             // read each time a place sheet opens, so no restart
             ai.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setHideAiEnabled(this, on));
+        }
+
+        if (Shapes.hideReviewsPatched()) {
+            Switch reviews = new Switch(this);
+            reviews.setChecked(Shapes.hideReviewsEnabled(this));
+            body.addView(toggleRow("Hide reviews", "Removes the Reviews tab and review quotes from place sheets", reviews));
+            // read each time a place sheet opens, so no restart
+            reviews.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setHideReviewsEnabled(this, on));
         }
 
         if (Shapes.screenshotSharePatched()) {
