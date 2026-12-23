@@ -6,8 +6,10 @@ android {
     namespace = "org.ungoogled.samsungonehand"
 
     defaultConfig {
-        // One Hand Operation + 9.3 asks for Android 14; the patch lets it run on Android 13 (API 33).
-        minSdk = 33
+        // One Hand Operation + 9.3 asks for Android 14; the patch lets it run down to Android 11 (API 30, issue
+        // #289). Not higher: the dexer drops SDK_INT checks below minSdk, which silently ate the Insets/Windows
+        // Android-11 branch (always took the Android-13 AttachedSurfaceControl path -> NoSuchMethodError).
+        minSdk = 30
     }
 }
 
