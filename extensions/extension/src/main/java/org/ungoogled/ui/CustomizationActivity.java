@@ -153,7 +153,8 @@ public final class CustomizationActivity extends Activity {
                 Shapes.proxyPatched(), "Proxy",
                 Shapes.playingMediaPatched(), "Follow playing media",
                 Shapes.anyMediaPatched(), "Media apps in navigation",
-                Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance"));
+                Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance",
+                Shapes.whatsAppButtonPatched(), "WhatsApp button"));
     }
 
     /** A section's row: its title, what it holds, and its page when tapped. Left out when it holds nothing. */
@@ -400,6 +401,14 @@ public final class CustomizationActivity extends Activity {
             body.addView(toggleRow("Don't duck media for voice guidance", "Music keeps its volume while Maps speaks; off is Maps' own behavior", noDuck));
             // read right before each spoken prompt, so no restart
             noDuck.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setNavVoiceNoDuckEnabled(this, on));
+        }
+
+        if (Shapes.whatsAppButtonPatched()) {
+            Switch whatsapp = new Switch(this);
+            whatsapp.setChecked(Shapes.whatsAppButtonEnabled(this));
+            body.addView(toggleRow("WhatsApp button", "Call button on a business's place sheet gets a WhatsApp sibling, shown only if it is installed", whatsapp));
+            // read each time a place sheet opens, so no restart
+            whatsapp.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setWhatsAppButtonEnabled(this, on));
         }
     }
 

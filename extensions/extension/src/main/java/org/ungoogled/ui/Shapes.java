@@ -83,6 +83,7 @@ public final class Shapes {
     public static boolean powerSavingPatched() { return false; }
     public static boolean hideDirectoryPatched() { return false; }
     public static boolean hideAiPatched() { return false; }
+    public static boolean whatsAppButtonPatched() { return false; }
     public static boolean screenshotSharePatched() { return false; }
     public static boolean highRefreshPatched() { return false; }
     public static boolean timelinePatched() { return false; }
@@ -134,6 +135,7 @@ public final class Shapes {
     public static volatile boolean HIDE_TABS = hideTabsPatched();
     public static volatile boolean HIDE_DIRECTORY = hideDirectoryPatched();
     public static volatile boolean HIDE_AI = hideAiPatched();
+    public static volatile boolean WHATSAPP_BUTTON = whatsAppButtonPatched();
     public static volatile boolean HIDE_SCREENSHOT_SHARE = screenshotSharePatched();
     /** Off by default, unlike the others: it costs battery. */
     public static volatile boolean HIGH_REFRESH = false;
@@ -282,6 +284,22 @@ public final class Shapes {
     public static void setHideAiEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_HIDE_AI, on).commit();
         HIDE_AI = on && hideAiPatched();
+    }
+
+    // ---- WhatsApp button ---------------------------------------------------------
+    // A WhatsApp action next to Call on a business's place sheet (issue #300), shown only
+    // when WhatsApp or WhatsApp Business is installed. On by default. Read every time a
+    // place sheet is bound, so a change needs no restart.
+
+    public static final String KEY_WHATSAPP_BUTTON = "whatsapp_button";
+
+    public static boolean whatsAppButtonEnabled(Context c) {
+        return whatsAppButtonPatched() && prefs(c).getBoolean(KEY_WHATSAPP_BUTTON, true);
+    }
+
+    public static void setWhatsAppButtonEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_WHATSAPP_BUTTON, on).commit();
+        WHATSAPP_BUTTON = on && whatsAppButtonPatched();
     }
 
     // ---- Hide screenshot sharing -------------------------------------------------
@@ -964,6 +982,7 @@ public final class Shapes {
             HIDE_TABS = hideTabsEnabled(base);
             HIDE_DIRECTORY = hideDirectoryEnabled(base);
             HIDE_AI = hideAiEnabled(base);
+            WHATSAPP_BUTTON = whatsAppButtonEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);
             SPEEDING_CHIME = speedingChime(base);
