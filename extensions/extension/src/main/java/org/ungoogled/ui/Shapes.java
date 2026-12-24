@@ -134,6 +134,8 @@ public final class Shapes {
     public static volatile boolean HIDE_ADS = hideAdsPatched();
     public static volatile boolean HIDE_EXPLORE = hideExplorePatched();
     public static volatile boolean HIDE_TABS = hideTabsPatched();
+    /** Off by default, unlike HIDE_TABS: issue #316's narrower option. */
+    public static volatile boolean HIDE_CONTRIBUTE = false;
     public static volatile boolean HIDE_DIRECTORY = hideDirectoryPatched();
     public static volatile boolean HIDE_AI = hideAiPatched();
     public static volatile boolean WHATSAPP_BUTTON = whatsAppButtonPatched();
@@ -257,6 +259,72 @@ public final class Shapes {
     public static void setHideTabsEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_HIDE_TABS, on).commit();
         HIDE_TABS = on && hideTabsPatched();
+    }
+
+    // Hide only the Contribute tab (issue #316), keeping Explore and You: a narrower option
+    // next to "Hide bottom tabs" above, gated on the same patch.
+    public static final String KEY_HIDE_CONTRIBUTE = "hide_contribute_tab";
+
+    public static boolean hideContributeEnabled(Context c) {
+        return hideTabsPatched() && prefs(c).getBoolean(KEY_HIDE_CONTRIBUTE, false);
+    }
+
+    public static void setHideContributeEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_HIDE_CONTRIBUTE, on).commit();
+        HIDE_CONTRIBUTE = on && hideTabsPatched();
+    }
+
+    /**
+     * Hides the Explore/Contribute/You strip's Contribute tab alone (issue #316), leaving the
+     * others shown. The strip's root view (the same one "Hide bottom tabs" hides wholesale) is
+     * NOT a flat row of three tabs -- it is a single FrameLayout wrapping one unnamed ViewGroup,
+     * which in turn holds the three tab buttons as its own children
+     * (*_tab_strip_button, each self-labeled via its OWN contentDescription: "Explore" / "You" /
+     * "Contribute"). So the match has to be the most specific (innermost) view that is itself
+     * labeled, not the first ancestor whose subtree merely contains the label somewhere --
+     * hiding an ancestor took the whole strip with it (found on-device, issue #316 round 2). The
+     * label is read from Maps' own string so it matches whatever language the tab is showing.
+     *
+     * A single setVisibility(GONE) right here does not stick: Material's BottomNavigationMenuView
+     * rebuilds its item views (tearing down and recreating the tab buttons) on its own, after this
+     * hook runs, same class of problem as the nav zoom override and the Black theme popups
+     * elsewhere in this file ("re-binds faster than a one-time sweep can hold"). So this re-asserts
+     * GONE on every global layout of the strip for as long as HIDE_CONTRIBUTE stays on, instead of
+     * hiding once.
+     */
+    public static void hideContributeTab(View root, int labelRes) {
+        if (root == null) return;
+        try {
+            final String label = root.getContext().getString(labelRes);
+            final View strip = root;
+            strip.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override
+                public void onGlobalLayout() {
+                    try {
+                        if (!HIDE_CONTRIBUTE) return;
+                        View tab = findLabeled(strip, label);
+                        if (tab != null && tab.getVisibility() != View.GONE) tab.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {}
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
+    private static View findLabeled(View v, String label) {
+        CharSequence cd = v.getContentDescription();
+        if (cd != null && label.contentEquals(cd)) return v;
+        if (v instanceof TextView) {
+            CharSequence t = ((TextView) v).getText();
+            if (t != null && label.contentEquals(t)) return v;
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View found = findLabeled(g.getChildAt(i), label);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     // ---- Hide suggestions (the directory carousel) ---------------------------
@@ -1012,6 +1080,7 @@ public final class Shapes {
             HIDE_ADS = hideAdsEnabled(base);
             HIDE_EXPLORE = hideExploreEnabled(base);
             HIDE_TABS = hideTabsEnabled(base);
+            HIDE_CONTRIBUTE = hideContributeEnabled(base);
             HIDE_DIRECTORY = hideDirectoryEnabled(base);
             HIDE_AI = hideAiEnabled(base);
             WHATSAPP_BUTTON = whatsAppButtonEnabled(base);

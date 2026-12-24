@@ -8,6 +8,7 @@ import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
+import app.morphe.patcher.resource.ResourceType
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.Companion.toMutable
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -18,13 +19,17 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import org.ungoogled.patches.maps.ui.SHAPES
 import org.ungoogled.patches.maps.ui.activityContextHookPatch
+import org.ungoogled.patches.maps.ui.mapsId
 import org.ungoogled.patches.maps.ui.markPatched
 import org.ungoogled.patches.maps.ui.sharedExtensionPatch
 import org.ungoogled.patches.shared.Constants.COMPATIBILITY_MAPS
 
+/** string/CONTRIBUTE_TAB_BUTTON: the Contribute tab's own visible label ("Contribute"). */
+private val CONTRIBUTE_LABEL get() = mapsId(ResourceType.STRING, "CONTRIBUTE_TAB_BUTTON")
+
 internal val hideNavigationTabsPatch = bytecodePatch(
-    description = "Hides the Explore / Contribute / You strip at the bottom of the home screen. Can be " +
-        "switched back on on the Customization screen.",
+    description = "Hides the Explore / Contribute / You strip at the bottom of the home screen, or only its " +
+        "Contribute tab. Can be switched back on on the Customization screen.",
 ) {
     compatibleWith(COMPATIBILITY_MAPS)
     dependsOn(sharedExtensionPatch, activityContextHookPatch)
@@ -75,10 +80,37 @@ internal val hideNavigationTabsPatch = bytecodePatch(
                 )
             },
         )
+        // Hiding only the Contribute tab (issue #316): the same root view, but the extension
+        // walks its children for the one showing Maps' own "Contribute" label, so Explore and
+        // You stay.
+        holderClass.methods.add(
+            ImmutableMethod(
+                holder, "uaHideContribute", listOf(ImmutableMethodParameter(holder, null, null)), "V",
+                AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null, MutableMethodImplementation(3),
+            ).toMutable().apply {
+                addInstructions(
+                    0,
+                    """
+                        sget-boolean v0, $SHAPES->HIDE_CONTRIBUTE:Z
+                        if-eqz v0, :contribute_done
+                        invoke-virtual { p0 }, $holder->${viewGetter.name}()Landroid/view/View;
+                        move-result-object v0
+                        if-eqz v0, :contribute_done
+                        const v1, $CONTRIBUTE_LABEL
+                        invoke-static { v0, v1 }, $SHAPES->hideContributeTab(Landroid/view/View;I)V
+                        :contribute_done
+                        return-void
+                    """,
+                )
+            },
+        )
         val stored = (code[match.instructionMatches[1].index] as OneRegisterInstruction).registerA
         match.method.addInstructions(
             match.instructionMatches.last().index + 1,
-            "invoke-static/range { v$stored .. v$stored }, $holder->uaHideTabs($holder)V",
+            """
+                invoke-static/range { v$stored .. v$stored }, $holder->uaHideTabs($holder)V
+                invoke-static/range { v$stored .. v$stored }, $holder->uaHideContribute($holder)V
+            """,
         )
     }
 }

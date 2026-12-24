@@ -258,6 +258,14 @@ public final class CustomizationActivity extends Activity {
                 Shapes.setHideTabsEnabled(this, on);
                 restartSoon(b);
             });
+
+            Switch contribute = new Switch(this);
+            contribute.setChecked(Shapes.hideContributeEnabled(this));
+            body.addView(toggleRow("Hide Contribute tab", "Keeps Explore and You", contribute));
+            contribute.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
+                Shapes.setHideContributeEnabled(this, on);
+                restartSoon(b);
+            });
         }
 
         if (Shapes.hideDirectoryPatched()) {
