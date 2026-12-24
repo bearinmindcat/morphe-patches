@@ -530,17 +530,17 @@ public final class Shapes {
     }
 
     private static boolean locationService(String action) {
-        return GOOGLE_LOCATION_SERVICE.equals(action) || MicroG.RENAMED_LOCATION_ACTION.equals(action);
+        return MicroG.isLocationAction(action);
     }
 
     /** Called with the package and service action of every Play services connection Maps opens. */
     public static String locationPackage(String pkg, String action) {
-        // MicroG-RE answers the location service under its own name (MicroG.locationAction).
-        if (action == null || !(action.startsWith("com.google.android.location.")
-                || action.startsWith("app.revanced.android.location."))) return pkg;
+        // MicroG-RE answers the location service under its own name (MicroG.locationAction), whichever
+        // vendor it is (issue #324).
+        if (!MicroG.isLocationActionPrefix(action)) return pkg;
         if (!playLocation()) return "org.ungoogled.no.play.location";
         if (!locationService(action)) return pkg;
-        return SOURCE_MICROG.equals(sourceInUse()) ? MicroG.PACKAGE : PLAY_SERVICES;
+        return SOURCE_MICROG.equals(sourceInUse()) ? MicroG.packageName() : PLAY_SERVICES;
     }
 
     /** Called just before locationPackage: the location service's name, as the chosen source answers it. */

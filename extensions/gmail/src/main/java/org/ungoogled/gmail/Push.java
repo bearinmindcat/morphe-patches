@@ -19,7 +19,6 @@ import android.util.Log;
  */
 public final class Push {
     private static final String TAG = "UA";
-    private static final String MICROG = "app.revanced.android.gms";
     /** MicroG-RE 7.4.0, the first that registers renamed Google apps under their own name and routes back. */
     private static final long ROUTES_SINCE = 255070319L;
     private static final String GMAIL = "com.google.android.gm";
@@ -36,7 +35,7 @@ public final class Push {
     /** From Gmail's Application.attachBaseContext, before Firebase reads its token store. */
     public static void prepare(Context base) {
         try {
-            PackageInfo microg = base.getPackageManager().getPackageInfo(MICROG, 0);
+            PackageInfo microg = base.getPackageManager().getPackageInfo(MicrogVendor.packageName(base), 0);
             long version = microg.getLongVersionCode();
             routes = version >= ROUTES_SINCE;
             String mark = version + ":" + microg.firstInstallTime;

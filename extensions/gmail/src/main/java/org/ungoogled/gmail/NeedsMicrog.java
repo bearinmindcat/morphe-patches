@@ -5,7 +5,7 @@ import android.app.AlertDialog;
 import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Window;
@@ -17,7 +17,6 @@ import android.view.Window;
  * as this one instead, which says so.
  */
 public final class NeedsMicrog extends Activity {
-    private static final String PACKAGE = "app.revanced.android.gms";
     private static final String DOWNLOAD = "https://github.com/MorpheApp/MicroG-RE/releases";
 
     private static Application app;
@@ -33,13 +32,15 @@ public final class NeedsMicrog extends Activity {
         return NeedsMicrog.class.getName();
     }
 
+    /** microG-RE is installed and enabled, either vendor (issue #324). */
     private static boolean installed(Context c) {
-        try {
-            ApplicationInfo info = c.getPackageManager().getApplicationInfo(PACKAGE, 0);
-            return info.enabled;
-        } catch (Throwable t) {
-            return false;
+        PackageManager pm = c.getPackageManager();
+        for (String vendor : new String[]{"app.morphe", "app.revanced"}) {
+            try {
+                if (pm.getApplicationInfo(vendor + ".android.gms", 0).enabled) return true;
+            } catch (Throwable ignored) {}
         }
+        return false;
     }
 
     @Override

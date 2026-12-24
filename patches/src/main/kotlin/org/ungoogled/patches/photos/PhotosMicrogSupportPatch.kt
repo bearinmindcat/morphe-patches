@@ -127,16 +127,30 @@ private val photosMicrogResourcesPatch: ResourcePatch = resourcePatch(
             // Photos' own permissions: their declarations, the ones it holds, and the components they guard.
             val declared = manifest.elements("permission").map { it.getAttribute("android:name") }.toSet()
             if (declared != PERMISSIONS.toSet()) throw PatchException("Photos' own permissions changed: ${declared - PERMISSIONS.toSet()} / ${PERMISSIONS.toSet() - declared}")
+            // A <uses-permission>/<permission> can name every vendor (an unknown permission is just never
+            // granted, not a parse error); a single-valued guard attribute (android:permission et al.) can
+            // only name one, so that one is the preferred vendor's (issue #324).
             for (element in manifest.elements("*")) {
-                val attributes = when (element.tagName) {
-                    "permission", "uses-permission" -> listOf("android:name")
-                    else -> listOf("android:permission", "android:readPermission", "android:writePermission")
-                }
-                for (attribute in attributes) {
-                    val value = element.getAttribute(attribute)
-                    val to = if (value in declared) moved(value) else MicrogRe.PERMISSION_ROUTES[value] ?: continue
-                    element.setAttribute(attribute, to)
-                    count(if (value in declared) "own permission" else "Play services permission")
+                if (element.tagName == "permission" || element.tagName == "uses-permission") {
+                    val value = element.getAttribute("android:name")
+                    if (value in declared) {
+                        element.setAttribute("android:name", moved(value))
+                        count("own permission")
+                    } else {
+                        val targets = MicrogRe.vendorTargets(value, MicrogRe::permissionRoutes)
+                        if (targets.isNotEmpty()) {
+                            MicrogRe.fanOutAttribute(element, "android:name", targets)
+                            count("Play services permission")
+                        }
+                    }
+                } else {
+                    for (attribute in listOf("android:permission", "android:readPermission", "android:writePermission")) {
+                        val value = element.getAttribute(attribute)
+                        val to = if (value in declared) moved(value)
+                            else MicrogRe.permissionRoutes(MicrogRe.VENDORS.first())[value] ?: continue
+                        element.setAttribute(attribute, to)
+                        count(if (value in declared) "own permission" else "Play services permission")
+                    }
                 }
                 // A task affinity of Photos' (its own screens' names) would put microG Photos' screens into stock
                 // Photos' tasks.
@@ -147,10 +161,11 @@ private val photosMicrogResourcesPatch: ResourcePatch = resourcePatch(
                 }
             }
 
-            // Push messages: microG-RE delivers them only with its own RECEIVE action.
+            // Push messages: microG-RE delivers them only with its own RECEIVE action, under either vendor.
             for (action in manifest.elements("action")) {
-                val to = MicrogRe.PUSH_ACTION_ROUTES[action.getAttribute("android:name")] ?: continue
-                action.setAttribute("android:name", to)
+                val targets = MicrogRe.vendorTargets(action.getAttribute("android:name"), MicrogRe::pushActionRoutes)
+                if (targets.isEmpty()) continue
+                MicrogRe.fanOutAttribute(action, "android:name", targets)
                 count("push action")
             }
 
@@ -166,18 +181,12 @@ private val photosMicrogResourcesPatch: ResourcePatch = resourcePatch(
                 throw PatchException("Photos' providers changed: ${authorities.toSet() - AUTHORITIES.toSet()} / ${AUTHORITIES.toSet() - authorities.toSet()}")
             }
 
-            // Android 11+ package visibility, and whom microG vouches for: stock Photos' package and certificate.
+            // Android 11+ package visibility, and whom microG vouches for: every vendor microG-RE has
+            // shipped under, so whichever is installed finds the keys it reads under its own
+            // basePackageName (issue #324).
             val queries = manifest.elements("queries").firstOrNull { it.parentNode == root }
                 ?: manifest.createElement("queries").also { root.insertBefore(it, root.firstChild) }
-            queries.appendChild(manifest.createElement("package").apply { setAttribute("android:name", MicrogRe.PACKAGE) })
-            fun meta(name: String, value: String) = application.appendChild(manifest.createElement("meta-data").apply {
-                setAttribute("android:name", name)
-                setAttribute("android:value", value)
-            })
-            meta("${MicrogRe.PACKAGE}.SPOOFED_PACKAGE_NAME", STOCK_PACKAGE)
-            meta("${MicrogRe.PACKAGE}.SPOOFED_PACKAGE_SIGNATURE", STOCK_CERT_SHA1)
-            meta("${MicrogRe.VENDOR}.MICROG_PACKAGE_NAME", MicrogRe.PACKAGE)
-            meta("${MicrogRe.PACKAGE}.MICROG_PACKAGE_NAME", MicrogRe.PACKAGE)
+            MicrogRe.addVendorManifestEntries(manifest, queries, application, STOCK_PACKAGE, STOCK_CERT_SHA1)
 
             // The launcher, share sheet and app-switcher name, and the launcher icon.
             for (element in manifest.elements("*")) {
@@ -262,6 +271,7 @@ val photosMicrogSupportPatch: BytecodePatch = bytecodePatch(
         if (installer == InstallerType.MOUNT) PatchAvailability.UNAVAILABLE else PatchAvailability.DISABLED
     })
     dependsOn(photosMicrogResourcesPatch)
+    extendWith(PhotosConstants.PHOTOS_EXTENSION)
 
     execute {
         // Play services' client library in Photos checks that Play services is installed and signed by Google
@@ -294,14 +304,32 @@ val photosMicrogSupportPatch: BytecodePatch = bytecodePatch(
         for (type in holders) {
             for (method in mutableClassDefBy(type).methods) {
                 val instructions = method.implementation?.instructions?.toList() ?: continue
-                instructions.forEachIndexed { index, insn ->
-                    val value = insn.stringOrNull() ?: return@forEachIndexed
-                    val to = rename(value) ?: return@forEachIndexed
-                    val opcode = if (insn.opcode == Opcode.CONST_STRING) "const-string" else "const-string/jumbo"
-                    method.replaceInstruction(index, "$opcode v${(insn as OneRegisterInstruction).registerA}, \"$to\"")
-                    val kind = if (playServicesName(value) != null) "Play services" else "Photos"
-                    rewritten[kind] = (rewritten[kind] ?: 0) + 1
-                    if (value in MicrogRe.PUSH_ACTION_ROUTES) pushActions += value
+                // Reversed: a Play services name adds two instructions right after the const-string it
+                // leaves alone (the original Google string -- MicrogVendor.playServicesName resolves it at
+                // runtime, issue #324), shifting every later index in the live method; a Photos-own name is
+                // still replaced in place, which does not shift anything. Earlier indices are unaffected
+                // until their own turn either way.
+                for (index in instructions.indices.reversed()) {
+                    val insn = instructions[index]
+                    val value = insn.stringOrNull() ?: continue
+                    rename(value) ?: continue
+                    val register = (insn as OneRegisterInstruction).registerA
+                    if (playServicesName(value) != null) {
+                        method.addInstructions(
+                            index + 1,
+                            """
+                                invoke-static/range { v$register .. v$register }, Lorg/ungoogled/photos/MicrogVendor;->playServicesName(Ljava/lang/String;)Ljava/lang/String;
+                                move-result-object v$register
+                            """,
+                        )
+                        rewritten["Play services"] = (rewritten["Play services"] ?: 0) + 1
+                        if (value in MicrogRe.PUSH_ACTION_ROUTES) pushActions += value
+                    } else {
+                        val to = ownName(value) ?: continue
+                        val opcode = if (insn.opcode == Opcode.CONST_STRING) "const-string" else "const-string/jumbo"
+                        method.replaceInstruction(index, "$opcode v$register, \"$to\"")
+                        rewritten["Photos"] = (rewritten["Photos"] ?: 0) + 1
+                    }
                 }
             }
         }

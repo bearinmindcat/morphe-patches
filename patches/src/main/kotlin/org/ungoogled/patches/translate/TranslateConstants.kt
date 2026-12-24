@@ -5,6 +5,8 @@ import app.morphe.patcher.patch.AppTarget
 import app.morphe.patcher.patch.Compatibility
 
 object TranslateConstants {
+    const val TRANSLATE_EXTENSION = "extensions/translate.mpe"
+
     /**
      * Google Translate from the Play Store: one APK per ABI (APKMirror's arm64-v8a / x86_64 variants share the same
      * code). The patches find what they touch by strings, un-obfuscated names and shapes, since every build renames

@@ -39,19 +39,17 @@ import org.w3c.dom.Element
  * account tokens it hands out are the ones Google issues to Maps.
  */
 
-private const val MICROG_PACKAGE = MicrogRe.PACKAGE
 private const val STOCK_PACKAGE = "com.google.android.apps.maps"
 /** Google Maps' signing certificate (SHA-1), which microG reports to Google for this app. */
 private const val STOCK_CERT_SHA1 = "38918a453d07199354f8b19af05ec6562ced5788"
-private const val VENDOR = MicrogRe.VENDOR
 private const val MICROG_CLASS = "Lorg/ungoogled/ui/MicroG;"
 private const val LOCATION_ACTION = "com.google.android.location.internal.GoogleLocationManagerService.START"
-/** Location sharing's Play services services, which MicroG-RE answers only under app.revanced names. */
+/** Location sharing's Play services services, which MicroG-RE answers only under its own vendor names. */
 private val SHARING_ACTIONS = setOf(
     "com.google.android.gms.locationsharingreporter.service.START",
     "com.google.android.gms.location.reporting.service.START",
 )
-/** Location sharing's settings screen in Play services, which MicroG-RE opens only under an app.revanced name. */
+/** Location sharing's settings screen in Play services, which MicroG-RE opens only under its own vendor name. */
 private const val LOCATION_SHARING_SETTINGS = "com.google.android.gms.location.settings.LOCATION_SHARING"
 private const val NOTICE_ACKED_REQUEST = "Lcom/google/android/gms/locationsharingreporter/NoticeAckedUpdateRequest;"
 /** Maps' own record that an account acknowledged Location sharing's notice. */
@@ -89,43 +87,46 @@ private val microgManifestPatch = resourcePatch(
             fun all(tag: String) = manifest.getElementsByTagName(tag).let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
 
             // 1. The four Play services permissions: three this app holds, one guarding its push receiver.
+            // A <uses-permission> can name every vendor (an unknown permission is just never granted, not
+            // a parse error); a single-valued guard attribute (android:permission et al.) can only name
+            // one, so that one is the preferred vendor's (issue #324).
             var routed = 0
             for (element in all("*")) {
-                val attributes = if (element.tagName.startsWith("uses-permission")) listOf("android:name")
-                else listOf("android:permission", "android:readPermission", "android:writePermission")
-                for (attribute in attributes) {
-                    val to = PERMISSION_ROUTES[element.getAttribute(attribute)] ?: continue
-                    element.setAttribute(attribute, to)
+                if (element.tagName.startsWith("uses-permission")) {
+                    val value = element.getAttribute("android:name")
+                    val targets = MicrogRe.vendorTargets(value, MicrogRe::permissionRoutes)
+                    if (targets.isEmpty()) continue
+                    MicrogRe.fanOutAttribute(element, "android:name", targets)
                     routed++
+                } else {
+                    for (attribute in listOf("android:permission", "android:readPermission", "android:writePermission")) {
+                        val targets = MicrogRe.vendorTargets(element.getAttribute(attribute), MicrogRe::permissionRoutes)
+                        if (targets.isEmpty()) continue
+                        MicrogRe.fanOutAttribute(element, attribute, targets, guardSingle = true)
+                        routed++
+                    }
                 }
             }
             if (routed != PERMISSION_ROUTES.size) throw PatchException("expected 4 Play services permissions, found $routed")
 
-            // 1b. Push messages: microG-RE delivers them only with its own RECEIVE action.
+            // 1b. Push messages: microG-RE delivers them only with its own RECEIVE action, under either vendor.
             var pushActions = 0
             for (action in all("action")) {
-                val to = MicrogRe.PUSH_ACTION_ROUTES[action.getAttribute("android:name")] ?: continue
-                action.setAttribute("android:name", to)
+                val targets = MicrogRe.vendorTargets(action.getAttribute("android:name"), MicrogRe::pushActionRoutes)
+                if (targets.isEmpty()) continue
+                MicrogRe.fanOutAttribute(action, "android:name", targets)
                 pushActions++
             }
             if (pushActions == 0) throw PatchException("Maps' push receiver (com.google.android.c2dm.intent.RECEIVE) not found")
 
-            // 2. Android 11+ package visibility: Maps must be allowed to see microG.
+            // 2. Android 11+ package visibility, and whom microG vouches for (stock Maps' package and
+            // certificate): every vendor microG-RE has shipped under, so whichever is installed finds the
+            // keys it reads under its own basePackageName (issue #324).
             val root = manifest.documentElement
             val queries = all("queries").firstOrNull { it.parentNode == root }
                 ?: manifest.createElement("queries").also { root.insertBefore(it, root.firstChild) }
-            queries.appendChild(manifest.createElement("package").apply { setAttribute("android:name", MICROG_PACKAGE) })
-
-            // 3. Whom microG vouches for: stock Maps' package and certificate.
             val application = all("application").single()
-            fun meta(name: String, value: String) = application.appendChild(manifest.createElement("meta-data").apply {
-                setAttribute("android:name", name)
-                setAttribute("android:value", value)
-            })
-            meta("$MICROG_PACKAGE.SPOOFED_PACKAGE_NAME", STOCK_PACKAGE)
-            meta("$MICROG_PACKAGE.SPOOFED_PACKAGE_SIGNATURE", STOCK_CERT_SHA1)
-            meta("$VENDOR.MICROG_PACKAGE_NAME", MICROG_PACKAGE)
-            meta("$MICROG_PACKAGE.MICROG_PACKAGE_NAME", MICROG_PACKAGE)
+            MicrogRe.addVendorManifestEntries(manifest, queries, application, STOCK_PACKAGE, STOCK_CERT_SHA1)
         }
     }
 }
@@ -183,7 +184,7 @@ val microgSupportPatch = bytecodePatch(
         }
 
         // 1b. Location sharing's reporter and location reporting (issue #30): their clients name
-        //     the service the same way, and MicroG-RE answers both under app.revanced names only,
+        //     the service the same way, and MicroG-RE answers both under its own vendor names only,
         //     so the action is picked at runtime too.
         val sharingGetters = mutableListOf<Triple<String, com.android.tools.smali.dexlib2.iface.Method, String>>()
         classDefForEach { classDef ->
@@ -218,7 +219,7 @@ val microgSupportPatch = bytecodePatch(
         //     Location provider toggle, whose microg Services source meets the same dialog.
 
         // 1d. Location sharing's settings -- the gear on its screen, and Settings > Location
-        //     sharing (issue #30): MicroG-RE opens that screen only under an app.revanced action,
+        //     sharing (issue #30): MicroG-RE opens that screen only under its own vendor action,
         //     so the action is picked at runtime from what the installed microG answers.
         val settingsHolders = mutableListOf<String>()
         classDefForEach { c ->
@@ -521,13 +522,23 @@ val microgSupportPatch = bytecodePatch(
         for (type in holders) {
             for (method in mutableClassDefBy(type).methods) {
                 val instructions = method.implementation?.instructions?.toList() ?: continue
-                instructions.forEachIndexed { index, insn ->
-                    if (insn.opcode != Opcode.CONST_STRING && insn.opcode != Opcode.CONST_STRING_JUMBO) return@forEachIndexed
+                // Reversed: each match adds two instructions right after the const-string it leaves alone
+                // (the original Google string -- MicroG.playServicesName resolves it at runtime, issue #324),
+                // which shifts every later index in the live method; earlier ones are unaffected until their
+                // own turn.
+                for (index in instructions.indices.reversed()) {
+                    val insn = instructions[index]
+                    if (insn.opcode != Opcode.CONST_STRING && insn.opcode != Opcode.CONST_STRING_JUMBO) continue
                     val value = ((insn as ReferenceInstruction).reference as StringReference).string
-                    val to = route(value) ?: return@forEachIndexed
+                    route(value) ?: continue
                     val register = (insn as OneRegisterInstruction).registerA
-                    val opcode = if (insn.opcode == Opcode.CONST_STRING) "const-string" else "const-string/jumbo"
-                    method.replaceInstruction(index, "$opcode v$register, \"$to\"")
+                    method.addInstructions(
+                        index + 1,
+                        """
+                            invoke-static/range { v$register .. v$register }, $MICROG_CLASS->playServicesName(Ljava/lang/String;)Ljava/lang/String;
+                            move-result-object v$register
+                        """,
+                    )
                     rewritten++
                     if (value in MicrogRe.PUSH_ACTION_ROUTES) pushActions += value
                 }

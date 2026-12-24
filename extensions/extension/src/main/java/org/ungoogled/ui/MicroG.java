@@ -17,28 +17,79 @@ import android.os.Bundle;
  * every Play services name in Maps' code and manifest at microG's package, and the
  * manifest tells microG which app to vouch for (the stock package and certificate).
  *
- * Two microG apps are in use and both install as app.revanced.android.gms:
- * ReVanced GmsCore answers Google's own service actions, MicroG-RE renamed some of
- * them under app.revanced -- the location service among them -- so that one is
- * picked at runtime.
+ * Two microG apps are in use: ReVanced GmsCore answers Google's own service actions,
+ * MicroG-RE renamed some of them under its own basePackageName -- the location service
+ * among them -- so that one is picked at runtime. MicroG-RE 8.0.0-dev.1 renamed that
+ * basePackageName from "app.revanced" to "app.morphe" (issue #324; both ship and are in
+ * real use), so the installed vendor is picked at runtime too, app.morphe preferred.
  */
 public final class MicroG {
-    static final String PACKAGE = "app.revanced.android.gms";
+    /** basePackageName values microG-RE has shipped under, preferred (newest) first. */
+    private static final String[] VENDORS = {"app.morphe", "app.revanced"};
     static final String GOOGLE_LOCATION_ACTION = "com.google.android.location.internal.GoogleLocationManagerService.START";
-    static final String RENAMED_LOCATION_ACTION = "app.revanced.android.location.internal.GoogleLocationManagerService.START";
+    /** The suffix every vendor's renamed location action shares with Google's own, after "com.google". */
+    private static final String LOCATION_ACTION_SUFFIX = GOOGLE_LOCATION_ACTION.substring("com.google".length());
+    /** Kept for Shapes' own location-action equality check; matches the preferred vendor only -- use
+     * {@link #isLocationAction} there instead, which checks every vendor. */
+    static final String RENAMED_LOCATION_ACTION = VENDORS[0] + LOCATION_ACTION_SUFFIX;
     private static final String DOWNLOAD = "https://github.com/MorpheApp/MicroG-RE/releases";
 
     private static boolean tracked, asked;
+    private static volatile String vendor;   // "app.morphe" or "app.revanced"; decided once a Context exists
 
     private MicroG() {}
 
-    /** microG is installed and enabled. */
-    static boolean installed(Context c) {
-        try {
-            return c.getPackageManager().getApplicationInfo(PACKAGE, 0).enabled;
-        } catch (Throwable t) {
-            return false;
+    /**
+     * The installed microG-RE's basePackageName: whichever of [VENDORS] is installed and enabled,
+     * app.morphe preferred; the preferred one if neither is (nothing to pick between then). Not cached
+     * until a Context exists to check with -- microG can be installed, swapped or updated while Maps runs.
+     */
+    private static String vendor() {
+        String v = vendor;
+        if (v != null) return v;
+        Context c = Shapes.appContext();
+        if (c == null) return VENDORS[0];
+        PackageManager pm = c.getPackageManager();
+        for (String candidate : VENDORS) {
+            try {
+                if (pm.getApplicationInfo(candidate + ".android.gms", 0).enabled) {
+                    vendor = candidate;
+                    return candidate;
+                }
+            } catch (Throwable ignored) {}
         }
+        return VENDORS[0];
+    }
+
+    /** The installed microG-RE's package: app.morphe.android.gms or app.revanced.android.gms. */
+    static String packageName() {
+        return vendor() + ".android.gms";
+    }
+
+    /** microG is installed and enabled, either vendor. */
+    static boolean installed(Context c) {
+        PackageManager pm = c.getPackageManager();
+        for (String candidate : VENDORS) {
+            try {
+                if (pm.getApplicationInfo(candidate + ".android.gms", 0).enabled) return true;
+            } catch (Throwable ignored) {}
+        }
+        return false;
+    }
+
+    /** [action] is Play services' location service action, Google's own or any vendor's renamed form. */
+    static boolean isLocationAction(String action) {
+        if (GOOGLE_LOCATION_ACTION.equals(action)) return true;
+        for (String v : VENDORS) if ((v + LOCATION_ACTION_SUFFIX).equals(action)) return true;
+        return false;
+    }
+
+    /** [action] starts with Play services' location-action namespace, Google's or any vendor's. */
+    static boolean isLocationActionPrefix(String action) {
+        if (action != null && action.startsWith("com.google.android.location.")) return true;
+        if (action == null) return false;
+        for (String v : VENDORS) if (action.startsWith(v + ".android.location.")) return true;
+        return false;
     }
 
     /**
@@ -50,15 +101,17 @@ public final class MicroG {
         if (c == null) return GOOGLE_LOCATION_ACTION;
         try {
             PackageManager pm = c.getPackageManager();
-            if (answers(pm, GOOGLE_LOCATION_ACTION)) return GOOGLE_LOCATION_ACTION;
-            if (answers(pm, RENAMED_LOCATION_ACTION)) return RENAMED_LOCATION_ACTION;
+            String pkg = packageName();
+            if (answers(pm, GOOGLE_LOCATION_ACTION, pkg)) return GOOGLE_LOCATION_ACTION;
+            String renamed = vendor() + LOCATION_ACTION_SUFFIX;
+            if (answers(pm, renamed, pkg)) return renamed;
         } catch (Throwable ignored) {}
         return GOOGLE_LOCATION_ACTION;
     }
 
     /**
      * In place of a Play services client's service action, for the services MicroG-RE answers
-     * only under app.revanced names -- Location sharing's reporter and location reporting
+     * only under its own vendor names -- Location sharing's reporter and location reporting
      * (issue #30): the name the installed microG answers, Google's own first (ReVanced GmsCore).
      */
     public static String serviceAction(String google) {
@@ -66,9 +119,10 @@ public final class MicroG {
         if (c == null || !google.startsWith(PLAY_SERVICES + ".")) return google;
         try {
             PackageManager pm = c.getPackageManager();
-            if (answers(pm, google)) return google;
-            String renamed = PACKAGE + google.substring(PLAY_SERVICES.length());
-            if (answers(pm, renamed)) return renamed;
+            String pkg = packageName();
+            if (answers(pm, google, pkg)) return google;
+            String renamed = pkg + google.substring(PLAY_SERVICES.length());
+            if (answers(pm, renamed, pkg)) return renamed;
         } catch (Throwable ignored) {}
         return google;
     }
@@ -81,21 +135,24 @@ public final class MicroG {
         try {
             if (!installed(c)) return false;
             PackageManager pm = c.getPackageManager();
-            return answers(pm, GOOGLE_LOCATION_ACTION) || answers(pm, RENAMED_LOCATION_ACTION);
+            String pkg = packageName();
+            if (answers(pm, GOOGLE_LOCATION_ACTION, pkg)) return true;
+            for (String v : VENDORS) if (answers(pm, v + LOCATION_ACTION_SUFFIX, pkg)) return true;
+            return false;
         } catch (Throwable t) {
             return false;
         }
     }
 
-    private static boolean answers(PackageManager pm, String action) {
-        ResolveInfo r = pm.resolveService(new Intent(action).setPackage(PACKAGE), 0);
+    private static boolean answers(PackageManager pm, String action, String pkg) {
+        ResolveInfo r = pm.resolveService(new Intent(action).setPackage(pkg), 0);
         return r != null && r.serviceInfo != null && r.serviceInfo.exported && r.serviceInfo.enabled
-                && PACKAGE.equals(r.serviceInfo.packageName);
+                && pkg.equals(r.serviceInfo.packageName);
     }
 
     /**
      * In place of a Play services screen's action, for the screens MicroG-RE opens only under
-     * app.revanced names -- Location sharing's settings, behind the gear on its screen and in
+     * its own vendor names -- Location sharing's settings, behind the gear on its screen and in
      * Settings (issue #30): the name the installed microG answers, Google's own first.
      */
     public static String activityAction(String google) {
@@ -103,17 +160,62 @@ public final class MicroG {
         if (c == null || !google.startsWith(PLAY_SERVICES + ".")) return google;
         try {
             PackageManager pm = c.getPackageManager();
-            if (opens(pm, google)) return google;
-            String renamed = PACKAGE + google.substring(PLAY_SERVICES.length());
-            if (opens(pm, renamed)) return renamed;
+            String pkg = packageName();
+            if (opens(pm, google, pkg)) return google;
+            String renamed = pkg + google.substring(PLAY_SERVICES.length());
+            if (opens(pm, renamed, pkg)) return renamed;
         } catch (Throwable ignored) {}
         return google;
     }
 
-    private static boolean opens(PackageManager pm, String action) {
-        ResolveInfo r = pm.resolveActivity(new Intent(action).setPackage(PACKAGE), PackageManager.MATCH_DEFAULT_ONLY);
+    private static boolean opens(PackageManager pm, String action, String pkg) {
+        ResolveInfo r = pm.resolveActivity(new Intent(action).setPackage(pkg), PackageManager.MATCH_DEFAULT_ONLY);
         return r != null && r.activityInfo != null && r.activityInfo.exported && r.activityInfo.enabled
-                && PACKAGE.equals(r.activityInfo.packageName);
+                && pkg.equals(r.activityInfo.packageName);
+    }
+
+    /**
+     * microG-RE's name for a whole Play services string in Maps' code -- the account type, its package,
+     * providers, permissions, content URIs and push actions -- mirrors MicrogRe.kt's compile-time tables,
+     * resolved to whichever vendor is installed (issue #324) instead of one baked in at patch time.
+     * [google] unchanged if it is not one of those names (the finalize patch only calls this when it is).
+     */
+    public static String playServicesName(String google) {
+        String v = vendor();
+        String pkg = v + ".android.gms";
+        switch (google) {
+            case "com.google": return v;
+            case "subscribedfeeds": return v + ".subscribedfeeds";
+            case "com.google.android.gms": return pkg;
+            case "com.google.android.gms.auth.accounts": return pkg + ".auth.accounts";
+            case "com.google.android.gms.chimera": return pkg + ".chimera";
+            case "com.google.android.gms.fonts": return pkg + ".fonts";
+            case "com.google.android.gms.phenotype": return pkg + ".phenotype";
+            case "com.google.android.c2dm.permission.RECEIVE": return v + ".android.c2dm.permission.RECEIVE";
+            case "com.google.android.c2dm.permission.SEND": return v + ".android.c2dm.permission.SEND";
+            case "com.google.android.providers.gsf.permission.READ_GSERVICES": return v + ".android.providers.gsf.permission.READ_GSERVICES";
+            case "com.google.android.gms.permission.CAR_SPEED": return pkg + ".permission.CAR_SPEED";
+            case "com.google.android.c2dm.intent.REGISTER": return v + ".android.c2dm.intent.REGISTER";
+            case "com.google.android.c2dm.intent.REGISTRATION": return v + ".android.c2dm.intent.REGISTRATION";
+            case "com.google.android.c2dm.intent.UNREGISTER": return v + ".android.c2dm.intent.UNREGISTER";
+            case "com.google.android.c2dm.intent.RECEIVE": return v + ".android.c2dm.intent.RECEIVE";
+            case "com.google.android.gcm.intent.SEND": return v + ".android.gcm.intent.SEND";
+            case "com.google.iid.TOKEN_REQUEST": return v + ".iid.TOKEN_REQUEST";
+            default:
+                if (google.startsWith("content://com.google.android.gms.phenotype")) {
+                    return "content://" + pkg + ".phenotype" + google.substring("content://com.google.android.gms.phenotype".length());
+                }
+                if (google.startsWith("content://com.google.android.gsf.gservices")) {
+                    return "content://" + v + ".android.gsf.gservices" + google.substring("content://com.google.android.gsf.gservices".length());
+                }
+                if (google.startsWith("content://com.google.settings")) {
+                    return "content://" + v + ".settings" + google.substring("content://com.google.settings".length());
+                }
+                if (google.startsWith("content://subscribedfeeds")) {
+                    return "content://" + v + ".subscribedfeeds" + google.substring("content://subscribedfeeds".length());
+                }
+                return google;
+        }
     }
 
     /** Google's own Play services. */
@@ -122,7 +224,7 @@ public final class MicroG {
 
     /** From Shapes.processStart, before anything in Maps runs: where Play services modules come from. */
     static void processStart(Context c) {
-        modules = playServicesPresent(c) ? PLAY_SERVICES : PACKAGE;
+        modules = playServicesPresent(c) ? PLAY_SERVICES : packageName();
     }
 
     /** Google's Play services is installed, enabled or not. */
@@ -149,7 +251,7 @@ public final class MicroG {
         String m = modules;
         if (m == null) {
             Context c = Shapes.appContext();
-            m = c != null && playServicesPresent(c) ? PLAY_SERVICES : PACKAGE;
+            m = c != null && playServicesPresent(c) ? PLAY_SERVICES : packageName();
             if (c != null) modules = m;
         }
         return m;

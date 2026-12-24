@@ -18,9 +18,6 @@ import android.util.Log;
  */
 public final class BackgroundSync {
     private static final String TAG = "UA";
-    /** microG-RE's account type and accounts provider (Gmail lists Google accounts through it). */
-    private static final String ACCOUNT_TYPE = "app.revanced";
-    private static final String ACCOUNTS_PROVIDER = "app.revanced.android.gms.auth.accounts";
     /** Gmail's sync authority for Google accounts, under microG Gmail's package (the patch moves "gmail-ls" there). */
     private static final String AUTHORITY_SUFFIX = ".gmail-ls";
 
@@ -61,12 +58,13 @@ public final class BackgroundSync {
 
     /** The Google accounts microG-RE holds, asked the way Gmail asks (its accounts provider). */
     private static Account[] googleAccounts(Context context) throws Exception {
-        ContentProviderClient client = context.getContentResolver().acquireUnstableContentProviderClient(ACCOUNTS_PROVIDER);
+        String accountsProvider = MicrogVendor.packageName(context) + ".auth.accounts";
+        ContentProviderClient client = context.getContentResolver().acquireUnstableContentProviderClient(accountsProvider);
         if (client == null) return new Account[0];
         try {
             Bundle extras = new Bundle();
             extras.putString("callingActivity", "");
-            Bundle result = client.call("get_accounts", ACCOUNT_TYPE, extras);
+            Bundle result = client.call("get_accounts", MicrogVendor.vendor(context), extras);
             Parcelable[] found = result == null ? null : result.getParcelableArray("accounts");
             if (found == null) return new Account[0];
             Account[] accounts = new Account[found.length];
