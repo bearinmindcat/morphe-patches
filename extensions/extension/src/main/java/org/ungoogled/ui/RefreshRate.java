@@ -50,7 +50,7 @@ public final class RefreshRate {
 
     /** bjmr.h: the map's target frame rate, 0 meaning Maps' default of 30. */
     public static long map(long fps) {
-        if (Shapes.HIGH_REFRESH && (fps == 0 || fps >= 30)) fps = Math.max(fps, Math.round(screenMax()));
+        if (Shapes.HIGH_REFRESH && (fps == 0 || fps >= 30)) fps = navCeiling(Math.max(fps, Math.round(screenMax())));
         return cap(fps);
     }
 
@@ -63,8 +63,18 @@ public final class RefreshRate {
             if (RefreshRate.controller.get() != controller) RefreshRate.controller = new WeakReference<>(controller);
             asked = fps;
         }
-        if (Shapes.HIGH_REFRESH && (fps == 0 || fps >= 30)) fps = Math.max(fps, Math.round(screenMax()));
+        if (Shapes.HIGH_REFRESH && (fps == 0 || fps >= 30)) fps = (int) navCeiling(Math.max(fps, Math.round(screenMax())));
         return (int) cap(fps);
+    }
+
+    /**
+     * 60 Hz while navigating (issue #318): once 120 Hz has boosted the target above Maps'
+     * own, hold it to 60 while turn-by-turn is live. Power Saving Options' own, lower, cap
+     * (below) is more aggressive and always wins if both are set.
+     */
+    private static long navCeiling(long fps) {
+        if (Shapes.HIGH_REFRESH_NAV && PowerSaving.guidance() && PowerSaving.fpsCap() <= 0) return Math.min(fps, 60);
+        return fps;
     }
 
     /** Lower frame rate: no faster than the power saving screen where it applies; 0 = default, capped too. */
@@ -95,23 +105,27 @@ public final class RefreshRate {
     }
 
     /**
-     * Lower frame rate set to navigation only, every navigation tick: the navigation
-     * window asks for 30 Hz while navigating, and for what it asked before once it
-     * stops. Held rather than set once, so nothing that happens around the start of
-     * navigation can leave it at Maps' own rate.
+     * Lower frame rate set to navigation only, or 60 Hz while navigating (issue #318), on
+     * every navigation tick: the navigation window asks for the lower of the two rates
+     * while navigating, and for what it asked before once it stops. Held rather than set
+     * once, so nothing that happens around the start of navigation can leave it at Maps'
+     * own rate. Lower frame rate wins if both are set.
      */
     static void navWindow(Activity nav, boolean navigating) {
         try {
             if (!navigating || navWindowOf.get() != nav) restoreNavWindow();
             if (!navigating || nav == null) return;
+            float rate = PowerSaving.LOW_FPS == PowerSaving.LOW_FPS_NAV ? PowerSaving.SAVER_HZ
+                    : (Shapes.HIGH_REFRESH && Shapes.HIGH_REFRESH_NAV ? 60f : 0f);
+            if (rate <= 0) return;
             Window w = nav.getWindow();
             WindowManager.LayoutParams lp = w.getAttributes();
-            if (lp.preferredRefreshRate == PowerSaving.SAVER_HZ) return;
+            if (lp.preferredRefreshRate == rate) return;
             if (navWindowWas < 0) {
                 navWindowWas = lp.preferredRefreshRate;
                 navWindowOf = new WeakReference<>(nav);
             }
-            lp.preferredRefreshRate = PowerSaving.SAVER_HZ;
+            lp.preferredRefreshRate = rate;
             w.setAttributes(lp);
         } catch (Throwable ignored) {}
     }

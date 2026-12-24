@@ -217,6 +217,14 @@ public final class CustomizationActivity extends Activity {
                 // the window's rate is set when Maps starts
                 restartSoon(b);
             });
+
+            Switch navHz = new Switch(this);
+            navHz.setChecked(Shapes.highRefreshNavEnabled(this));
+            body.addView(toggleRow("60 Hz while navigating", "A lower-battery middle ground than power saving mode", navHz));
+            navHz.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
+                Shapes.setHighRefreshNavEnabled(this, on);
+                restartSoon(b);
+            });
         }
     }
 

@@ -141,6 +141,8 @@ public final class Shapes {
     public static volatile boolean HIDE_SCREENSHOT_SHARE = screenshotSharePatched();
     /** Off by default, unlike the others: it costs battery. */
     public static volatile boolean HIGH_REFRESH = false;
+    /** Issue #318: with 120 Hz on, no faster than 60 Hz while navigating. Off by default. */
+    public static volatile boolean HIGH_REFRESH_NAV = false;
     public static volatile boolean BETTER_OFFLINE = betterOfflinePatched();
     /** When the speeding chime sounds, one of SpeedAlerts' choices. */
     public static volatile int SPEEDING_CHIME = speedingChimePatched() ? SpeedAlerts.RED : SpeedAlerts.OFF;
@@ -378,6 +380,19 @@ public final class Shapes {
     public static void setHighRefreshEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_HIGH_REFRESH, on).commit();
         HIGH_REFRESH = on && highRefreshPatched();
+    }
+
+    // 60 Hz while navigating (issue #318): a middle ground between the full 120 Hz and Power
+    // Saving Options' own, far lower, navigation frame rate.
+    public static final String KEY_HIGH_REFRESH_NAV = "high_refresh_nav";
+
+    public static boolean highRefreshNavEnabled(Context c) {
+        return highRefreshPatched() && prefs(c).getBoolean(KEY_HIGH_REFRESH_NAV, false);
+    }
+
+    public static void setHighRefreshNavEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_HIGH_REFRESH_NAV, on).commit();
+        HIGH_REFRESH_NAV = on && highRefreshPatched();
     }
 
     // ---- Better offline maps -------------------------------------------------
@@ -1007,6 +1022,7 @@ public final class Shapes {
             if (speedCamerasPatched()) SpeedCameras.refresh(base);
             if (wazeAlertsPatched()) WazeAlerts.refresh(base);
             HIGH_REFRESH = highRefreshEnabled(base);
+            HIGH_REFRESH_NAV = highRefreshNavEnabled(base);
             PowerSaving.refresh(base);
             if (microgPatched()) MicroG.track(base);
             SavedPlaces.track(base);

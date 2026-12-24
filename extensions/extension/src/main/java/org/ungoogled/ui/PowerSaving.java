@@ -441,12 +441,14 @@ public final class PowerSaving {
 
     /**
      * From the navigation tiles' ticker, several times a second while navigating: Lower
-     * frame rate's start and end of navigation, and Auto-switch when idle.
+     * frame rate's and 60 Hz while navigating's (issue #318) start and end of navigation,
+     * and Auto-switch when idle.
      *
      * @param decor the navigation screen's window, null when it is not showing
      */
     static void navTick(android.view.ViewGroup decor, boolean navUp) {
         boolean live = guidance();
+        boolean navCapped = LOW_FPS == LOW_FPS_NAV || (Shapes.HIGH_REFRESH && Shapes.HIGH_REFRESH_NAV);
         if (live != guidanceWas) {
             guidanceWas = live;
             if (live) {
@@ -454,9 +456,9 @@ public final class PowerSaving {
                 Context app = application();
                 if (app != null) trackLifecycle(app);
             }
-            if (LOW_FPS == LOW_FPS_NAV) RefreshRate.navChanged();
+            if (navCapped) RefreshRate.navChanged();
         }
-        if (LOW_FPS == LOW_FPS_NAV) {
+        if (navCapped) {
             // the navigation screen's own window: the Maps screen in front whose window it is
             Activity a = front.get();
             if (!live) RefreshRate.navWindow(null, false);
