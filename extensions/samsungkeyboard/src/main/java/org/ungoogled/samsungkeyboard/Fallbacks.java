@@ -1,17 +1,27 @@
 package org.ungoogled.samsungkeyboard;
 
 import android.app.Activity;
+import android.app.Application;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioDeviceInfo;
 import android.os.Binder;
+import android.os.Bundle;
 import android.os.Process;
 import android.os.VibrationEffect;
+import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.accessibility.AccessibilityManager;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+
+import java.lang.ref.WeakReference;
 
 /**
  * One UI members the keyboard needs a real answer for off One UI, from Android's own equivalents: the user it runs
@@ -34,6 +44,109 @@ final class Fallbacks {
     /** The key press feel: Android's own keyboard click, which every phone tunes for itself. */
     private static VibrationEffect click() {
         return VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK);
+    }
+
+    // semShowSoftInput: a settings page's keyboard preview, off One UI
+
+    private static final String ANCHOR_TAG = "org.ungoogled.samsungkeyboard.ime_anchor";
+    private static final int SHOW_RETRY_MS = 50;
+    private static final int SHOW_RETRIES = 10;
+    private static WeakReference<Activity> frontActivity = new WeakReference<>(null);
+    private static boolean trackingActivity;
+
+    /**
+     * A view with nothing to show, only so Android has somewhere to show the keyboard for: the settings pages
+     * that preview it (Size and transparency, font size, layout, theme) have no text field of their own.
+     */
+    private static final class ImeAnchor extends View {
+        ImeAnchor(Context context) {
+            super(context);
+            setFocusable(true);
+            setFocusableInTouchMode(true);
+        }
+
+        @Override
+        public boolean onCheckIsTextEditor() {
+            return true;
+        }
+
+        @Override
+        public InputConnection onCreateInputConnection(EditorInfo outAttrs) {
+            outAttrs.inputType = InputType.TYPE_NULL;
+            outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
+            return new BaseInputConnection(this, false);
+        }
+    }
+
+    /**
+     * Keeps track of the foreground Activity, lazily (only once a settings page asks to show the keyboard
+     * without a field of its own): there is no other way to reach "the current screen" from here.
+     */
+    private static void trackActivity() {
+        if (trackingActivity) return;
+        trackingActivity = true;
+        try {
+            Application app = (Application) Class.forName("android.app.ActivityThread")
+                    .getMethod("currentApplication").invoke(null);
+            if (app == null) return;
+            app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override
+                public void onActivityResumed(Activity a) {
+                    frontActivity = new WeakReference<>(a);
+                }
+
+                @Override
+                public void onActivityPaused(Activity a) {
+                    if (frontActivity.get() == a) frontActivity = new WeakReference<>(null);
+                }
+
+                @Override
+                public void onActivityCreated(Activity a, Bundle savedInstanceState) {
+                }
+
+                @Override
+                public void onActivityStarted(Activity a) {
+                }
+
+                @Override
+                public void onActivityStopped(Activity a) {
+                }
+
+                @Override
+                public void onActivitySaveInstanceState(Activity a, Bundle outState) {
+                }
+
+                @Override
+                public void onActivityDestroyed(Activity a) {
+                }
+            });
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // Left untracked; the settings page's keyboard preview simply will not appear, as it did not before.
+        }
+    }
+
+    /** Asks Android to show the keyboard for [anchor], retrying briefly: it only answers true once the anchor has
+     *  actually become the focused, served view, which needs a layout pass it may not have had yet. */
+    private static void retryShow(InputMethodManager imm, View anchor, int tries) {
+        if (imm.showSoftInput(anchor, 0) || tries >= SHOW_RETRIES) return;
+        anchor.postDelayed(() -> retryShow(imm, anchor, tries + 1), SHOW_RETRY_MS);
+    }
+
+    private static void showSoftInput(InputMethodManager imm) {
+        trackActivity();
+        Activity host = frontActivity.get();
+        if (host == null) return;
+        View root = host.findViewById(android.R.id.content);
+        if (!(root instanceof ViewGroup)) return;
+        ViewGroup content = (ViewGroup) root;
+        View anchor = content.findViewWithTag(ANCHOR_TAG);
+        if (anchor == null) {
+            anchor = new ImeAnchor(host);
+            anchor.setTag(ANCHOR_TAG);
+            content.addView(anchor, new ViewGroup.LayoutParams(1, 1));
+        }
+        anchor.requestFocus();
+        retryShow(imm, anchor, 0);
     }
 
     static Object call(Object receiver, String key, Object[] args) {
@@ -73,6 +186,12 @@ final class Fallbacks {
                 return ((AudioDeviceInfo) receiver).getAddress();
             case "Landroid/view/accessibility/AccessibilityManager;->semIsScreenReaderEnabled()Z":
                 return ((AccessibilityManager) receiver).isTouchExplorationEnabled();
+            case "Landroid/view/inputmethod/InputMethodManager;->semShowSoftInput(ILandroid/os/ResultReceiver;)V":
+                // One UI's way for a settings page with no text field of its own (Size and transparency, font
+                // size, layout, theme) to ask for the keyboard anyway; off One UI the page gets an invisible
+                // field to ask Android for it the ordinary way.
+                showSoftInput((InputMethodManager) receiver);
+                return null;
             case "Landroid/app/Activity;->semOverridePendingTransition(II)V":
                 ((Activity) receiver).overridePendingTransition((Integer) args[0], (Integer) args[1]);
                 return null;
