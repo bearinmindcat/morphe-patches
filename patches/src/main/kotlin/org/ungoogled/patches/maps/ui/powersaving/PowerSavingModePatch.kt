@@ -125,7 +125,8 @@ val powerSavingModePatch = bytecodePatch(
         "built in keep Google's own version unless Power saving mode is turned on in Power Saving Options, a " +
         "row on the account sheet under Customization, which also has: a navigation button that opens the power saving " +
         "screen without locking the phone, switching to it by itself when idle, the normal screen near turns, " +
-        "a speedometer on it, a lower frame rate, and its black map in navigation or all over Maps.",
+        "a speedometer on it, a lower frame rate, its black map in navigation or all over Maps, and Keep traffic, " +
+        "which keeps that map normal -- with live traffic -- instead of switching to black.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_MAPS)

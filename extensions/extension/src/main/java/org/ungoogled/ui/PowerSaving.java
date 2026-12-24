@@ -312,6 +312,7 @@ public final class PowerSaving {
     public static final String KEY_LOW_FPS = "power_saving_low_fps";
     public static final String KEY_THEME = "power_saving_theme_mode";
     public static final String KEY_WAKE = "power_saving_wake_seconds";
+    public static final String KEY_KEEP_TRAFFIC = "power_saving_keep_traffic";
 
     /** Lower frame rate and Power saving theme: off, while navigating, everywhere. */
     public static final int LOW_FPS_OFF = 0, LOW_FPS_NAV = 1, LOW_FPS_ALL = 2;
@@ -326,7 +327,7 @@ public final class PowerSaving {
     /** How close a turn is when the normal screen comes back for it. */
     public static final int WAKE_METERS = 500;
 
-    static volatile boolean UNLOCKED, SPEEDOMETER;
+    static volatile boolean UNLOCKED, SPEEDOMETER, KEEP_TRAFFIC;
     static volatile int IDLE_SECONDS, LOW_FPS, THEME, WAKE_SECONDS;
     private static volatile boolean loaded;
 
@@ -344,6 +345,7 @@ public final class PowerSaving {
         LOW_FPS = p.getInt(KEY_LOW_FPS, LOW_FPS_OFF);
         THEME = p.getInt(KEY_THEME, THEME_OFF);
         WAKE_SECONDS = Math.max(0, p.getInt(KEY_WAKE, 0));
+        KEEP_TRAFFIC = p.getBoolean(KEY_KEEP_TRAFFIC, false);
         loaded = true;
         if (SPEEDOMETER || WAKE_SECONDS > 0) trackLifecycle(c);
     }
@@ -360,6 +362,7 @@ public final class PowerSaving {
     public static int lowFps(Context c) { refresh(c); return LOW_FPS; }
     public static int theme(Context c) { refresh(c); return THEME; }
     public static int wakeSeconds(Context c) { refresh(c); return WAKE_SECONDS; }
+    public static boolean keepTraffic(Context c) { refresh(c); return KEEP_TRAFFIC; }
 
     public static void setUnlocked(Context c, boolean on) { prefs(c).edit().putBoolean(KEY_UNLOCKED, on).commit(); refresh(c); }
     public static void setSpeedometer(Context c, boolean on) { prefs(c).edit().putBoolean(KEY_SPEEDOMETER, on).commit(); refresh(c); }
@@ -367,6 +370,7 @@ public final class PowerSaving {
     public static void setLowFps(Context c, int mode) { prefs(c).edit().putInt(KEY_LOW_FPS, mode).commit(); refresh(c); }
     public static void setTheme(Context c, int mode) { prefs(c).edit().putInt(KEY_THEME, mode).commit(); refresh(c); }
     public static void setWakeSeconds(Context c, int s) { prefs(c).edit().putInt(KEY_WAKE, s).commit(); refresh(c); }
+    public static void setKeepTraffic(Context c, boolean on) { prefs(c).edit().putBoolean(KEY_KEEP_TRAFFIC, on).commit(); refresh(c); }
 
     /** Lower frame rate set to everywhere: the main window's 60 Hz becomes 30 (RefreshRate.window). */
     static boolean lowFpsEverywhere() {
@@ -394,12 +398,20 @@ public final class PowerSaving {
      * between its styles, with its "driving navigation" flag next to it. True picks the
      * power saving screen's black styles (NAVIGATION_MIN_MODE_AUTO while driving,
      * NAVIGATION_MIN_MODE otherwise). That style is roads only -- no place or street
-     * names -- which is why it can be limited to navigation, where the turn card and
-     * the route's own labels name the streets.
+     * names, and no live traffic colouring: the style's own skin (bkxg) carries a
+     * "supports traffic" flag that only the plain NAVIGATION/NAVIGATION_LOW_LIGHT
+     * skins have set, which is why switching to the black skin drops traffic along
+     * with everything else, on Pixel's own power saving screen as much as ours.
+     * Keep traffic (issue #271) skips the switch altogether -- the normal style
+     * (still live traffic and place names) is used even while the power saving
+     * screen or the power saving theme option would otherwise have picked the
+     * black one; everything else about power saving (black chrome, speedometer,
+     * lower frame rate) is unaffected.
      */
     public static boolean minModeStyle(boolean inMinMode, boolean driving) {
-        if (inMinMode) return true;
         ensureLoaded();
+        if (KEEP_TRAFFIC) return false;
+        if (inMinMode) return true;
         int mode = THEME;
         return mode == THEME_ALL || (mode == THEME_NAV && driving);
     }

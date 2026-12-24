@@ -730,6 +730,15 @@ public final class CustomizationActivity extends Activity {
             restartSoon(v);
         }));
         body.addView(themeRow);
+
+        Switch traffic = new Switch(this);
+        traffic.setChecked(PowerSaving.keepTraffic(this));
+        body.addView(toggleRow("Keep traffic", "The power saving screen's map stays normal, with live traffic and place names, instead of turning black", traffic));
+        // the map picks its style when it is built
+        traffic.setOnCheckedChangeListener((CompoundButton b, boolean on) -> {
+            PowerSaving.setKeepTraffic(this, on);
+            restartSoon(b);
+        });
     }
 
     private static final String[] THEME_LABELS = {"Off", "While navigating", "Everywhere"};
