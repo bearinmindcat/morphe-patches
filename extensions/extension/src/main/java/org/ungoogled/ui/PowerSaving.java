@@ -230,6 +230,29 @@ public final class PowerSaving {
         } catch (Throwable ignored) {}
     }
 
+    /**
+     * Pins the power saving screen's status and navigation bars to black with light icons
+     * (issue #319): the screen's map is always black by design (minModeStyle, below), but
+     * Maps colours the system bars by the device's day/night theme, leaving white bars above
+     * and below the map whenever that theme is not dark. Reasserted on every resume -- the
+     * colours Maps itself picks are set earlier, in onCreate -- so this is always the last word.
+     */
+    public static void minModeBars(Activity a) {
+        try {
+            android.view.Window w = a.getWindow();
+            w.setStatusBarColor(0xFF000000);
+            w.setNavigationBarColor(0xFF000000);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    int light = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    c.setSystemBarsAppearance(0, light);
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     /** The power saving screen's window, which the navigation zoom tiles must not attach to. */
     static boolean isMinModeWindow(View root) {
         return root != null && root == minModeWindow.get();

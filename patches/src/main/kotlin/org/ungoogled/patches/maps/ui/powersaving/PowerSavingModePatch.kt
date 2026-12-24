@@ -394,6 +394,24 @@ val powerSavingModePatch = bytecodePatch(
             if (register > 15) throw PatchException("guided route's progress in v$register, out of invoke range")
             addInstructions(at + 1, "invoke-virtual { v$register }, $progressType->uaProgress()V")
         }
+
+        // 8. White system bars around the always-black power saving screen (issue #319): Maps
+        //    colours its status/navigation bars by the device's day/night theme, which the
+        //    black map ignores by design. Reasserted every time the screen resumes, which runs
+        //    after the colours Maps itself sets in onCreate.
+        mutableClassDefBy(MIN_MODE_ACTIVITY).methods
+            .single { it.name == "onResume" && it.parameterTypes.isEmpty() }
+            .apply {
+                val superCall = implementation!!.instructions.indexOfFirst { insn ->
+                    (insn.opcode == Opcode.INVOKE_SUPER || insn.opcode == Opcode.INVOKE_SUPER_RANGE) &&
+                        ((insn as ReferenceInstruction).reference as MethodReference).name == "onResume"
+                }
+                if (superCall < 0) throw PatchException("MinModeActivity.onResume no longer calls super.onResume")
+                addInstructions(
+                    superCall + 1,
+                    "invoke-static/range { p0 .. p0 }, $POWER_SAVING->minModeBars(Landroid/app/Activity;)V",
+                )
+            }
     }
 
     // A "Power Saving Options" row on the account sheet, right under Customization and so above
