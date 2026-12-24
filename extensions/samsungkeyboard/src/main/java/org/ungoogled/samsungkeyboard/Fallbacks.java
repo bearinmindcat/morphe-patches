@@ -10,6 +10,7 @@ import android.os.Binder;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.VibrationEffect;
+import android.os.Vibrator;
 import android.text.InputType;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
@@ -175,6 +176,11 @@ final class Fallbacks {
                 return click();
             case "Landroid/view/HapticFeedbackConstants;->semGetVibrationIndex(I)I":
                 return HapticFeedbackConstants.KEYBOARD_TAP;
+            case "Landroid/os/Vibrator;->semGetSupportedVibrationType()I":
+                // Key-press vibration is only offered when this is >= 2 (or, with a floating feature that is
+                // always false here, == 1); off One UI the phone's own answer is simply whether it has a
+                // vibrator at all, so a phone that does gets a type that clears the ">= 2" test.
+                return ((Vibrator) receiver).hasVibrator() ? 2 : 0;
             case "Landroid/graphics/Typeface;->semIsDefaultFontStyle()Z":
                 // The phone's own font is the keyboard's default; One UI's font styles do not exist here.
                 return true;
