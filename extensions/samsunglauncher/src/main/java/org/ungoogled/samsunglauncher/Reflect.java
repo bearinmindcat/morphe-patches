@@ -21,6 +21,16 @@ public final class Reflect {
     /** Handed out for Configuration.windowConfiguration: a static field, so Field.get ignores the configuration. */
     public static final WindowConfiguration windowConfiguration = new WindowConfiguration();
 
+    /**
+     * Handed out for Configuration.DEX_MODE_NEXT_GEN / .dexMode, a pair Samsung's own framework adds that a plain
+     * Configuration class does not have (PackageUtils.isNewDexMode compares them to decide whether an uninstall
+     * needs a forced windowing mode; uncaught, the lookup crashed the launcher on every long-press uninstall).
+     * Both are static fields, so Field.getInt ignores whatever object the caller passes; different values answer
+     * the comparison "not in next-gen dex mode", which is correct here since there is no such mode at all.
+     */
+    public static final int DEX_MODE_NEXT_GEN = 1;
+    public static final int dexMode = 0;
+
     /** invoke()'s answer for a member it leaves to One UI Home's own reflection. */
     public static final Object NONE = new Object();
 
@@ -72,12 +82,18 @@ public final class Reflect {
         return c == android.content.res.Configuration.class && "windowConfiguration".equals(name);
     }
 
+    private static boolean dexMode(Class<?> c, String name) {
+        return c == android.content.res.Configuration.class &&
+                ("DEX_MODE_NEXT_GEN".equals(name) || "dexMode".equals(name));
+    }
+
     public static Field getField(Class<?> c, String name) throws NoSuchFieldException {
         try {
             return c.getField(name);
         } catch (NoSuchFieldException e) {
-            if (!windowConfiguration(c, name)) throw e;
-            return Reflect.class.getField("windowConfiguration");
+            if (windowConfiguration(c, name)) return Reflect.class.getField("windowConfiguration");
+            if (dexMode(c, name)) return Reflect.class.getField(name);
+            throw e;
         }
     }
 
@@ -85,8 +101,9 @@ public final class Reflect {
         try {
             return c.getDeclaredField(name);
         } catch (NoSuchFieldException e) {
-            if (!windowConfiguration(c, name)) throw e;
-            return Reflect.class.getField("windowConfiguration");
+            if (windowConfiguration(c, name)) return Reflect.class.getField("windowConfiguration");
+            if (dexMode(c, name)) return Reflect.class.getField(name);
+            throw e;
         }
     }
 
