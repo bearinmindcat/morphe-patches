@@ -6,6 +6,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
 import android.text.format.DateUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -202,6 +203,57 @@ public final class YouActivity extends UiScreen {
         body.addView(listLikeRow(new PathIcon(PathIcon.UPLOAD, accent()), "Import",
                 null /* "A backup, KML, or Google Takeout's Saved Places.json" */, v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), IMPORT), null));
+        body.addView(listLikeRow(new PathIcon(PathIcon.UPLOAD, accent()), "Import from a list link",
+                null /* "Paste a Google Maps shared-list link" */, v -> importLinkDialog(), null));
+    }
+
+    /** Asks for a Google Maps shared-list link (maps.app.goo.gl/... or the long link it opens) to import. */
+    private void importLinkDialog() {
+        EditText in = new EditText(this);
+        in.setHint("maps.app.goo.gl/...");
+        in.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        in.setTextColor(text());
+        in.setHintTextColor(summary());
+        FrameLayout box = new FrameLayout(this);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        box.addView(in);
+        new AlertDialog.Builder(this, SavedPlaces.dialogTheme(this))
+                .setTitle("Import from a list link")
+                .setMessage("A list someone shared from Google Maps (Saved > a list > Share). The list must still be shared or public.")
+                .setView(box)
+                .setPositiveButton("Import", (d, w) -> {
+                    String pasted = in.getText().toString().trim();
+                    if (!pasted.isEmpty()) importLink(pasted);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private boolean importingLink;
+
+    /** Fetches the list at [pasted] (off the main thread) and merges it like any other import. */
+    private void importLink(String pasted) {
+        if (importingLink) return;
+        importingLink = true;
+        new Thread(() -> {
+            String title, message;
+            try {
+                SavedStore.Imported r = SavedStore.importListLink(this, pasted);
+                title = r.places == 0 ? "Nothing new" : "Imported";
+                message = r.places == 0 ? "Everything in that list is here already."
+                        : "Added " + count(r.places) + (r.lists == 0 ? "" : r.lists == 1 ? " and 1 list" : " and " + r.lists + " lists") + ".";
+            } catch (Throwable t) {
+                title = "That didn't work";
+                message = String.valueOf(t.getMessage());
+            }
+            String ti = title, m = message;
+            runOnUiThread(() -> {
+                importingLink = false;
+                if (isFinishing() || isDestroyed()) return;
+                render();
+                new AlertDialog.Builder(this, SavedPlaces.dialogTheme(this)).setTitle(ti).setMessage(m).setPositiveButton("OK", null).show();
+            });
+        }, "UA-import-link").start();
     }
 
     /**

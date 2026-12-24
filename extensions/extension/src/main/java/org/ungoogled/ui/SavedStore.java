@@ -13,6 +13,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,7 +30,8 @@ import java.util.Set;
  * saved (Save), may sit in any of the lists -- Want to go, Travel plans, Starred
  * places, Favorites and the user's own -- and may carry a note; Home, Work and
  * the user's own labels ("Labeled") sit alongside. One JSON file in the app's
- * private storage; nothing leaves the phone unless the user exports it.
+ * private storage; nothing leaves the phone unless the user exports it, or asks to
+ * import a shared list's link, which fetches only that list's own public page.
  */
 final class SavedStore {
     static final String FILE = "ungoogled_saved.json";
@@ -697,6 +701,141 @@ final class SavedStore {
         return p;
     }
 
+    // ---- a shared list's own link (maps.app.goo.gl/... or a long placelists/list/... URL) -------------
+
+    private static final java.util.regex.Pattern LIST_LINK = java.util.regex.Pattern.compile("https?://\\S+");
+    private static final java.util.regex.Pattern LIST_ID = java.util.regex.Pattern.compile("!2s(-?[\\w-]+)(?:!|$)|/placelists/list/(-?[\\w-]+)");
+    private static final java.util.regex.Pattern LIST_TOKEN = java.util.regex.Pattern.compile("token(?:=|%3D)([\\w-]+)");
+    private static final String SHORT_LINK_AGENT = "Mozilla/5.0";
+    private static final String LIST_FETCH_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
+
+    /**
+     * Imports a Google Maps list by the link its owner shared (a short maps.app.goo.gl/... or the long
+     * google.com/.../placelists/list/... it redirects to): fetched from the list's own public page, the
+     * same one a browser opens, no sign-in and no API key -- so this only works while the list is shared
+     * or public. Each place arrives with its exact position and feature id, no later lookup needed.
+     */
+    static Imported importListLink(Context c, String text) throws Exception {
+        java.util.regex.Matcher lm = LIST_LINK.matcher(text == null ? "" : text);
+        if (!lm.find()) throw new java.io.IOException("That doesn't look like a link.");
+        String url = lm.group();
+        while (!url.isEmpty() && ".,;:)]}'\"".indexOf(url.charAt(url.length() - 1)) >= 0) url = url.substring(0, url.length() - 1);
+
+        load(c);
+        List<Place> fetched = new ArrayList<>();
+        String title = fetchSharedList(url, fetched);
+
+        Imported r = new Imported();
+        synchronized (SavedStore.class) {
+            int before = places.size();
+            Set<String> listsBefore = new LinkedHashSet<>(lists.keySet());
+            String listId = listByName(title == null ? null : title.trim());
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < fetched.size(); i++) {
+                Place p = fetched.get(i);
+                if (listId != null) p.lists.add(listId);
+                p.added = now - i;
+                Place old = places.get(p.key());
+                if (old == null) { places.put(p.key(), p); continue; }
+                old.lists.addAll(p.lists);
+                if (!old.located() && p.located()) { old.lat = p.lat; old.lng = p.lng; }
+            }
+            ensureDefaultLists();
+            r.places = places.size() - before;
+            for (String id : lists.keySet()) if (!listsBefore.contains(id)) r.lists++;
+            for (Place p : places.values()) if (!p.located()) r.unlocated++;
+        }
+        save(c);
+        return r;
+    }
+
+    /** Follows [url] to the list's own page and fills [into] with its places; returns the list's title. */
+    private static String fetchSharedList(String url, List<Place> into) throws Exception {
+        String at = url;
+        for (int hop = 0; hop < 5; hop++) {
+            HttpURLConnection http = (HttpURLConnection) new URL(at).openConnection();
+            try {
+                http.setInstanceFollowRedirects(false);
+                http.setConnectTimeout(15000);
+                http.setReadTimeout(15000);
+                // A modern browser user agent makes the short-link redirector serve a JS interstitial
+                // (200, no Location) instead of a plain redirect; a bare "Mozilla/5.0" gets the 302.
+                http.setRequestProperty("User-Agent", SHORT_LINK_AGENT);
+                int code = http.getResponseCode();
+                if (code < 300 || code >= 400) break;
+                String loc = http.getHeaderField("Location");
+                if (loc == null || loc.isEmpty()) break;
+                at = new URL(new URL(at), loc).toString();
+            } finally {
+                http.disconnect();
+            }
+        }
+        java.util.regex.Matcher m = LIST_ID.matcher(at);
+        if (!m.find()) throw new java.io.IOException("That link doesn't point at a Maps list.");
+        String listId = m.group(1) != null ? m.group(1) : m.group(2);
+        m = LIST_TOKEN.matcher(at);
+        String token = m.find() ? m.group(1) : null;
+
+        String listPageUrl = "https://www.google.com/maps/placelists/list/" + listId + (token == null ? "" : "?token=" + token);
+        // The !1s value is a per-session id the real page generates; a random one works fine, it
+        // doesn't appear to be validated server-side.
+        String session = Long.toHexString(new java.security.SecureRandom().nextLong()) + Long.toHexString(new java.security.SecureRandom().nextLong());
+        String pb = "!2e2!3e2!4i500!6m3!1s" + session + "!15i204459!28e2!13s"
+                + URLEncoder.encode(listPageUrl, "UTF-8") + "!16b1";
+        // The undocumented endpoint the list's own page calls to render itself. 500 entries per
+        // call (the 4i500 above); a list bigger than that would need to page through, untested.
+        String api = "https://www.google.com/maps/preview/entitylist/getlist?authuser=0&hl=en&gl=us&pb=" + pb;
+        HttpURLConnection http = (HttpURLConnection) new URL(api).openConnection();
+        String text;
+        try {
+            http.setConnectTimeout(15000);
+            http.setReadTimeout(20000);
+            http.setRequestProperty("User-Agent", LIST_FETCH_AGENT);
+            int code = http.getResponseCode();
+            if (code != 200) throw new java.io.IOException("Google answered with HTTP " + code + ".");
+            text = readAll(http.getInputStream());
+        } finally {
+            http.disconnect();
+        }
+        if (text.startsWith(")]}'")) text = text.substring(4);
+        JSONArray data = new JSONArray(text);
+        JSONArray outer = data.optJSONArray(0);
+        JSONArray raw = outer == null ? null : outer.optJSONArray(8);
+        if (raw == null) throw new java.io.IOException("That list is empty, private, or no longer shared.");
+        for (int i = 0; i < raw.length(); i++) {
+            Place p = parseListedPlace(raw.optJSONArray(i));
+            if (p != null) into.add(p);
+        }
+        return outer.length() > 4 ? outer.optString(4, null) : null;
+    }
+
+    /** One place entry from the list page's JSON: name, position, and a feature id in [fromMapsLink]'s format. */
+    private static Place parseListedPlace(JSONArray p) {
+        if (p == null) return null;
+        JSONArray info = p.optJSONArray(1);
+        if (info == null) return null;
+        String name = p.optString(2, "").trim();
+        JSONArray latlng = info.optJSONArray(5);
+        double lat = 0, lng = 0;
+        if (latlng != null && latlng.length() >= 4) { lat = latlng.optDouble(2, 0); lng = latlng.optDouble(3, 0); }
+        String ftid = null;
+        JSONArray cid = info.optJSONArray(6);
+        if (cid != null && cid.length() >= 2) {
+            try {
+                long cell = Long.parseLong(cid.optString(0, "0")), fprint = Long.parseLong(cid.optString(1, "0"));
+                ftid = "0x" + Long.toHexString(cell) + ":0x" + Long.toHexString(fprint);
+            } catch (NumberFormatException ignored) {}
+        }
+        if (ftid == null && lat == 0 && lng == 0) return null;
+        Place place = new Place();
+        place.ftid = ftid;
+        place.lat = lat;
+        place.lng = lng;
+        place.name = name.isEmpty() ? String.format(Locale.US, "%.5f, %.5f", lat, lng) : name;
+        return place;
+    }
+
     /** The list a Takeout CSV goes into: Maps' own four by their Takeout names, any other by its name. */
     private static String listForCsv(String fileName) {
         String name = fileName == null ? "" : fileName.replaceAll("(?i)\\.csv$", "").trim();
@@ -707,6 +846,12 @@ final class SavedStore {
             case "starred places": return STARRED;
             case "": return null;
         }
+        return listByName(name);
+    }
+
+    /** An existing list of this name (case-insensitive), else a new one; empty/null means no list. */
+    private static String listByName(String name) {
+        if (name == null || name.isEmpty()) return null;
         for (Map.Entry<String, String> e : lists.entrySet()) if (e.getValue().equalsIgnoreCase(name)) return e.getKey();
         String id = "l" + System.nanoTime();
         lists.put(id, name);
@@ -865,10 +1010,7 @@ final class SavedStore {
         if (folder == null || folder.isEmpty() || "Ungoogled Maps saved places".equals(folder)
                 || "Saved places".equals(folder) || "Home and Work".equals(folder) || "Labeled".equals(folder)
                 || "Recent places".equals(folder)) return null;
-        for (Map.Entry<String, String> e : lists.entrySet()) if (e.getValue().equalsIgnoreCase(folder)) return e.getKey();
-        String id = "l" + System.nanoTime();
-        lists.put(id, folder);
-        return id;
+        return listByName(folder);
     }
 
     static String readAll(InputStream in) throws Exception {
