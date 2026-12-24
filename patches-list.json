@@ -1,13 +1,14 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "2.10.6",
+  "version": "2.10.7",
   "patches": [
     {
       "name": "120 refresh rate",
-      "description": "Lifts the 60 Hz limit Maps puts on itself, on the app and on the map, so it can run at your screen's full refresh rate (such as 120 Hz). Uses more battery, most of all while navigating. Off by default: switch it on on the Customization screen.",
+      "description": "Lifts the 60 Hz limit Maps puts on itself, on the app and on the map, so it can run at your screen's full refresh rate (such as 120 Hz), with an option to hold it to 60 Hz while navigating instead. Uses more battery, most of all while navigating. Off by default: switch it on on the Customization screen.",
       "default": true,
       "category": null,
       "dependencies": [
+        "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch"
@@ -471,6 +472,27 @@
           "required": false,
           "type": "kotlin.Int",
           "default": 600,
+          "values": null
+        },
+        {
+          "key": "distanceMode",
+          "title": "Distance mode",
+          "description": "Multiplier scales Waze's own distance for every alert; fixed uses the numbers above.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "fixed",
+          "values": {
+            "Fixed distance": "fixed",
+            "Multiplier": "multiplier"
+          }
+        },
+        {
+          "key": "multiplier",
+          "title": "Multiplier",
+          "description": "Only used in Multiplier mode. 1.0 leaves Waze's own distance unchanged.",
+          "required": true,
+          "type": "kotlin.Float",
+          "default": 1.5,
           "values": null
         }
       ]
@@ -3302,6 +3324,89 @@
       ]
     },
     {
+      "name": "Custom icon",
+      "description": "Replaces the launcher icon, on the phone and in Android Auto, with your own image.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.waze",
+          "name": "Waze",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#33CCFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.27.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.27.0.1",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.26.90.901",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.26.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.24.5.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "image",
+          "title": "Your own image",
+          "description": "Path to a square PNG, JPG or WebP.",
+          "required": false,
+          "type": "kotlin.String",
+          "default": null,
+          "values": null
+        },
+        {
+          "key": "background",
+          "title": "Background",
+          "description": "Colour behind the image. Waze's own blue by default.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "#33CCFF",
+          "values": null
+        },
+        {
+          "key": "fill",
+          "title": "Fill the whole icon",
+          "description": "The image covers the icon edge to edge instead of sitting inside it.",
+          "required": true,
+          "type": "kotlin.Boolean",
+          "default": false,
+          "values": null
+        }
+      ]
+    },
+    {
       "name": "Customization screen",
       "description": "Adds a Customization row under Settings on the account sheet and at the top of Settings, with switches for the patches here that can be turned back off inside the app.",
       "default": true,
@@ -5455,6 +5560,7 @@
         "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch",
+        "BytecodePatch",
         "BytecodePatch"
       ],
       "compatiblePackages": [
@@ -5812,6 +5918,7 @@
         "BytecodePatch",
         "BytecodePatch",
         "ResourcePatch",
+        "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch"
@@ -6340,11 +6447,13 @@
     },
     {
       "name": "Extra compact list",
-      "description": "Tightens the conversation list (all densities) so more mail fits on screen.",
-      "default": false,
+      "description": "A list-density switch in Settings (off by default) that tightens the conversation list further than Gmail's own Compact.",
+      "default": true,
       "category": null,
       "dependencies": [
         "ResourcePatch",
+        "ResourcePatch",
+        "BytecodePatch",
         "BytecodePatch"
       ],
       "compatiblePackages": [
@@ -7795,6 +7904,36 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide reviews",
+      "description": "Removes the Reviews tab and review quotes (\"Related to your search\", the place's own review snippets) from place sheets, keeping the rating and its star row. Off by default.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.maps",
+          "name": "Google Maps",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "26.44.06.1006895251",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
               "description": null
             }
           ]
@@ -10725,7 +10864,7 @@
     },
     {
       "name": "Remove telemetry",
-      "description": "No analytics or crash reports, no AppsFlyer attribution; drops the advertising ID permissions.",
+      "description": "No analytics, crash reports or session replay; no AppsFlyer attribution; drops the advertising ID permissions.",
       "default": true,
       "category": null,
       "dependencies": [
@@ -12019,6 +12158,82 @@
       "options": []
     },
     {
+      "name": "Text edit panel",
+      "description": "Adds a button that opens left/right/start/end/select-all text controls.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.samsung.android.honeyboard",
+          "name": "Samsung Keyboard",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#3E91FF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.9.40.75",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.48",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.12",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.11",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.97",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.95",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.90",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Theme",
       "description": "Adds a Theme choice to the Experimental screen: Follow phone, Light, Dark or AMOLED black (dark with pure black backgrounds). AllTrails itself only follows the phone.",
       "default": true,
@@ -12215,6 +12430,37 @@
         "BytecodePatch",
         "BytecodePatch",
         "BytecodePatch",
+        "BytecodePatch",
+        "BytecodePatch",
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.maps",
+          "name": "Google Maps",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "26.44.06.1006895251",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "WhatsApp button",
+      "description": "Adds a WhatsApp action next to Call on a business's place sheet, shown only when WhatsApp or WhatsApp Business is installed.",
+      "default": true,
+      "category": null,
+      "dependencies": [
         "BytecodePatch",
         "BytecodePatch",
         "ResourcePatch"

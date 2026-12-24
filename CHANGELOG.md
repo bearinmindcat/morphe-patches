@@ -1,3 +1,29 @@
+## [2.10.7](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.6...v2.10.7) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* 120 refresh rate can hold to 60 Hz while navigating instead of the screen's full rate; issue [#318](https://github.com/bearinmindcat/morphe-patches/issues/318) ([6c5385c](https://github.com/bearinmindcat/morphe-patches/commit/6c5385ca4775ca84c59ef3a7f7182fd890814e33))
+* alert distances get a multiplier mode that scales Waze's own distance; issue [#305](https://github.com/bearinmindcat/morphe-patches/issues/305) ([c69bd83](https://github.com/bearinmindcat/morphe-patches/commit/c69bd83848a989db24b956e4cf543fda14fdd6f5))
+* android 11's resize fallback actually runs instead of always taking the android 13 path; issue [#289](https://github.com/bearinmindcat/morphe-patches/issues/289) ([2cb68ca](https://github.com/bearinmindcat/morphe-patches/commit/2cb68cabe75eb129a623e09f2631f943aaed2be3))
+* custom icon option also repoints WazeCarAppService so Android Auto picks it up too; issue [#304](https://github.com/bearinmindcat/morphe-patches/issues/304) ([9081340](https://github.com/bearinmindcat/morphe-patches/commit/9081340bec1a6265158ecf6bf555fdfb9c982246))
+* gmail extra compact list is now a settings toggle that actually changes row spacing; issue [#297](https://github.com/bearinmindcat/morphe-patches/issues/297) ([06d4173](https://github.com/bearinmindcat/morphe-patches/commit/06d4173350cf6c1fe335eddf711ffe89913ac367))
+* hotels.com remove telemetry also stops quantum metric session recording ([725b12d](https://github.com/bearinmindcat/morphe-patches/commit/725b12de9876b869c83ddf165d32eb47bff68cc5))
+* launcher ports no longer crash when newer android answers a hidden call ([5496c2c](https://github.com/bearinmindcat/morphe-patches/commit/5496c2c63a9d6c1d1238e1168646171fb8a6b367))
+* maps can hide the reviews tab and review quotes on place sheets; issue [#302](https://github.com/bearinmindcat/morphe-patches/issues/302) ([a005ae3](https://github.com/bearinmindcat/morphe-patches/commit/a005ae3ef3f6be8a729f67a611aaed51f96ed18e))
+* maps gets a WhatsApp button next to Call on business place sheets; issue [#300](https://github.com/bearinmindcat/morphe-patches/issues/300) ([d6631d5](https://github.com/bearinmindcat/morphe-patches/commit/d6631d52192e6aece201d826c4ecb4713f75839a))
+* microG-RE support works with both app.revanced and app.morphe packages; issue [#324](https://github.com/bearinmindcat/morphe-patches/issues/324) ([133d28a](https://github.com/bearinmindcat/morphe-patches/commit/133d28a8632a4c5810229b2c232caf0053e4e6fe))
+* modes and routines save button enables for every condition and action; issue [#276](https://github.com/bearinmindcat/morphe-patches/issues/276) ([fdb60a9](https://github.com/bearinmindcat/morphe-patches/commit/fdb60a97fed7624b3441844fcb73be0d0fa025f4))
+* nothing launcher no longer crashes when a rebased hidden member answers; issue [#320](https://github.com/bearinmindcat/morphe-patches/issues/320) ([2bd37a2](https://github.com/bearinmindcat/morphe-patches/commit/2bd37a25a2651855578d26f56a74d348f1a9afa9)), closes [#281](https://github.com/bearinmindcat/morphe-patches/issues/281)
+* one hand operation+ runs on android 11; issue [#289](https://github.com/bearinmindcat/morphe-patches/issues/289) ([171718d](https://github.com/bearinmindcat/morphe-patches/commit/171718d4df3864dba9f86e39353d3d26a71696c0))
+* one ui home's swipe down opens notifications off one ui; issue [#293](https://github.com/bearinmindcat/morphe-patches/issues/293) ([ce6650b](https://github.com/bearinmindcat/morphe-patches/commit/ce6650bb8889e8ff9d356bb19fee16454951fd4f))
+* oneplus my files finds an sd card's real mount path instead of a stand-in's hardcoded null; issue [#284](https://github.com/bearinmindcat/morphe-patches/issues/284) ([9eddf0e](https://github.com/bearinmindcat/morphe-patches/commit/9eddf0e82bf5452fb537364d14c7d9fb6126fb15)), closes [#155](https://github.com/bearinmindcat/morphe-patches/issues/155)
+* oneplus my files rename and compress dialogs show the filename instead of a zero-size text field; issue [#317](https://github.com/bearinmindcat/morphe-patches/issues/317) ([b764563](https://github.com/bearinmindcat/morphe-patches/commit/b764563fbe3f13b0064bf7d3f1e2053f600b8ddc)), closes [#155](https://github.com/bearinmindcat/morphe-patches/issues/155)
+* oneplus ports get real sd card paths and font sizes from their colorOS stand-ins ([db838b9](https://github.com/bearinmindcat/morphe-patches/commit/db838b947d180acf2c7f5a34cf32d6863fcc0544)), closes [#155](https://github.com/bearinmindcat/morphe-patches/issues/155) [284/#317](https://github.com/284/morphe-patches/issues/317)
+* power saving mode gets black status/nav bars in light or system theme; issue [#319](https://github.com/bearinmindcat/morphe-patches/issues/319) ([146f387](https://github.com/bearinmindcat/morphe-patches/commit/146f3879eaec302bb7d3762a9ee778e8625d7667))
+* samsung keyboard gets a text edit panel (left/right/start/end/select all); issue [#310](https://github.com/bearinmindcat/morphe-patches/issues/310) ([ad45907](https://github.com/bearinmindcat/morphe-patches/commit/ad45907df5eee987b36fc7b2fc14836e9c61e80d))
+* samsung keyboard size, font, layout and theme pages show the keyboard off One UI; issue [#254](https://github.com/bearinmindcat/morphe-patches/issues/254) ([fa4f85a](https://github.com/bearinmindcat/morphe-patches/commit/fa4f85accb23651c81409f6ac8afc4510f1fafa8))
+* samsung keyboard vibration switch shows off One UI; issue [#323](https://github.com/bearinmindcat/morphe-patches/issues/323) ([b955120](https://github.com/bearinmindcat/morphe-patches/commit/b955120a765b0f28e92d4c8c89603c5c119b6d40))
+
 ## [2.10.6](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.5...v2.10.6) (2026-12-22)
 
 ### 🐛 Bug Fixes
