@@ -16,7 +16,11 @@ import java.util.ArrayList;
  * Pixel 2x2 is 173 x 225 dp against One UI's 125 x 130 reference), so the text came out small and out of proportion.
  * Here the row height is One UI's reference row (52 dp) scaled like the widget: the widget's size against One UI's
  * reference size of the same kind (Samsung's own table: 1x1 52 x 52, 2x1 125 x 52, 4x1 270 x 52, 2x2 125 x 130, 4x2
- * 270 x 130, taller 270 x 280 and 270 x 430), the smaller of the two ratios so nothing outgrows its widget.
+ * 270 x 130, taller 270 x 280 and 270 x 430). A single-row shape is scaled by the smaller of the width/height ratios
+ * (it really cannot grow past its own height); a multi-row shape is scaled by their geometric mean, since a
+ * launcher's cells are often taller than One UI's own without being proportionally wider (issue #166: a Pixel 2x2
+ * ran 176 x 264 dp against One UI's 125 x 130 reference -- width +41%, height +103% -- and the smaller-of-two rule
+ * credited only the width growth, leaving the text looking small in a visibly bigger box).
  */
 public final class Widgets {
     private static final String ROW_SPAN = "semAppWidgetRowSpan";
@@ -50,7 +54,16 @@ public final class Widgets {
         float h = size.getHeight() / k;
         float refW = w < (portrait ? 118 : 109) ? 52 : w < (portrait ? 268 : 345) ? 125 : 270;
         float refH = h < (portrait ? 131 : 120) ? 52 : h < (portrait ? 354 : 241) ? 130 : h < 600 ? 280 : 430;
-        return REFERENCE_ROW * k * Math.min(w / refW, h / refH);
+        float ratioW = w / refW;
+        float ratioH = h / refH;
+        // A single-row shape (1x1/2x1/4x1) really is bounded by its height, so keep the safe minimum there. A
+        // multi-row shape (2x2 and taller) has room for its icon and extra forecast rows to grow into, and a
+        // launcher whose grid gives it a much taller cell than One UI's own (a Pixel 2x2 ran 176x264dp against
+        // One UI's 125x130 reference -- width +41%, height +103%) left most of that height unused: min() only
+        // ever credited the smaller (width) growth. The geometric mean still can't exceed either ratio, so a
+        // widget that is only wider (not taller) than One UI's reference is unaffected.
+        float scale = refH <= 52f ? Math.min(ratioW, ratioH) : (float) Math.sqrt(ratioW * ratioH);
+        return REFERENCE_ROW * k * scale;
     }
 
     /** The widget's size as Weather measures it: narrowest and tallest in portrait, widest and shortest in landscape. */
