@@ -53,6 +53,7 @@ public final class Res {
     public static int plurals_REVIEW_COUNT_SHORT;
     public static int string_CALL;
     public static int string_EXPAND_MEDIA_REMOTE_CONTROL_CONTENT_DESCRIPTION;
+    public static int string_GET_DIRECTIONS_ACTION;
     public static int string_MEDIA_BROWSE;
     public static int string_MINIMIZE_MEDIA_REMOTE_CONTROL_CONTENT_DESCRIPTION;
     public static int string_SET_HOME_TITLE;

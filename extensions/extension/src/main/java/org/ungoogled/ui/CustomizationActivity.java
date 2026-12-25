@@ -458,6 +458,15 @@ public final class CustomizationActivity extends Activity {
 
     /** Waze & external data source, opened from its own account sheet row: the speeding chime, speed cameras and Waze's alerts. */
     private void buildWazePage(LinearLayout body) {
+        if (Shapes.driveWithWazePatched()) {
+            Switch drive = new Switch(this);
+            drive.setChecked(Shapes.driveWithWazeEnabled(this));
+            body.addView(toggleRow("Drive with Waze", "A Drive with Waze action next to Directions on a place sheet, "
+                    + "shown only when Waze is installed", drive));
+            // read every time a place sheet opens, so no restart
+            drive.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setDriveWithWazeEnabled(this, on));
+        }
+
         if (Shapes.speedingChimePatched()) {
             LinearLayout chimeRow = rowBase("Speeding chime", CHIME_LABELS[Shapes.speedingChime(this)]);
             TextView chimeSub = (TextView) ((LinearLayout) chimeRow.getChildAt(0)).getChildAt(1);

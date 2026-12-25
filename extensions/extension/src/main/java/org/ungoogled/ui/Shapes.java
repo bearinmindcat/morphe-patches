@@ -84,6 +84,7 @@ public final class Shapes {
     public static boolean hideDirectoryPatched() { return false; }
     public static boolean hideAiPatched() { return false; }
     public static boolean whatsAppButtonPatched() { return false; }
+    public static boolean driveWithWazePatched() { return false; }
     public static boolean hideReviewsPatched() { return false; }
     public static boolean screenshotSharePatched() { return false; }
     public static boolean highRefreshPatched() { return false; }
@@ -140,6 +141,7 @@ public final class Shapes {
     public static volatile boolean HIDE_DIRECTORY = hideDirectoryPatched();
     public static volatile boolean HIDE_AI = hideAiPatched();
     public static volatile boolean WHATSAPP_BUTTON = whatsAppButtonPatched();
+    public static volatile boolean DRIVE_WITH_WAZE = driveWithWazePatched();
     public static volatile boolean HIDE_REVIEWS = hideReviewsPatched();
     public static volatile boolean HIDE_SCREENSHOT_SHARE = screenshotSharePatched();
     /** Off by default, unlike the others: it costs battery. */
@@ -373,6 +375,22 @@ public final class Shapes {
     public static void setWhatsAppButtonEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_WHATSAPP_BUTTON, on).commit();
         WHATSAPP_BUTTON = on && whatsAppButtonPatched();
+    }
+
+    // ---- Drive with Waze --------------------------------------------------------
+    // A Drive with Waze action next to Directions on a place sheet (issue #59), shown only
+    // when Waze is installed. On by default. Read every time a place sheet is bound, so a
+    // change needs no restart.
+
+    public static final String KEY_DRIVE_WITH_WAZE = "drive_with_waze";
+
+    public static boolean driveWithWazeEnabled(Context c) {
+        return driveWithWazePatched() && prefs(c).getBoolean(KEY_DRIVE_WITH_WAZE, true);
+    }
+
+    public static void setDriveWithWazeEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_DRIVE_WITH_WAZE, on).commit();
+        DRIVE_WITH_WAZE = on && driveWithWazePatched();
     }
 
     // ---- Hide reviews ----------------------------------------------------------
@@ -1107,6 +1125,7 @@ public final class Shapes {
             HIDE_DIRECTORY = hideDirectoryEnabled(base);
             HIDE_AI = hideAiEnabled(base);
             WHATSAPP_BUTTON = whatsAppButtonEnabled(base);
+            DRIVE_WITH_WAZE = driveWithWazeEnabled(base);
             HIDE_REVIEWS = hideReviewsEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);
