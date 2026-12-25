@@ -155,7 +155,8 @@ public final class CustomizationActivity extends Activity {
                 Shapes.playingMediaPatched(), "Follow playing media",
                 Shapes.anyMediaPatched(), "Media apps in navigation",
                 Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance",
-                Shapes.whatsAppButtonPatched(), "WhatsApp button"));
+                Shapes.whatsAppButtonPatched(), "WhatsApp button",
+                Shapes.localityPatched(), "Current locality"));
     }
 
     /** A section's row: its title, what it holds, and its page when tapped. Left out when it holds nothing. */
@@ -435,6 +436,14 @@ public final class CustomizationActivity extends Activity {
             body.addView(toggleRow("WhatsApp button", "Call button on a business's place sheet gets a WhatsApp sibling, shown only if it is installed", whatsapp));
             // read each time a place sheet opens, so no restart
             whatsapp.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setWhatsAppButtonEnabled(this, on));
+        }
+
+        if (Shapes.localityPatched()) {
+            Switch locality = new Switch(this);
+            locality.setChecked(Locality.enabled(this));
+            body.addView(toggleRow("Current locality", "City, county & state near the speedometer while navigating, from GPS", locality));
+            // the navigation ticker starts or stops it live, so no restart
+            locality.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Locality.setEnabled(this, on));
         }
     }
 

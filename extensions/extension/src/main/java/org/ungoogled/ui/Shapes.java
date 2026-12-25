@@ -103,6 +103,7 @@ public final class Shapes {
     public static boolean microgPatched() { return false; }
     /** Don't duck media for voice guidance: navigation's spoken prompts request no audio focus. */
     public static boolean navVoiceFocusPatched() { return false; }
+    public static boolean localityPatched() { return false; }
 
     /**
      * Change package name: in place of the app's package name where Maps looks itself up in its
@@ -1293,6 +1294,7 @@ public final class Shapes {
         navCamAt = android.os.SystemClock.uptimeMillis();
         if (speedCamerasPatched()) SpeedCameras.navigating(true);
         if (wazeAlertsPatched()) WazeAlerts.navigating(true);
+        if (localityPatched()) Locality.navigating(true);
         if (controller != NAV_CAM) {
             NAV_CAM = controller;
             if (NAV_TRACE) android.util.Log.w("UA", "NAVCAM controller published: " + controller.getClass().getName());
@@ -1445,6 +1447,7 @@ public final class Shapes {
         navCamAt = 0L;
         if (speedCamerasPatched()) SpeedCameras.navigating(false);
         if (wazeAlertsPatched()) WazeAlerts.navigating(false);
+        if (localityPatched()) Locality.navigating(false);
         try {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) detachTiles();
             else new android.os.Handler(android.os.Looper.getMainLooper()).post(new Detach());
@@ -2449,6 +2452,9 @@ public final class Shapes {
                             + (decor != null ? " decor=" + decor.getWidth() + "x" + decor.getHeight() : ""));
                 // Power Saving Options: lower frame rate in navigation, auto-switch when idle.
                 PowerSaving.navTick(decor, navUp);
+                // Current locality: its own small label, stacked above the speed badge (and
+                // above these tiles, in portrait) -- attached/detached independently of them.
+                if (localityPatched()) Locality.navTick(decor, navUp);
                 boolean power = PowerSaving.navButton();
                 boolean any = NAV_ZOOM_BUTTONS || power;
                 if (!any && navTiles == null) { reschedule(); return; }  // nothing to do
