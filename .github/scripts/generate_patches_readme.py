@@ -124,6 +124,10 @@ APP_RENAMES = {
         '<img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard',
         '<img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard',
     ),
+    "com.samsung.android.keyscafe": (
+        '<img src="docs/icons/samsung-keys-cafe.png" width="20" height="20" align="top"> Keys Cafe',
+        '<img src="docs/icons/samsung-keys-cafe.png" width="20" height="20" align="top"> Keys Cafe',
+    ),
     "com.sec.android.gallery3d": (
         '<img src="docs/icons/samsung-gallery.png" width="20" height="20" align="top"> Samsung Gallery',
         '<img src="docs/icons/samsung-gallery.png" width="20" height="20" align="top"> Samsung Gallery',

@@ -19,12 +19,16 @@ import android.view.WindowManager;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -339,7 +343,33 @@ public final class SystemAccess {
 
     // Settings.Global
 
+    /**
+     * Keys Cafe writes its own switches (e.g. "keys_cafe_layout_setting", the "Make your own keyboard" master
+     * switch) to this table; Android refuses the write on an ordinary install (WRITE_SECURE_SETTINGS), so Keys
+     * Cafe's own LocalSettings keeps a refused value in a properties file under its own app directory instead of
+     * Android's table. Once the keyboard's own "Keys Cafe support" claims Keys Cafe's user id, this process can
+     * open that same file (same Linux owner, exactly like the keyboard's loaded Keys Cafe plugin code already
+     * reaching Keys Cafe's own SQLite databases) -- checked here first so the keyboard actually uses the layout the
+     * user picked, not whatever stale value (if any) is left in Android's own table. Path and format kept in sync
+     * by hand with Keys Cafe's own LocalSettings.
+     */
+    private static final File KEYS_CAFE_STORE =
+            new File("/data/data/com.samsung.android.keyscafe/files/ungoogled_global_settings.properties");
+
+    private static String keysCafeKept(String name) {
+        if (!KEYS_CAFE_STORE.exists()) return null;
+        Properties p = new Properties();
+        try (FileInputStream in = new FileInputStream(KEYS_CAFE_STORE)) {
+            p.load(in);
+        } catch (IOException | SecurityException e) {
+            return null;
+        }
+        return p.getProperty(name);
+    }
+
     public static String globalGetString(ContentResolver r, String name) {
+        String kept = keysCafeKept(name);
+        if (kept != null) return kept;
         try {
             return Settings.Global.getString(r, name);
         } catch (SecurityException | IllegalArgumentException e) {
@@ -349,6 +379,8 @@ public final class SystemAccess {
     }
 
     public static int globalGetInt(ContentResolver r, String name, int def) {
+        String kept = keysCafeKept(name);
+        if (kept != null) return keptInt(kept, def);
         try {
             return Settings.Global.getInt(r, name, def);
         } catch (SecurityException | IllegalArgumentException e) {
@@ -358,6 +390,8 @@ public final class SystemAccess {
     }
 
     public static int globalGetInt(ContentResolver r, String name) throws Settings.SettingNotFoundException {
+        String kept = keysCafeKept(name);
+        if (kept != null) return keptInt(kept, 0);
         try {
             return Settings.Global.getInt(r, name);
         } catch (SecurityException | IllegalArgumentException e) {
@@ -367,6 +401,8 @@ public final class SystemAccess {
     }
 
     public static long globalGetLong(ContentResolver r, String name, long def) {
+        String kept = keysCafeKept(name);
+        if (kept != null) return keptLong(kept, def);
         try {
             return Settings.Global.getLong(r, name, def);
         } catch (SecurityException | IllegalArgumentException e) {
@@ -376,6 +412,8 @@ public final class SystemAccess {
     }
 
     public static float globalGetFloat(ContentResolver r, String name, float def) {
+        String kept = keysCafeKept(name);
+        if (kept != null) return keptFloat(kept, def);
         try {
             return Settings.Global.getFloat(r, name, def);
         } catch (SecurityException | IllegalArgumentException e) {
