@@ -1072,12 +1072,34 @@ public final class Shapes {
      * and turned to landscape kept the portrait layout stretched across the screen
      * (issue #48).
      */
-    public static Context wrap(Context base) {
+    /** Phases already logged once this process (see [step]), so a per-Activity-attach failure never repeats-spams. */
+    private static final java.util.Set<String> WRAP_LOGGED = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    /**
+     * Runs one phase of [wrap], catching anything it throws so it can never take the rest of the
+     * chain down with it. Before this, the whole chain shared ONE try/catch around all of it,
+     * including [SavedPlaces#track] (which every Local-saved-gated feature, incl. the Home chip,
+     * depends on being registered) -- so a throw anywhere earlier (Black theme, Rectangle shapes,
+     * Power Saving, microG, ...) silently skipped track() too, for the rest of the process, with
+     * no log at all. Logged once per phase per process (not per call -- wrap() runs on every
+     * Activity attach) so a real failure is never silent again without spamming logcat.
+     */
+    private static void step(String phase, Runnable r) {
         try {
+            r.run();
+        } catch (Throwable t) {
+            if (WRAP_LOGGED.add(phase)) android.util.Log.w("UA", "wrap() " + phase + " failed", t);
+        }
+    }
+
+    public static Context wrap(Context base) {
+        step("rect/black", () -> {
             RECT = enabled(base);
             BLACK = blackEnabled(base) && !themePickedInMaps(base);
-            refreshLightMap(base);
-            refreshMapRegion(base);
+        });
+        step("light map", () -> refreshLightMap(base));
+        step("map region", () -> refreshMapRegion(base));
+        step("hide toggles", () -> {
             HIDE_ADS = hideAdsEnabled(base);
             HIDE_EXPLORE = hideExploreEnabled(base);
             HIDE_TABS = hideTabsEnabled(base);
@@ -1089,19 +1111,28 @@ public final class Shapes {
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);
             SPEEDING_CHIME = speedingChime(base);
-            if (speedCamerasPatched()) SpeedCameras.refresh(base);
-            if (wazeAlertsPatched()) WazeAlerts.refresh(base);
+        });
+        step("speed cameras", () -> { if (speedCamerasPatched()) SpeedCameras.refresh(base); });
+        step("waze alerts", () -> { if (wazeAlertsPatched()) WazeAlerts.refresh(base); });
+        step("refresh rate", () -> {
             HIGH_REFRESH = highRefreshEnabled(base);
             HIGH_REFRESH_NAV = highRefreshNavEnabled(base);
-            PowerSaving.refresh(base);
-            if (microgPatched()) MicroG.track(base);
-            SavedPlaces.track(base);
+        });
+        step("power saving", () -> PowerSaving.refresh(base));
+        step("microG track", () -> { if (microgPatched()) MicroG.track(base); });
+        // Local saved / Home chip / etc. depend on this having run: its own phase, isolated from
+        // everything above and below so nothing else can take it down with it.
+        step("saved places track", () -> SavedPlaces.track(base));
+        step("offline/nav zoom", () -> {
             BETTER_OFFLINE = betterOfflineEnabled(base);
             NAV_ZOOM_BUTTONS = navZoomEnabled(base);
-            refreshPlayLocation(base);
-            applyProxy(base);
-            if (lastBottom <= 0) loadPlacement(base);
-            startPopupTicker();
+        });
+        step("play location", () -> refreshPlayLocation(base));
+        step("proxy", () -> applyProxy(base));
+        step("placement", () -> { if (lastBottom <= 0) loadPlacement(base); });
+        step("popup ticker", Shapes::startPopupTicker);
+
+        try {
             // Maps' own theme (Light / Dark) reaches its screens through this override too: Maps no longer sets
             // Android's per-app night mode (issue #198, see AppLanguage).
             int night = mapsNightMode(base);
@@ -1123,6 +1154,7 @@ public final class Shapes {
             if (night != 0) c.uiMode = (current.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | night;
             return base.createConfigurationContext(c);
         } catch (Throwable t) {
+            if (WRAP_LOGGED.add("context")) android.util.Log.w("UA", "wrap() context build failed", t);
             return base;
         }
     }
