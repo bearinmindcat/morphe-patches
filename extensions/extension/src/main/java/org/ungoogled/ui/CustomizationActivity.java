@@ -156,7 +156,8 @@ public final class CustomizationActivity extends Activity {
                 Shapes.anyMediaPatched(), "Media apps in navigation",
                 Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance",
                 Shapes.whatsAppButtonPatched(), "WhatsApp button",
-                Shapes.localityPatched(), "Current locality"));
+                Shapes.localityPatched(), "Current locality",
+                Shapes.homeChipPatched(), "Home chip"));
     }
 
     /** A section's row: its title, what it holds, and its page when tapped. Left out when it holds nothing. */
@@ -444,6 +445,14 @@ public final class CustomizationActivity extends Activity {
             body.addView(toggleRow("Current locality", "City, county & state near the speedometer while navigating, from GPS", locality));
             // the navigation ticker starts or stops it live, so no restart
             locality.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Locality.setEnabled(this, on));
+        }
+
+        if (Shapes.homeChipPatched()) {
+            Switch homeChip = new Switch(this);
+            homeChip.setChecked(Shapes.homeChipEnabled(this));
+            body.addView(toggleRow("Home chip", "\"Home\" / \"Work\" under the search bar, for Local saved's Home and Work", homeChip));
+            // read when the home screen next resumes, so no restart
+            homeChip.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setHomeChipEnabled(this, on));
         }
     }
 

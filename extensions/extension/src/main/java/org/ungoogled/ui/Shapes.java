@@ -393,6 +393,26 @@ public final class Shapes {
         DRIVE_WITH_WAZE = on && driveWithWazePatched();
     }
 
+    // ---- Home chip (issue #307) -------------------------------------------------
+    // A small "Home" / "Work" button under the search bar, on Ungoogled Maps' own home screen,
+    // for Local saved's Home and Work -- the explore screen's own shortcut row (next to
+    // "Restaurants", "Hotels"...) is server-driven and stays empty signed out. Off by default:
+    // unlike #252's alias card (restoring a signed-out Maps feature), nothing like it is ever
+    // in stock Maps' explore screen once Home is set, so this is new, not restored, UI.
+
+    public static boolean homeChipPatched() { return false; }
+    public static volatile boolean HOME_CHIP = homeChipPatched();
+    public static final String KEY_HOME_CHIP = "home_chip";
+
+    public static boolean homeChipEnabled(Context c) {
+        return homeChipPatched() && prefs(c).getBoolean(KEY_HOME_CHIP, false);
+    }
+
+    public static void setHomeChipEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_HOME_CHIP, on).commit();
+        HOME_CHIP = on && homeChipPatched();
+    }
+
     // ---- Hide reviews ----------------------------------------------------------
     // The Reviews tab and the "Related to your search" review quote on place sheets (issue
     // #302). Off by default. Read every time a place sheet is bound, so a change needs no restart.
@@ -1126,6 +1146,7 @@ public final class Shapes {
             HIDE_AI = hideAiEnabled(base);
             WHATSAPP_BUTTON = whatsAppButtonEnabled(base);
             DRIVE_WITH_WAZE = driveWithWazeEnabled(base);
+            HOME_CHIP = homeChipEnabled(base);
             HIDE_REVIEWS = hideReviewsEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);

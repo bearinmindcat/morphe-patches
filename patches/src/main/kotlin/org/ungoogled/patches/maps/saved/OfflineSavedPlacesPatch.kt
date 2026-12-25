@@ -248,6 +248,9 @@ internal val localSavedPlacesPatch = bytecodePatch(
         }
         // SavedOnMap adds the phone's places to the map's (mapMarkersPatch).
         markPatched("localSavedPatched")
+        // "Home" / "Work" pinned under the search bar, an option (issue #307): Maps' own
+        // explore-screen shortcut row never shows them once set, even signed in.
+        markPatched("homeChipPatched")
 
         // ---- 1. Save: a single place goes to the extension's list picker -----------------
         val controller = mutableClassDefBy(SaveControllerFingerprint.method.definingClass)

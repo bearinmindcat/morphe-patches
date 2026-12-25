@@ -101,6 +101,7 @@ public final class SavedPlaces {
             }
             // Maps is in front: the one moment a timeline left on may be restarted.
             TimelineService.resumeIfWanted(a);
+            refreshHomeChip(a);
         }
         @Override public void onActivityCreated(Activity a, android.os.Bundle b) {}
         @Override public void onActivityStarted(Activity a) {}
@@ -108,6 +109,139 @@ public final class SavedPlaces {
         @Override public void onActivityStopped(Activity a) {}
         @Override public void onActivitySaveInstanceState(Activity a, android.os.Bundle b) {}
         @Override public void onActivityDestroyed(Activity a) {}
+    }
+
+    // ---- Home chip: "Home" / "Work" pinned under the search bar (issue #307) --------------
+
+    private static final java.util.WeakHashMap<android.view.View, android.view.View> HOME_CHIP_ROWS = new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<android.view.View, android.view.View.OnLayoutChangeListener> HOME_CHIP_LISTENERS = new java.util.WeakHashMap<>();
+
+    /** From Front.onActivityResumed: shows, updates or removes the Home/Work chip row. */
+    private static void refreshHomeChip(Activity a) {
+        try {
+            if (!a.getClass().getName().equals("com.google.android.maps.MapsActivity")) return;
+            android.view.ViewGroup decor = (android.view.ViewGroup) a.getWindow().getDecorView();
+            android.view.View row = HOME_CHIP_ROWS.get(decor);
+            SavedStore.load(a);
+            boolean home = SavedStore.home != null && SavedStore.home.located();
+            boolean work = SavedStore.work != null && SavedStore.work.located();
+            if (!Shapes.HOME_CHIP || !(home || work)) {
+                if (row != null) { decor.removeView(row); HOME_CHIP_ROWS.remove(decor); }
+                return;
+            }
+            if (row == null) {
+                float d = a.getResources().getDisplayMetrics().density;
+                LinearLayout r = new LinearLayout(a);
+                r.setOrientation(LinearLayout.HORIZONTAL);
+                if (home) r.addView(homeChipPill(a, "🏠 Home", v -> directions(a, SavedStore.home)));
+                if (work) {
+                    android.view.View w = homeChipPill(a, "💼 Work", v -> directions(a, SavedStore.work));
+                    LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    wp.leftMargin = Math.round(8 * d);
+                    r.addView(w, wp);
+                }
+                android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                lp.leftMargin = Math.round(16 * d);
+                lp.topMargin = statusBarHeight(a) + Math.round(128 * d);   // placeholder; positionHomeChip below corrects it
+                decor.addView(r, lp);
+                HOME_CHIP_ROWS.put(decor, row = r);
+                if (!HOME_CHIP_LISTENERS.containsKey(decor)) {
+                    // Maps handles rotation itself (configChanges) and does not recreate this
+                    // Activity (tracks.md 6ad/6af), so a rotate never runs refreshHomeChip again --
+                    // only the window's own layout change does.
+                    android.view.View.OnLayoutChangeListener l = (v, l1, t1, r1, b1, ol, ot, orr, ob) -> positionHomeChip(a, decor);
+                    decor.addOnLayoutChangeListener(l);
+                    HOME_CHIP_LISTENERS.put(decor, l);
+                }
+                // The search bar / category chips can still be binding content asynchronously
+                // when this first runs; one delayed re-check catches that.
+                decor.postDelayed(() -> positionHomeChip(a, decor), 400);
+            }
+            positionHomeChip(a, decor);
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "home chip", t);
+        }
+    }
+
+    /**
+     * Anchors the Home/Work row to the measured bottom of whatever Maps drew at the top of the
+     * window -- the search bar, and the category-chip row under it when shown -- instead of a
+     * guessed offset: neither is a stable resource id to read off a merged install (see CLAUDE.md),
+     * and a fixed dp figure only ever matched one font size / orientation / screen size (72dp hid
+     * the chip behind the category row at the default size; 128dp cleared both only there, and
+     * was never checked against landscape, a larger font, or a tablet). Falls back to that old
+     * fixed offset when nothing in the top third of the window measures sanely -- a different
+     * screen, or Maps changed its layout under us.
+     */
+    private static void positionHomeChip(Activity a, android.view.ViewGroup decor) {
+        try {
+            android.view.View row = HOME_CHIP_ROWS.get(decor);
+            if (row == null || !(row.getLayoutParams() instanceof android.widget.FrameLayout.LayoutParams)) return;
+            android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) row.getLayoutParams();
+            float d = a.getResources().getDisplayMetrics().density;
+            int statusBar = statusBarHeight(a);
+            int top = statusBar + Math.round(128 * d);   // fallback: the old fixed offset
+            if (decor.getHeight() > 0) {
+                int limit = decor.getHeight() / 3;
+                int found = chipRowBottom(decor, Shapes.decorTop(decor), limit, -1, row);
+                if (found > statusBar) top = found + Math.round(8 * d);
+            }
+            if (lp.topMargin != top) {
+                lp.topMargin = top;
+                row.setLayoutParams(lp);
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "home chip position", t);
+        }
+    }
+
+    /**
+     * The lowest edge, in decor-relative pixels, of any visible UI chrome sitting within [limit]
+     * px of the window's top -- below that band is the map canvas itself, which this must never
+     * anchor to. [skip] excludes the chip row's own view from the walk (already a child of the
+     * decor by the time this runs from the layout-change listener). Returns [best] unchanged
+     * (-1 on the first call) when nothing in the subtree qualifies -- positionHomeChip then keeps
+     * the fixed fallback.
+     */
+    private static int chipRowBottom(android.view.View v, int decorTop, int limit, int best, android.view.View skip) {
+        if (v == skip) return best;
+        if (v.isShown() && v.getWidth() > 0 && v.getHeight() > 0 && v.getHeight() < limit) {
+            int[] o = new int[2];
+            v.getLocationOnScreen(o);
+            int top = o[1] - decorTop;
+            if (top >= 0 && top < limit) best = Math.max(best, top + v.getHeight());
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) best = chipRowBottom(g.getChildAt(i), decorTop, limit, best, skip);
+        }
+        return best;
+    }
+
+    private static android.view.View homeChipPill(Activity a, String label, android.view.View.OnClickListener click) {
+        float d = a.getResources().getDisplayMetrics().density;
+        TextView v = new TextView(a);
+        v.setText(label);
+        v.setTextColor(0xFFFFFFFF);
+        v.setTextSize(14);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(0xCC000000);
+        g.setCornerRadius(999f);
+        v.setBackground(g);
+        int ph = Math.round(14 * d), pv = Math.round(8 * d);
+        v.setPadding(ph, pv, ph, pv);
+        v.setElevation(6 * d);
+        v.setOnClickListener(click);
+        return v;
+    }
+
+    private static int statusBarHeight(Activity a) {
+        int id = a.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        return id != 0 ? a.getResources().getDimensionPixelSize(id)
+                : Math.round(24 * a.getResources().getDisplayMetrics().density);
     }
 
     // ---- Add on a list: Maps' own "Add a place" screen ------------------------------------
