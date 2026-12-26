@@ -229,6 +229,13 @@ val wazeAlertDistancesPatch = bytecodePatch(
     execute {
         val multiplierHundredths = Math.round(multiplier!! * 100)
         if (multiplierHundredths !in 10..1000) throw PatchException("the multiplier must be 0.1 to 10.0")
+        // Issue #328: declareWazeToggle must run before any declareWazeValue for this feature -- it detects
+        // "already declared" by scanning uaDeclared() for a matching const-string, and these two value
+        // declarations run before any keepWazeConfig() call below (keepWazeConfig calls declareWazeToggle
+        // itself, but only after its own declareWazeValue), so without this line Customization never saw
+        // "alertDistances" as declared: the whole Alert distances row (switch and all its sub-values)
+        // silently vanished from the Customization screen, even though the values kept applying underneath.
+        declareWazeToggle("alertDistances")
         declareWazeValue("alertDistances", "ALERT_DISTANCE_MODE", distanceMode!!)
         declareWazeValue("alertDistances", "ALERT_DISTANCE_MULTIPLIER", multiplierHundredths)
         police?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_POLICE_ALERT_DISTANCE_METERS", it) }
