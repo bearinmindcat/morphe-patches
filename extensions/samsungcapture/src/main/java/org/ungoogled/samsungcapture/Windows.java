@@ -443,10 +443,38 @@ public final class Windows {
             if (isAttachedToWindow()) manager.updateViewLayout(this, p);
         }
 
+        /**
+         * The recording timer badge (FloatingButtonView's record_timer_text_layout): a plain label next to the
+         * handle, not one of Samsung capture's own controls, so its onComputeInternalInsets never reports it as
+         * touchable -- the fitted window, clipped to just the touchable controls, cut it off the screen entirely
+         * until the next resize (tapping the toolbar open resets the window to FULL, briefly showing it again).
+         * Its own screen rect is unioned into the controls box below so it stays inside the window without being
+         * made touchable itself.
+         */
+        private static int timerBadgeId;
+        private static boolean timerBadgeIdLooked;
+
+        private Rect timerBadge() {
+            if (!(content instanceof ViewGroup)) return null;
+            if (!timerBadgeIdLooked) {
+                timerBadgeId = content.getResources().getIdentifier(
+                        "record_timer_text_layout", "id", content.getContext().getPackageName());
+                timerBadgeIdLooked = true;
+            }
+            if (timerBadgeId == 0) return null;
+            View badge = content.findViewById(timerBadgeId);
+            if (badge == null || badge.getVisibility() != VISIBLE || badge.getWidth() == 0 || badge.getHeight() == 0) return null;
+            Rect rect = new Rect(0, 0, badge.getWidth(), badge.getHeight());
+            ((ViewGroup) content).offsetDescendantRectToMyCoords(badge, rect);
+            return rect;
+        }
+
         /** onComputeInternalInsets of the content's window, with the region Samsung capture filled in. */
         void insets(Region region, Object info) {
             Rect controls = region.getBounds();
             if (!controls.intersect(0, 0, fullWidth, fullHeight)) controls.setEmpty();
+            Rect timer = timerBadge();
+            if (timer != null) controls.union(timer);
             boolean whole = box.isEmpty();
             try {
                 if (state == FITTED) {
