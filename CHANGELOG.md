@@ -1,3 +1,21 @@
+## [2.10.8](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.7...v2.10.8) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* alert distances show again in waze customization; issue [#328](https://github.com/bearinmindcat/morphe-patches/issues/328) ([7b92c24](https://github.com/bearinmindcat/morphe-patches/commit/7b92c24ce8b30de701886050ec67bccc3f3492d6)), closes [#305](https://github.com/bearinmindcat/morphe-patches/issues/305)
+* gmail can open directly on all inboxes; issue [#295](https://github.com/bearinmindcat/morphe-patches/issues/295) ([3734c83](https://github.com/bearinmindcat/morphe-patches/commit/3734c8361eb9ee471d2882afffff42a570ccfbdf))
+* in maps, one customization feature failing to start no longer silently turns off the ones after it ([d7f9ba2](https://github.com/bearinmindcat/morphe-patches/commit/d7f9ba226bf26562da9b66a8e587e4c1b94189b0))
+* maps can hide only the Contribute tab, keeping Explore and You; issue [#316](https://github.com/bearinmindcat/morphe-patches/issues/316) ([02cba94](https://github.com/bearinmindcat/morphe-patches/commit/02cba947ac158775253c401c6536229ddca87c88))
+* maps can pin a Home chip on the home screen; issue [#307](https://github.com/bearinmindcat/morphe-patches/issues/307) ([edd2ec7](https://github.com/bearinmindcat/morphe-patches/commit/edd2ec767df3b9daf42f8d305b5f9a598284c675))
+* maps can show the current city, county and state while navigating; issue [#272](https://github.com/bearinmindcat/morphe-patches/issues/272) ([f9c850d](https://github.com/bearinmindcat/morphe-patches/commit/f9c850d9dab7665cc43633917dcd92bbb8ae8933))
+* maps gets a Drive with Waze action next to Directions on a place sheet; issue [#59](https://github.com/bearinmindcat/morphe-patches/issues/59) ([5672f43](https://github.com/bearinmindcat/morphe-patches/commit/5672f43b20c8814b1c755a2a8b9f7e9494d98867))
+* maps local saved can import a shared list by pasting its link; issue [#63](https://github.com/bearinmindcat/morphe-patches/issues/63) ([d654181](https://github.com/bearinmindcat/morphe-patches/commit/d654181701f1bfbbcc5b5e222fb3c05a677d8114))
+* maps power saving can keep live traffic on the map; issue [#271](https://github.com/bearinmindcat/morphe-patches/issues/271) ([5370a7d](https://github.com/bearinmindcat/morphe-patches/commit/5370a7d3385a62b534fc1781de16b4fd2d3b4030))
+* one ui home no longer crashes uninstalling an app from a long-press; issue [#182](https://github.com/bearinmindcat/morphe-patches/issues/182) ([1e4f0ce](https://github.com/bearinmindcat/morphe-patches/commit/1e4f0ce08c0ff67658de3a766064598cb1275e0c))
+* samsung keyboard can ask for your screen's fastest refresh rate; issue [#279](https://github.com/bearinmindcat/morphe-patches/issues/279) ([9f5624a](https://github.com/bearinmindcat/morphe-patches/commit/9f5624a0e1f175d4c1801862356367e09f7b876f))
+* samsung keys cafe works without one ui, together with the samsung keyboard's keys cafe support; issue [#170](https://github.com/bearinmindcat/morphe-patches/issues/170) ([b0140b7](https://github.com/bearinmindcat/morphe-patches/commit/b0140b766d305f37ffdb41908cf72259ffa96f6f))
+* samsung weather widget text bigger on taller multi-row cells; issue [#166](https://github.com/bearinmindcat/morphe-patches/issues/166) ([822aadf](https://github.com/bearinmindcat/morphe-patches/commit/822aadf414a5d0bbfc03de478426670737c06bf8))
+
 ## [2.10.7](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.6...v2.10.7) (2026-12-24)
 
 ### 🐛 Bug Fixes
