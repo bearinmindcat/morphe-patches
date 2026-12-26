@@ -14,6 +14,7 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import org.ungoogled.patches.coloros.exportDynamicReceivers
 import org.ungoogled.patches.coloros.privateFrameworkClassesPatch
+import org.ungoogled.patches.coloros.treatRefusedComponentsAsMissing
 import org.ungoogled.patches.coloroslauncher.misc.redirectHiddenMembers
 import org.ungoogled.patches.onepluslauncher.HIDDEN_CONSTRUCTORS
 import org.ungoogled.patches.onepluslauncher.HIDDEN_CONSTRUCTORS_16_17
@@ -212,7 +213,14 @@ private val hiddenApisPatch = bytecodePatch(
         val rebased = rebaseSubclasses(REBASES)
         skipCastOfNull("$EXT/Hidden;")
         val receivers = exportDynamicReceivers(RUNTIME)
-        log.info("hidden members: $calls calls, $fields fields; constructors: $constructors; rebased: $rebased; receivers: $receivers")
+        // On a real OnePlus / OPPO / realme phone the launcher's own OPLUS system apps (dispatch, phone manager, ...)
+        // are installed and refuse one OPPO didn't sign (issue #329, same class as coloroslauncher/My Files #113):
+        // a refusal reads as "not there".
+        val (services, providers) = treatRefusedComponentsAsMissing(RUNTIME)
+        log.info(
+            "hidden members: $calls calls, $fields fields; constructors: $constructors; rebased: $rebased; " +
+                "receivers: $receivers; service calls: $services; provider calls: $providers",
+        )
         // Measured against 5.2.66: 208 calls, 26 field accesses, 12 constructors, 4 rebased classes, 51 receivers.
         if (calls < 50) throw PatchException("only $calls hidden member calls found")
 
