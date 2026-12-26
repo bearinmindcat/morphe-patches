@@ -35,6 +35,7 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import org.ungoogled.patches.maps.ui.activityContextHookPatch
 import org.ungoogled.patches.maps.ui.customization.customizationScreenPatch
 import org.ungoogled.patches.maps.ui.markPatched
+import org.ungoogled.patches.maps.ui.SHAPES
 import org.ungoogled.patches.maps.ui.screenHostPatch
 import org.ungoogled.patches.maps.ui.sharedExtensionPatch
 import org.ungoogled.patches.shared.Constants.COMPATIBILITY_MAPS
@@ -121,6 +122,18 @@ private val ADD_PLACE_HINT get() = mapsId(ResourceType.STRING, "ADD_PLACE_TO_LIS
 private val ALIAS_SIGN_IN_PROMPT get() = mapsId(ResourceType.STRING, "ALIAS_SETTING_SIGN_IN_PROMPT")
 /** ALIASING_NEW_PLACE_SIGN_IN_PROMPT: "To label places and quickly find them on Maps, sign in." */
 private val LABEL_SIGN_IN_PROMPT get() = mapsId(ResourceType.STRING, "ALIASING_NEW_PLACE_SIGN_IN_PROMPT")
+
+/**
+ * YOU_TAB_INCOGNITO_PROMOTION_MESSAGE: the You tab's own sign-in dialog body, used nowhere else
+ * in the app. Every method that builds that dialog references it -- the tab tapped signed out,
+ * the tab reopened while another screen is shown, and a deep link to the profile page -- so this
+ * finds all of them at once, with no obfuscated name involved (issue #228).
+ */
+private val YOU_TAB_SIGN_IN_MESSAGE get() = mapsId(ResourceType.STRING, "YOU_TAB_INCOGNITO_PROMOTION_MESSAGE")
+
+private object YouTabSignInFingerprint : Fingerprint(
+    filters = listOf(literal({ YOU_TAB_SIGN_IN_MESSAGE.toLong() })),
+)
 
 /** SavedPlaces.PICKED: a place picked on "Add a place" for one of the user's lists. */
 private const val PICKED = 64
@@ -799,6 +812,62 @@ internal val localSavedPlacesPatch = bytecodePatch(
         labelWaypoints(featureIdGetter.returnType, positionGetter.returnType)
 
         // ---- 11. Local saved on the map, with Maps' own icons (issue #36): mapMarkersPatch ----
+
+        // ---- 12. The You tab opens Local saved instead of asking to sign in (issue #228) -----
+        youTabOpensLocalSaved()
+    }
+}
+
+/**
+ * "You tab opens Local saved" (issue #228, an option -- off by default would make it pointless,
+ * since there is nothing else behind Maps' own sign-in dialog here: the You tab's real content
+ * is only ever shown past it, once signed in, which this build can never do). Hooks every method
+ * that builds that dialog (found by YouTabSignInFingerprint) to open Local saved instead, while
+ * the option is on.
+ */
+private fun BytecodePatchContext.youTabOpensLocalSaved() {
+    markPatched("youTabOpensSavedPatched")
+    // Only the class type comes from the fingerprint's match; the methods themselves are read
+    // back off a properly registered mutable class (Match.method's own copy isn't one, and
+    // addInstructionsWithLabels needs that registration to compile the smali below).
+    val signInClass = mutableClassDefBy(YouTabSignInFingerprint.method.definingClass)
+    val literal = YOU_TAB_SIGN_IN_MESSAGE
+    fun isActivity(type: String): Boolean {
+        var t: String? = type
+        repeat(12) {
+            if (t == "Landroid/app/Activity;") return true
+            t = t?.let { classDefByOrNull(it)?.superclass } ?: return false
+        }
+        return false
+    }
+    val activityField = signInClass.fields.singleOrNull { !AccessFlags.STATIC.isSet(it.accessFlags) && isActivity(it.type) }
+        ?: throw PatchException("the You tab's sign-in class keeps no single Activity field")
+    val methods = signInClass.methods.filter { m ->
+        m.implementation?.instructions?.any { i -> (i as? NarrowLiteralInstruction)?.narrowLiteral == literal } == true
+    }
+    if (methods.size < 2) {
+        throw PatchException("the You tab's sign-in dialog is built in ${methods.size} method(s) of ${signInClass.type}, expected several")
+    }
+    methods.forEach { m ->
+        if (AccessFlags.STATIC.isSet(m.accessFlags)) {
+            throw PatchException("${signInClass.type}->${m.name} building the You tab sign-in dialog is static")
+        }
+        if (m.implementation!!.registerCount - m.parameterTypes.size - 1 < 1) {
+            throw PatchException("${m.name}: no room for the You tab hook")
+        }
+        // Falls through into the method's own first instruction when the option is off --
+        // no ExternalLabel needed, the jump target is the self-contained label right here.
+        m.addInstructions(
+            0,
+            """
+                sget-boolean v0, $SHAPES->YOU_TAB_OPENS_SAVED:Z
+                if-eqz v0, :maps_sign_in
+                iget-object v0, p0, ${signInClass.type}->${activityField.name}:${activityField.type}
+                invoke-static { v0 }, $SAVED_PLACES->openYouTab(Ljava/lang/Object;)V
+                return-void
+                :maps_sign_in
+            """,
+        )
     }
 }
 

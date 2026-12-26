@@ -100,6 +100,8 @@ public final class Shapes {
     public static boolean mapRegionPatched() { return false; }
     /** Offline saved places, saving to the phone (not microG Maps', which saves to the account). */
     public static boolean localSavedPatched() { return false; }
+    /** Issue #228: the "You" tab opens Local saved instead of Maps' sign-in dialog. */
+    public static boolean youTabOpensSavedPatched() { return false; }
     /** Add microG support: microG Maps, which signs in through microG. */
     public static boolean microgPatched() { return false; }
     /** Don't duck media for voice guidance: navigation's spoken prompts request no audio focus. */
@@ -411,6 +413,23 @@ public final class Shapes {
     public static void setHomeChipEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_HOME_CHIP, on).commit();
         HOME_CHIP = on && homeChipPatched();
+    }
+
+    // ---- You tab opens Local saved (issue #228) --------------------------------
+    // Signed out, Maps' own "You" tab is just a sign-in dialog with nothing behind it (no
+    // account, no content) -- this makes it open Local saved instead. On by default: unlike
+    // Home chip above, this replaces a dead end, not something stock Maps already shows.
+
+    public static volatile boolean YOU_TAB_OPENS_SAVED = youTabOpensSavedPatched();
+    public static final String KEY_YOU_TAB_OPENS_SAVED = "you_tab_opens_saved";
+
+    public static boolean youTabOpensSavedEnabled(Context c) {
+        return youTabOpensSavedPatched() && prefs(c).getBoolean(KEY_YOU_TAB_OPENS_SAVED, true);
+    }
+
+    public static void setYouTabOpensSavedEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_YOU_TAB_OPENS_SAVED, on).commit();
+        YOU_TAB_OPENS_SAVED = on && youTabOpensSavedPatched();
     }
 
     // ---- Hide reviews ----------------------------------------------------------
@@ -1147,6 +1166,7 @@ public final class Shapes {
             WHATSAPP_BUTTON = whatsAppButtonEnabled(base);
             DRIVE_WITH_WAZE = driveWithWazeEnabled(base);
             HOME_CHIP = homeChipEnabled(base);
+            YOU_TAB_OPENS_SAVED = youTabOpensSavedEnabled(base);
             HIDE_REVIEWS = hideReviewsEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);

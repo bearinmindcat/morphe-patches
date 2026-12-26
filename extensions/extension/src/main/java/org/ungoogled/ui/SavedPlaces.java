@@ -965,9 +965,23 @@ public final class SavedPlaces {
             Context c = v != null ? v.getContext() : resumed.get();
             if (c == null) c = Shapes.appContext();
             if (c == null) return;
-            Intent i = Screens.intent(c, YouActivity.class);
-            if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            c.startActivity(i);
+            openYouTab(c);
         }
+    }
+
+    /**
+     * Issue #228: with the option on, the "You" tab opens Local saved instead of the sign-in
+     * dialog Maps would otherwise show (there is nothing else behind it signed out -- Maps'
+     * own You-tab content is only reachable past that dialog). Called from the same three
+     * places Maps itself would build that dialog.
+     */
+    public static void openYouTab(Object activity) {
+        Context c = activity instanceof Context ? (Context) activity : null;
+        if (c == null) c = resumed.get();
+        if (c == null) c = Shapes.appContext();
+        if (c == null) return;
+        Intent i = Screens.intent(c, YouActivity.class);
+        if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        c.startActivity(i);
     }
 }

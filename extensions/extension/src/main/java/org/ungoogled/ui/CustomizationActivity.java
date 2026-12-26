@@ -157,7 +157,8 @@ public final class CustomizationActivity extends Activity {
                 Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance",
                 Shapes.whatsAppButtonPatched(), "WhatsApp button",
                 Shapes.localityPatched(), "Current locality",
-                Shapes.homeChipPatched(), "Home chip"));
+                Shapes.homeChipPatched(), "Home chip",
+                Shapes.youTabOpensSavedPatched(), "You tab opens Local saved"));
     }
 
     /** A section's row: its title, what it holds, and its page when tapped. Left out when it holds nothing. */
@@ -453,6 +454,14 @@ public final class CustomizationActivity extends Activity {
             body.addView(toggleRow("Home chip", "\"Home\" / \"Work\" under the search bar, for Local saved's Home and Work", homeChip));
             // read when the home screen next resumes, so no restart
             homeChip.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setHomeChipEnabled(this, on));
+        }
+
+        if (Shapes.youTabOpensSavedPatched()) {
+            Switch youTab = new Switch(this);
+            youTab.setChecked(Shapes.youTabOpensSavedEnabled(this));
+            body.addView(toggleRow("You tab opens Local saved", "Signed out, the You tab only asks to sign in", youTab));
+            // read live by the hook itself, so no restart
+            youTab.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setYouTabOpensSavedEnabled(this, on));
         }
     }
 
