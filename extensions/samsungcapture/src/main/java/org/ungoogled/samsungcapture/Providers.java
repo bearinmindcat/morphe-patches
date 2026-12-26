@@ -16,11 +16,16 @@ import android.util.Log;
  * they are missing and Android throws ("Unknown URL"), which crashed the editor right after it had saved; on a One UI
  * phone they are there but refuse an app that is not Samsung's (SecurityException). Such a query, write or call is now
  * skipped (null / 0), and a refused watch is not set up; Android's own providers (MediaStore, where recordings and
- * pictures are saved) answer as before.
+ * pictures are saved) answer as before. One of them ("sectrash", My Files' recycle bin) is an insert whose caller,
+ * MediaUtils.moveToBin, is the first half of the notification's Delete action: skipping it as usual left Delete
+ * silently doing nothing (its caller only deletes the real MediaStore row -- the second half -- once moveToBin
+ * reports success), so it instead counts as handled; see insert() below.
  */
 public final class Providers {
     private Providers() {
     }
+
+    private static final String TRASH_AUTHORITY = "sectrash";
 
     private static boolean skippable(Uri uri, RuntimeException e) {
         String authority = uri == null ? null : uri.getAuthority();
@@ -35,9 +40,28 @@ public final class Providers {
         try {
             return resolver.insert(uri, values);
         } catch (IllegalArgumentException | SecurityException e) {
-            if (skippable(uri, e)) return null;
-            throw e;
+            return skippedInsert(uri, e);
         }
+    }
+
+    /** The overload with extras, which MediaUtils.moveToBin (the recycle-bin insert) uses. */
+    public static Uri insert(ContentResolver resolver, Uri uri, ContentValues values, Bundle extras) {
+        try {
+            return resolver.insert(uri, values, extras);
+        } catch (IllegalArgumentException | SecurityException e) {
+            return skippedInsert(uri, e);
+        }
+    }
+
+    private static Uri skippedInsert(Uri uri, RuntimeException e) {
+        if (!skippable(uri, e)) throw e;
+        if (uri != null && TRASH_AUTHORITY.equals(uri.getAuthority())) {
+            // No recycle bin off One UI: tell the caller the "move to trash" step succeeded, so it goes on to
+            // delete the recording for real, through the standard MediaStore row it already has.
+            Log.i(Projection.TAG, "no recycle bin off One UI: deleting instead of trashing");
+            return uri;
+        }
+        return null;
     }
 
     public static int update(ContentResolver resolver, Uri uri, ContentValues values, String where, String[] args) {

@@ -522,6 +522,7 @@ private val guardsPatch = bytecodePatch(
         val providers = redirectCalls(
             listOf(
                 "insert(Landroid/net/Uri;Landroid/content/ContentValues;)Landroid/net/Uri;",
+                "insert(Landroid/net/Uri;Landroid/content/ContentValues;Landroid/os/Bundle;)Landroid/net/Uri;",
                 "update(Landroid/net/Uri;Landroid/content/ContentValues;Ljava/lang/String;[Ljava/lang/String;)I",
                 "delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I",
                 "call(Landroid/net/Uri;Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
@@ -533,7 +534,7 @@ private val guardsPatch = bytecodePatch(
             },
         )
         log.info("Provider writes and calls: $providers")
-        // Measured against 6.2.12: 158 (21 inserts, 12 updates, 10 deletes, 48 calls, the rest queries and watches).
+        // Measured against 6.2.12: 159 (22 inserts -- 1 with extras, the recycle bin --, 12 updates, 10 deletes, 48 calls, the rest queries and watches).
         if (providers < 100) throw PatchException("only $providers provider queries, writes, calls and watches found")
         log.info("Guarded calls: $guarded")
         // Measured against 6.2.12: 50 broadcasts, 6 call-state watches, 4 call-state reads.
