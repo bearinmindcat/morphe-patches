@@ -22,6 +22,7 @@ import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethodParameter
 import org.ungoogled.patches.coloros.exportDynamicReceivers
+import org.ungoogled.patches.coloros.treatRefusedComponentsAsMissing
 import org.ungoogled.patches.coloroslauncher.ColorOsLauncherConstants.COMPATIBILITY_COLOROS_LAUNCHER
 import org.ungoogled.patches.coloroslauncher.HIDDEN_CONSTRUCTORS
 import org.ungoogled.patches.coloroslauncher.HIDDEN_CONSTRUCTORS_13
@@ -948,7 +949,13 @@ private val systemPrivilegesPatch = bytecodePatch(
         val windows = redirectCalls(WINDOW_CALLS)
         val reflection = redirectCalls(REFLECTION_CALLS)
         val guarded = redirectCalls(GUARDED_CALLS)
-        log.info("receivers: $receivers, settings calls: $settings, windows: $windows, reflection: $reflection, guarded: $guarded")
+        // On a real OPPO / OnePlus / realme phone the launcher's own ColorOS system apps (badge, phone manager,
+        // dispatch, ...) are installed and refuse one OPPO didn't sign (issue #329): a refusal reads as "not there".
+        val (services, providers) = treatRefusedComponentsAsMissing(RUNTIME)
+        log.info(
+            "receivers: $receivers, settings calls: $settings, windows: $windows, reflection: $reflection, " +
+                "guarded: $guarded, service calls: $services, provider calls: $providers",
+        )
         if (settings < 50) throw PatchException("only $settings settings calls found")
         if (guarded < 20) throw PatchException("only $guarded content observer / user calls found")
 
