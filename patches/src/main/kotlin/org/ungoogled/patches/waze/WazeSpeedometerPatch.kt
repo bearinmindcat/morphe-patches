@@ -69,7 +69,14 @@ val wazeBiggerSpeedometerPatch: BytecodePatch = bytecodePatch(
         key = "speed",
         default = 32,
         title = "Speed digits (dp)",
-        description = "Waze: 26.",
+        description = "Speeds under 100. Waze: 26.",
+        required = true,
+    )
+    val speedThreeDigits by intOption(
+        key = "speedThreeDigits",
+        default = 24,
+        title = "Speed digits, 100 and over (dp)",
+        description = "The dial is a fixed size; smaller so three digits still fit. Waze: 26.",
         required = true,
     )
     val units by intOption(
@@ -128,6 +135,7 @@ val wazeBiggerSpeedometerPatch: BytecodePatch = bytecodePatch(
 
         declareWazeToggle("biggerSpeedometer")
         declareWazeValue("biggerSpeedometer", "SPEEDOMETER_SPEED", speed!!)
+        declareWazeValue("biggerSpeedometer", "SPEEDOMETER_SPEED_THREE", speedThreeDigits!!)
         declareWazeValue("biggerSpeedometer", "SPEEDOMETER_UNITS", units!!)
         declareWazeValue("biggerSpeedometer", "SPEEDOMETER_LIMIT", limit!!)
         declareWazeValue("biggerSpeedometer", "SPEEDOMETER_LIMIT_THREE", limitThreeDigits!!)

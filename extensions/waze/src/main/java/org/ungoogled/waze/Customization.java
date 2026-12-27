@@ -172,8 +172,8 @@ public final class Customization {
     }
 
     /** Bigger speedometer's sizes: not Waze configuration, read by the speedometer as it draws. */
-    private static final String SPEED = "SPEEDOMETER_SPEED", UNITS = "SPEEDOMETER_UNITS",
-            LIMIT = "SPEEDOMETER_LIMIT", LIMIT_THREE = "SPEEDOMETER_LIMIT_THREE";
+    private static final String SPEED = "SPEEDOMETER_SPEED", SPEED_THREE = "SPEEDOMETER_SPEED_THREE",
+            UNITS = "SPEEDOMETER_UNITS", LIMIT = "SPEEDOMETER_LIMIT", LIMIT_THREE = "SPEEDOMETER_LIMIT_THREE";
     /** Map skin's values: label sizes, the arrow head in tenths, the day background as six hex digits. */
     private static final String FONT_HUGE = "SKIN_FONT_HUGE", FONT_BIG = "SKIN_FONT_BIG", FONT_MEDIUM = "SKIN_FONT_MEDIUM",
             FONT_SMALL = "SKIN_FONT_SMALL", ARROW_HEAD = "SKIN_ARROW_HEAD", DAY_BACKGROUND = "SKIN_DAY_BACKGROUND";
@@ -219,6 +219,7 @@ public final class Customization {
         VALUE_LABELS.put("CONFIG_VALUE_TRAFFIC_BAR_MIN_TIME_IN_TRAFFIC_SECONDS", new Label("Traffic bar: time in traffic", "s", 1, 3600));
         VALUE_LABELS.put("CONFIG_VALUE_POWER_BACKGROUND_TIMEOUT_MS", new Label("Minutes in the background", "min", 60_000, 1440));
         VALUE_LABELS.put(SPEED, new Label("Speed digits", "dp", 1, 80, 26));
+        VALUE_LABELS.put(SPEED_THREE, new Label("Speed digits, 100 and over", "dp", 1, 80, 26));
         VALUE_LABELS.put(UNITS, new Label("Unit label", "dp", 1, 40, 12));
         VALUE_LABELS.put(LIMIT, new Label("Speed limit sign digits", "sp", 1, 60, 20));
         VALUE_LABELS.put(LIMIT_THREE, new Label("Speed limit sign digits, 100 and over", "sp", 1, 60, 13));
@@ -282,6 +283,16 @@ public final class Customization {
         // Before Waze's map engine reads its skin copy, which it does after this.
         applySkin();
         applyPins();
+        try {
+            if (Log.isLoggable("UA", Log.DEBUG)) {
+                android.content.IntentFilter f = new android.content.IntentFilter(SpeedometerTest.ACTION);
+                if (android.os.Build.VERSION.SDK_INT >= 33) a.registerReceiver(new SpeedometerTest(), f, Context.RECEIVER_EXPORTED);
+                else a.registerReceiver(new SpeedometerTest(), f);
+                Log.d("UA", "Waze customization: speedometer self-test receiver on, " + SpeedometerTest.ACTION);
+            }
+        } catch (Throwable t) {
+            Log.w("UA", "Waze customization: speedometer self-test", t);
+        }
         try {
             a.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
                 @Override public void onActivityResumed(Activity x) { resumed = new WeakReference<>(x); }
@@ -915,6 +926,14 @@ public final class Customization {
 
     private static int speedTextId, speedUnitsId;
 
+    /**
+     * speedText views already carrying the 3-digit auto-shrink watcher below (issue #334): the dial is a
+     * fixed 110dip circle, so a size chosen for two digits can run the third one past its edge once the
+     * speed reaches 100 -- sized by SPEED_THREE instead, same idea as the speed limit sign's two sizes.
+     */
+    private static final java.util.Set<TextView> speedTextWatched =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<TextView, Boolean>());
+
     /** A speedometer size now: the one changed here, else the patch's; Waze's own while switched off. */
     private static int size(String name, int patched) {
         Label label = VALUE_LABELS.get(name);
@@ -953,6 +972,8 @@ public final class Customization {
     /**
      * From the start of the speedometer's bind, [view] being the speedometer: the speed and its unit at
      * the sizes chosen here. The layout holds the patch's sizes; TextView ignores a size it already has.
+     * Called before Waze sets the new speed into speedText, so a watcher (attached once) re-applies the
+     * size once that happens, picking SPEED or SPEED_THREE by how many digits it just got (issue #334).
      */
     public static void speedometer(Object view) {
         try {
@@ -964,14 +985,93 @@ public final class Customization {
             }
             if (Log.isLoggable("UA", Log.DEBUG)) {
                 Log.d("UA", "Waze customization: speedometer " + v.getClass().getName() + " ids " + speedTextId + "/" + speedUnitsId
-                        + " sizes " + size(SPEED, patched(SPEED, 26)) + "/" + size(UNITS, patched(UNITS, 12)));
+                        + " sizes " + size(SPEED, patched(SPEED, 26)) + "/" + size(SPEED_THREE, patched(SPEED_THREE, 24))
+                        + "/" + size(UNITS, patched(UNITS, 12)));
             }
-            View speed = speedTextId != 0 ? v.findViewById(speedTextId) : null;
-            if (speed instanceof TextView) ((TextView) speed).setTextSize(TypedValue.COMPLEX_UNIT_DIP, size(SPEED, patched(SPEED, 26)));
+            View speedView = speedTextId != 0 ? v.findViewById(speedTextId) : null;
+            if (speedView instanceof TextView) {
+                final TextView speed = (TextView) speedView;
+                applySpeedSize(speed);
+                if (speedTextWatched.add(speed)) {
+                    speed.addTextChangedListener(new android.text.TextWatcher() {
+                        @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+                        @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+                        @Override public void afterTextChanged(android.text.Editable s) { applySpeedSize(speed); }
+                    });
+                }
+            }
             View units = speedUnitsId != 0 ? v.findViewById(speedUnitsId) : null;
             if (units instanceof TextView) ((TextView) units).setTextSize(TypedValue.COMPLEX_UNIT_DIP, size(UNITS, patched(UNITS, 12)));
         } catch (Throwable t) {
             Log.w("UA", "Waze customization: speedometer", t);
+        }
+    }
+
+    /** [speed]'s size for whatever digits it holds right now: SPEED under 100, SPEED_THREE from 100. */
+    private static void applySpeedSize(TextView speed) {
+        try {
+            CharSequence t = speed.getText();
+            boolean threeDigits = t != null && t.length() >= 3;
+            float dp = threeDigits ? size(SPEED_THREE, patched(SPEED_THREE, 24)) : size(SPEED, patched(SPEED, 26));
+            speed.setTextSize(TypedValue.COMPLEX_UNIT_DIP, dp);
+        } catch (Throwable t) {
+            Log.w("UA", "Waze customization: speedometer size", t);
+        }
+    }
+
+    // ---- the self-test (debug only) ------------------------------------------------------------
+
+    private static View speedometerTestRoot;
+
+    /**
+     * Drops Waze's real speedometer layout on whatever screen is in front and sets a speed on it, so the digit
+     * sizes can be checked without signing in or driving (issue #334): `adb shell setprop log.tag.UA DEBUG`
+     * before Waze starts (or restart Waze after), then `am broadcast -a org.ungoogled.waze.SPEEDOMETER_TEST
+     * --ei speed 120` (km/h by default; `--es units mph`; `--ez clear true` removes it). Goes through the same
+     * speedometer(view) hook and TextView as a real bind, just with a made-up speed.
+     */
+    public static final class SpeedometerTest extends android.content.BroadcastReceiver {
+        static final String ACTION = "org.ungoogled.waze.SPEEDOMETER_TEST";
+
+        @Override public void onReceive(Context ctx, android.content.Intent intent) {
+            try {
+                Activity a = activity();
+                if (a == null) return;
+                if (intent.getBooleanExtra("clear", false)) {
+                    if (speedometerTestRoot != null && speedometerTestRoot.getParent() instanceof ViewGroup) {
+                        ((ViewGroup) speedometerTestRoot.getParent()).removeView(speedometerTestRoot);
+                    }
+                    speedometerTestRoot = null;
+                    return;
+                }
+                if (speedometerTestRoot == null) {
+                    int layoutId = a.getResources().getIdentifier("speedometer", "layout", a.getPackageName());
+                    if (layoutId == 0) {
+                        Log.w("UA", "speedometer self-test: layout/speedometer not found");
+                        return;
+                    }
+                    ViewGroup decor = (ViewGroup) a.getWindow().getDecorView();
+                    View root = android.view.LayoutInflater.from(a).inflate(layoutId, decor, false);
+                    android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.gravity = Gravity.CENTER;
+                    root.setBackgroundColor(0xFF424242);
+                    decor.addView(root, lp);
+                    speedometerTestRoot = root;
+                }
+                speedometer(speedometerTestRoot);   // sizes + attaches the auto-shrink watcher, as a real bind does
+                int textId = speedometerTestRoot.getResources().getIdentifier("speedText", "id", a.getPackageName());
+                int unitsId = speedometerTestRoot.getResources().getIdentifier("speedUnits", "id", a.getPackageName());
+                View speedView = speedometerTestRoot.findViewById(textId);
+                int speedValue = intent.getIntExtra("speed", 80);
+                if (speedView instanceof TextView) ((TextView) speedView).setText(String.valueOf(speedValue));
+                View unitsView = speedometerTestRoot.findViewById(unitsId);
+                String units = intent.getStringExtra("units");
+                if (unitsView instanceof TextView) ((TextView) unitsView).setText(units != null ? units : "km/h");
+                Log.i("UA", "speedometer self-test: speed " + speedValue);
+            } catch (Throwable t) {
+                Log.w("UA", "speedometer self-test", t);
+            }
         }
     }
 
