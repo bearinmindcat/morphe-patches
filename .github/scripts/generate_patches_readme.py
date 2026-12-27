@@ -483,6 +483,10 @@ APP_RENAMES = {
         '<img src="docs/icons/hostelworld.png" width="20" height="20" align="top"> Hostelworld',
         '<img src="docs/icons/hostelworld.png" width="20" height="20" align="top"> Hostelworld',
     ),
+    "com.zhiliaoapp.musically": (
+        '<img src="docs/icons/tiktok.png" width="20" height="20" align="top"> TikTok',
+        '<img src="docs/icons/tiktok.png" width="20" height="20" align="top"> TikTok',
+    ),
 }
 
 
