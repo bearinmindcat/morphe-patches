@@ -38,12 +38,17 @@ public final class DriveWithWazeButton {
 
     private static volatile WeakReference<Activity> current = new WeakReference<>(null);
     private static String directionsLabel;
-    // Which (decor, destination) pair has already had its sibling added: the Directions label is rebuilt
-    // more than once per place sheet (an ETA refresh, a data update, ...), each one its own independent
-    // bind() and insertWhenReady() retry loop, so a view-tree marker alone -- checked fresh by each loop
-    // against whatever it last read -- let more than one of them win the race and add a second button.
-    private static WeakReference<View> handledDecor = new WeakReference<>(null);
-    private static String handledIdentity;
+    // The one button this class has ever added, wherever it still lives. The Directions label is
+    // rebuilt more than once per place sheet (an ETA refresh, a data update, ...), each its own
+    // independent bind()/insertWhenReady() retry loop, and the destination text passed to bind()
+    // can itself change between those rebuilds (skeleton name -> full name+address) -- comparing a
+    // *fixed* (decor, destination) pair let every chain whose destination differed even slightly
+    // from the last-recorded one think it was first and add its own sibling, which is why the
+    // button could show up two or three times on one place sheet. findExisting() below is the real
+    // guard now: it finds whatever this class already put in the tree, however it got there, and
+    // reuses it -- never adds a second regardless of how many times bind() reruns or how the text
+    // it was called with changes.
+    private static WeakReference<TextView> addedButton = new WeakReference<>(null);
 
     private DriveWithWazeButton() {}
 
@@ -102,15 +107,24 @@ public final class DriveWithWazeButton {
     }
 
     /**
-     * Every Directions button for the SAME destination (the place sheet's own header and, once
-     * scrolled, its sticky copy) gets its own sibling. A search results list shows a Directions
-     * button per business too: with more than one on screen -- each its own content description --
-     * which one this call's query belongs to cannot be told apart by text alone, so nothing is added
-     * rather than risking the wrong destination on the wrong row. Returns whether the row was found
-     * at all, so the caller knows whether to try again later.
+     * One "Drive with Waze" button per place sheet, period -- never one per Directions occurrence
+     * (the header row and, once scrolled, its sticky copy both say "Directions", but they are the
+     * same destination and deserve exactly one sibling, not two). findExisting() is checked first:
+     * if this class already has a button anywhere in the decor tree, it is reused (its destination
+     * updated in place) instead of adding another. Only when nothing exists yet does it fall
+     * through to find a Directions row to anchor a new one under. A search results list shows a
+     * Directions button per business too: with more than one on screen -- each its own content
+     * description -- which one this call's query belongs to cannot be told apart by text alone, so
+     * nothing is added rather than risking the wrong destination on the wrong row. Returns whether
+     * the row was found/handled at all, so the caller knows whether to try again later.
      */
     private static boolean insert(View decor, Activity a, String query, String label) {
         try {
+            TextView existing = findExisting(decor);
+            if (existing != null) {
+                existing.setOnClickListener(v -> open(a, query));
+                return true;
+            }
             List<TextView> buttons = new ArrayList<>();
             findByText(decor, label, buttons);
             if (buttons.isEmpty()) return false;
@@ -122,15 +136,52 @@ public final class DriveWithWazeButton {
                 if (identity == null) identity = desc.toString();
                 else if (!identity.equals(desc.toString())) return true;   // more than one business on screen: stop, add nothing
             }
-            if (decor == handledDecor.get() && query.equals(handledIdentity)) return true;   // another bind() already added it
-            handledDecor = new WeakReference<>(decor);
-            handledIdentity = query;
-            for (TextView button : buttons) addSibling(a, button, query);
+            TextView added = null;
+            for (TextView button : buttons) {
+                added = addSibling(a, button, query);
+                if (added != null) break;   // exactly one button for the whole sheet
+            }
+            if (added == null) return false;   // anchor not ready yet: try again
+            addedButton = new WeakReference<>(added);
             return true;
         } catch (Throwable t) {
             android.util.Log.w("UA", "drive with waze: insert", t);
             return true;
         }
+    }
+
+    /**
+     * Whatever this class has already added, wherever Maps' own rebuilds left it -- the source of
+     * truth for "already added", not a fixed sibling slot next to one particular anchor view. A
+     * place-sheet data refresh can rebuild the Directions action bar's own views (new instances at
+     * the same visual spot), which would make an index- or sibling-based check miss a button that is
+     * still genuinely on screen; walking the whole decor tree for the tag never misses it as long as
+     * it is still attached. The cheap path (a still-attached cached reference) is the common case;
+     * the full walk only runs when that reference has gone stale.
+     */
+    private static TextView findExisting(View decor) {
+        TextView cached = addedButton.get();
+        if (cached != null && cached.isAttachedToWindow() && isDescendant(decor, cached)) return cached;
+        return findTagged(decor);
+    }
+
+    private static TextView findTagged(View v) {
+        if (v.getTag() == MARKER && v instanceof TextView) return (TextView) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                TextView found = findTagged(g.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isDescendant(View root, View v) {
+        for (ViewParent p = v.getParent(); p != null; p = p.getParent()) {
+            if (p == root) return true;
+        }
+        return false;
     }
 
     private static void findByText(View v, String label, List<TextView> out) {
@@ -196,24 +247,24 @@ public final class DriveWithWazeButton {
      * A new row under the whole Directions/Start/Order/Call action bar, in the place sheet's own
      * vertical flow -- below the bar, never inside or on top of it (a sibling inserted into the
      * bar's own tightly-bound wrapper just overlapped it, which is what first shipped here untested).
+     * Returns the created button, or null when the anchor was not ready -- the caller (insert())
+     * decides whether to add it at all; this method itself no longer tries to detect a duplicate,
+     * since findExisting() now does that once, globally, before any anchor search even runs.
      */
-    private static void addSibling(Activity a, TextView label, String query) {
+    private static TextView addSibling(Activity a, TextView label, String query) {
         View clickable = labeledAncestor(label);
-        if (clickable == null) return;
+        if (clickable == null) return null;
         View[] found = flowAnchor(clickable);
-        if (found == null) return;
+        if (found == null) return null;
         View anchor = found[0];
         ViewGroup stack = (ViewGroup) found[1];
         int index = stack.indexOfChild(anchor);
-        if (index < 0) return;
-        View next = index + 1 < stack.getChildCount() ? stack.getChildAt(index + 1) : null;
-        if (next != null && next.getTag() == MARKER) return;   // already added below this row
+        if (index < 0) return null;
 
         TextView text = new TextView(a);
         text.setText("Drive with Waze");
         text.setContentDescription("Navigate there with Waze");
-        text.setSingleLine(true);
-        text.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        text.setGravity(android.view.Gravity.CENTER);
         text.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, label.getTextSize());
         text.setTypeface(label.getTypeface());
         text.setTextColor(label.getCurrentTextColor());
@@ -230,18 +281,23 @@ public final class DriveWithWazeButton {
         text.setTag(MARKER);
         text.setOnClickListener(v -> open(a, query));
 
-        // WRAP_CONTENT alone measured this narrower than the text needs in practice (clipped to
-        // "Drive w" with no ellipsis, singleLine with no ellipsize just cuts at the view's edge) --
-        // an explicit width from the label's own unconstrained measurement sidesteps whatever about
-        // this row's container shrinks a wrap-content child, instead of guessing why.
-        text.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        int textWidth = text.getMeasuredWidth();
+        // A fixed pixel width, pre-measured in isolation with an UNSPECIFIED spec, is wrong once the
+        // row's real container applies its own (narrower) constraint -- that is exactly how this
+        // text ended up visibly cut with no ellipsis before. WRAP_CONTENT lets the normal layout
+        // pass size it against whatever width the row actually gets; singleLine is dropped and two
+        // lines are allowed so that if the real width genuinely is not enough for "Drive with Waze"
+        // on one line, the label wraps onto a second line instead of being clipped -- the label is
+        // always shown in full, on one line or two, never cut.
+        text.setSingleLine(false);
+        text.setMaxLines(2);
+        text.setEllipsize(null);
 
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(stack.getPaddingLeft(), 0, stack.getPaddingRight(), 0);
-        row.addView(text, new LinearLayout.LayoutParams(textWidth, -2));
+        row.addView(text, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         stack.addView(row, index + 1, new ViewGroup.LayoutParams(-1, -2));
+        return text;
     }
 
     /**
