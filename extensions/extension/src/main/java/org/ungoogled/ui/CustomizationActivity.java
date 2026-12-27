@@ -155,6 +155,7 @@ public final class CustomizationActivity extends Activity {
                 Shapes.playingMediaPatched(), "Follow playing media",
                 Shapes.anyMediaPatched(), "Media apps in navigation",
                 Shapes.navVoiceFocusPatched(), "Don't duck media for voice guidance",
+                Shapes.mediaSwipePatched(), "Swipe to switch media app",
                 Shapes.whatsAppButtonPatched(), "WhatsApp button",
                 Shapes.localityPatched(), "Current locality",
                 Shapes.homeChipPatched(), "Home chip",
@@ -430,6 +431,14 @@ public final class CustomizationActivity extends Activity {
             body.addView(toggleRow("Don't duck media for voice guidance", "Music keeps its volume while Maps speaks; off is Maps' own behavior", noDuck));
             // read right before each spoken prompt, so no restart
             noDuck.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setNavVoiceNoDuckEnabled(this, on));
+        }
+
+        if (Shapes.mediaSwipePatched()) {
+            Switch swipe = new Switch(this);
+            swipe.setChecked(Shapes.mediaSwipeEnabled(this));
+            body.addView(toggleRow("Swipe to switch media app", "Swipe left/right on the media controls to switch apps", swipe));
+            // read on each touch, so no restart
+            swipe.setOnCheckedChangeListener((CompoundButton b, boolean on) -> Shapes.setMediaSwipeEnabled(this, on));
         }
 
         if (Shapes.whatsAppButtonPatched()) {

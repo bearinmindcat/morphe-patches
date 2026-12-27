@@ -463,6 +463,79 @@ public final class PlayingMedia {
         }
     }
 
+    /** The package the panel currently shows (issue #330): set whenever it connects, stand-in included. */
+    public static String currentPackage() {
+        return panelPackage;
+    }
+
+    /**
+     * Reconnects the panel right now (issue #330), the same disconnect+connect a followed app playing elsewhere
+     * already triggers (see {@link #check()}). Only reconnects to whatever app its connection object already
+     * targets -- see {@link #switchTo} for actually changing the app.
+     */
+    public static void reconnectNow() {
+        try {
+            Object p = panel.get();
+            if (p == null) return;
+            invoke(p, disconnectMethod());
+            invoke(p, connectMethod());
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "media swipe reconnect", t);
+        }
+    }
+
+    /**
+     * Switches the panel to a specific app right now (issue #330). The panel's connection object is built once for
+     * one {@link android.content.pm.ResolveInfo} and keeps it for its whole life -- {@link #servicePackage} reads
+     * that ResolveInfo, and nothing on the connection ever changes it -- so {@link #reconnectNow}'s disconnect
+     * then connect only re-binds to the SAME app. Switching means building a fresh connection object for the new
+     * app's ResolveInfo (its constructor is {@code (Context, <its other dependency>, ResolveInfo)}, reusing the
+     * other dependency from the live connection) and swapping it into the panel's connection field -- the same
+     * object replacement Maps' own code does when the panel first connects -- before connecting it.
+     */
+    public static boolean switchTo(Context c, String targetPackage) {
+        try {
+            Object p = panel.get();
+            if (p == null) return false;
+            String[] names = loadingFields().split(",");
+            Field connectionField = declared(p.getClass(), names[1], null);
+            Object oldConnection = connectionField.get(p);
+            if (oldConnection == null) return false;
+            Class<?> connType = oldConnection.getClass();
+            Constructor<?> ctor = null;
+            for (Constructor<?> k : connType.getDeclaredConstructors()) {
+                Class<?>[] params = k.getParameterTypes();
+                if (params.length == 3 && params[0] == Context.class && params[2] == android.content.pm.ResolveInfo.class) {
+                    ctor = k;
+                    break;
+                }
+            }
+            if (ctor == null) return false;
+            android.content.Intent browser = new android.content.Intent("android.media.browse.MediaBrowserService").setPackage(targetPackage);
+            android.content.pm.ResolveInfo resolveInfo = c.getPackageManager().resolveService(browser, 0);
+            if (resolveInfo == null || resolveInfo.serviceInfo == null) return false;
+            // R8 collapses the connection class's instance fields to plain Object (confirmed via baksmali: e.g.
+            // `.field public final d:Ljava/lang/Object;` holding the ctor's interface-typed argument), so matching by
+            // DECLARED field type (fieldOf) never finds them -- that was issue #330's silent failure. Match by the
+            // field's live VALUE instead (instanceof the parameter's real type).
+            Field ctxField = fieldOfValue(oldConnection, ctor.getParameterTypes()[0]);
+            Object ctxValue = ctxField != null ? ctxField.get(oldConnection) : c.getApplicationContext();
+            Field extraField = fieldOfValue(oldConnection, ctor.getParameterTypes()[1]);
+            if (extraField == null) return false;
+            Object extraValue = extraField.get(oldConnection);
+            ctor.setAccessible(true);
+            Object newConnection = ctor.newInstance(ctxValue, extraValue, resolveInfo);
+            invoke(p, disconnectMethod());
+            connectionField.set(p, newConnection);
+            invoke(p, connectMethod());
+            android.util.Log.i("UA", "media swipe: panel connection switched to " + targetPackage);
+            return true;
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "media swipe switch", t);
+            return false;
+        }
+    }
+
     /**
      * Navigation's media panel connects to its app (called with the panel and its connection). While it stays
      * connected, the panel follows the app's sessions: when the one it controls is not playing and another of the
@@ -809,6 +882,26 @@ public final class PlayingMedia {
                 if (f.getType() == type && !java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
                     f.setAccessible(true);
                     return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The instance field currently holding a value of that type ({@link #switchTo}): unlike {@link #fieldOf}, matches
+     * by the field's live VALUE, not its declared type -- some R8-merged classes (e.g. the media connection, issue
+     * #330) collapse every instance field to plain {@code Object}, so a declared-type match never finds them.
+     */
+    private static Field fieldOfValue(Object owner, Class<?> type) {
+        for (Class<?> k = owner.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+            for (Field f : k.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                try {
+                    Object v = f.get(owner);
+                    if (v != null && type.isInstance(v)) return f;
+                } catch (Throwable ignored) {
                 }
             }
         }

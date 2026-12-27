@@ -382,6 +382,40 @@ public final class MediaApps {
         }
     }
 
+    // ---- swipe to switch app (issue #330) ----
+
+    /** The settings screen's own preference file and key for "Default media app" (Settings > Navigation):
+     *  the same one picking an app there writes, and the one a fresh connection reads to choose its app. */
+    private static final String SETTINGS_PREFS = "settings_preference";
+    private static final String KEY_DEFAULT_MEDIA_APP = "default_media_app";
+
+    /**
+     * A horizontal swipe on the media controls card: sets the next ({@code direction > 0}) or previous
+     * ({@code direction < 0}) app, among the same ones the "Media apps in navigation" chooser offers, as
+     * Default media app -- the same preference Settings > Navigation > Default media app writes, so the choice
+     * sticks on the next connect even when this call cannot switch live -- then switches the panel's own
+     * connection to it right away ({@link PlayingMedia#switchTo}; a plain reconnect does not change which app a
+     * connection targets, so it is only the fallback when switching the live connection itself fails).
+     */
+    public static void switchApp(Context c, int direction) {
+        try {
+            List<String> apps = candidates(c);
+            for (String p : chosen(c)) if (!apps.contains(p)) apps.add(p);
+            if (apps.size() < 2) return;
+            String current = PlayingMedia.currentPackage();
+            int at = current == null ? -1 : apps.indexOf(current);
+            int next = Math.floorMod(at + direction, apps.size());
+            String target = apps.get(next);
+            if (target.equals(current)) return;
+            c.getApplicationContext().getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
+                    .edit().putString(KEY_DEFAULT_MEDIA_APP, target).apply();
+            if (!PlayingMedia.switchTo(c, target)) PlayingMedia.reconnectNow();
+            android.util.Log.i("UA", "media swipe: " + current + " -> " + target + " (" + apps.size() + " apps)");
+        } catch (Throwable t) {
+            android.util.Log.w("UA", "media swipe", t);
+        }
+    }
+
     /**
      * Navigation's "open the media app" (issue #78): Maps starts ACTION_MAIN for the package without a category,
      * which only reaches apps with a MAIN activity in the default category -- its partners have one, most apps

@@ -106,6 +106,8 @@ public final class Shapes {
     public static boolean microgPatched() { return false; }
     /** Don't duck media for voice guidance: navigation's spoken prompts request no audio focus. */
     public static boolean navVoiceFocusPatched() { return false; }
+    /** Swipe to switch media app: a horizontal swipe on navigation's media controls. */
+    public static boolean mediaSwipePatched() { return false; }
     public static boolean localityPatched() { return false; }
 
     /**
@@ -155,6 +157,7 @@ public final class Shapes {
     public static volatile int SPEEDING_CHIME = speedingChimePatched() ? SpeedAlerts.RED : SpeedAlerts.OFF;
     /** Off by default, unlike most of the others: keeps Maps' own stock ducking/pausing behaviour. */
     public static volatile boolean NAV_VOICE_NO_DUCK = false;
+    public static volatile boolean MEDIA_SWIPE = mediaSwipePatched();
 
     /** Set right before an account-sheet row opens something of ours, so the sheet's tap
      *  dispatcher returns NO_DISMISS once instead of closing the sheet behind it. */
@@ -476,6 +479,22 @@ public final class Shapes {
     public static void setNavVoiceNoDuckEnabled(Context c, boolean on) {
         prefs(c).edit().putBoolean(KEY_NAV_VOICE_NO_DUCK, on).commit();
         NAV_VOICE_NO_DUCK = on && navVoiceFocusPatched();
+    }
+
+    // ---- Swipe to switch media app -------------------------------------------------
+    // A horizontal swipe on navigation's media controls card switches to the next/previous
+    // app in its row of other apps, the same way tapping that row's icon would (issue #330).
+    // On by default. Read by the card's touch handling, so a change needs no restart.
+
+    public static final String KEY_MEDIA_SWIPE = "media_swipe";
+
+    public static boolean mediaSwipeEnabled(Context c) {
+        return mediaSwipePatched() && prefs(c).getBoolean(KEY_MEDIA_SWIPE, true);
+    }
+
+    public static void setMediaSwipeEnabled(Context c, boolean on) {
+        prefs(c).edit().putBoolean(KEY_MEDIA_SWIPE, on).commit();
+        MEDIA_SWIPE = on && mediaSwipePatched();
     }
 
     // ---- Speeding chime ----------------------------------------------------------
@@ -1170,6 +1189,7 @@ public final class Shapes {
             HIDE_REVIEWS = hideReviewsEnabled(base);
             HIDE_SCREENSHOT_SHARE = hideScreenshotShareEnabled(base);
             NAV_VOICE_NO_DUCK = navVoiceNoDuckEnabled(base);
+            MEDIA_SWIPE = mediaSwipeEnabled(base);
             SPEEDING_CHIME = speedingChime(base);
         });
         step("speed cameras", () -> { if (speedCamerasPatched()) SpeedCameras.refresh(base); });
