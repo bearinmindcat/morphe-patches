@@ -21,11 +21,30 @@ import android.widget.TextView;
  * it would show anyway; once the main mail activity's first onResume after that cold start fires (its own hook,
  * MailActivity.onResume), and only if the switch is on, this code waits for the navigation drawer's "All inboxes"
  * row to exist -- populated asynchronously by Gmail itself, the same way every other folder row is -- and then
- * taps it exactly as a real tap would: AdapterView.performItemClick on that row, routing through Gmail's own
- * FolderListFragment click handler and from there through whatever mechanism Gmail already uses for a manual tap
+ * taps it exactly as a real tap would, routing through whatever mechanism Gmail already uses for a manual tap
  * (SAPI stable id for a real Gmail account, CombinedAccountsProvider for IMAP/POP3/Exchange-only) -- this code
  * never needs to know or build either of those itself. If the row never appears within the timeout, it gives up
  * silently: no hang, no crash, just a one-time no-op for that particular launch.
+ *
+ * Decompiled confirmation that the drawer itself is the same view for every account type: Gmail's navigation
+ * drawer fragment (GmailDrawerFragment) extends the shared FolderListFragment (com.android.mail.ui.folder,
+ * via its thin override "zlw"), which is android.widget.ListView-based regardless of whether the folder rows
+ * came from a real Google/SAPI account, IMAP/POP3/Exchange, or the merged CombinedAccountsProvider -- there is
+ * only one drawer-fragment class in the whole app (no RecyclerView/Compose variant exists in this build), and
+ * the row's visible text is always set verbatim from the folder's "name" column (FolderItemView.c.setText),
+ * which for the synthetic All-inboxes folder is always literally the string resource this class already looks
+ * up -- so the click mechanism below does not need to special-case SAPI vs IMAP, and a second, more general
+ * fallback is kept only for a future/variant layout this decompile did not see (e.g. a row that is not a direct
+ * AdapterView child).
+ *
+ * Decompiled root cause most likely behind "does nothing" reports: the All-inboxes virtual folder is gated by
+ * Gmail's own EmailProvider.uiVirtualMailboxes(), which only adds it when the TOTAL configured account/inbox
+ * count across every type (Google, IMAP, POP3, Exchange) is more than one (the exact check reads a live set's
+ * size() and skips the synthetic folder entirely when it is <= 1); this is unconditional on account type -- the
+ * same gate also explicitly handles a real Google/SAPI account (looked up as a GmailAndroidAccount) on the same
+ * code path used for IMAP/POP3/Exchange. With a single configured inbox, the row this code waits for never
+ * exists anywhere in the drawer, by Gmail's own design, and no view-tree trick changes that -- this is the most
+ * likely explanation for a report that the switch "does nothing," not a different drawer implementation.
  */
 public final class AllInboxes {
     private AllInboxes() {
@@ -105,8 +124,10 @@ public final class AllInboxes {
             try {
                 int resId = activity.getResources().getIdentifier(ALL_INBOXES_STRING_RES, "string", activity.getPackageName());
                 if (resId == 0) return false;
-                CharSequence wanted = activity.getString(resId);
-                if (wanted == null || wanted.length() == 0) return false;
+                String wanted = activity.getString(resId);
+                if (wanted == null) return false;
+                wanted = wanted.trim();
+                if (wanted.length() == 0) return false;
                 View decor = activity.getWindow().getDecorView();
                 TextView row = findText(decor, wanted);
                 if (row == null) return false;
@@ -116,10 +137,18 @@ public final class AllInboxes {
             }
         }
 
-        private static TextView findText(View view, CharSequence wanted) {
+        /**
+         * Walks the whole view tree looking for a TextView whose text matches [wanted] (trimmed, so an extra
+         * leading/trailing space from a theme or a locale does not break the match). Plain recursion over
+         * ViewGroup children, not an AdapterView-specific walk, so this already covers a RecyclerView row
+         * (RecyclerView is itself a ViewGroup, and so is every ViewHolder's itemView) exactly the same as a
+         * ListView row -- no special case needed for either.
+         */
+        private static TextView findText(View view, String wanted) {
             if (view instanceof TextView) {
                 TextView tv = (TextView) view;
-                if (wanted.equals(tv.getText())) return tv;
+                CharSequence text = tv.getText();
+                if (text != null && wanted.equals(text.toString().trim())) return tv;
             }
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
@@ -132,7 +161,22 @@ public final class AllInboxes {
             return null;
         }
 
-        /** Walks up from [row] to the ListView that owns it and simulates a real tap on the row. */
+        /**
+         * Simulates a real tap on [row]. Two strategies, tried in order:
+         *
+         * 1. Walk up to the nearest AdapterView ancestor (ListView, GridView, ...) and use
+         *    AdapterView.performItemClick -- the verified mechanism for Gmail's current drawer
+         *    (GmailDrawerFragment / FolderListFragment, ListView-based for every account type, confirmed by
+         *    decompile -- see the class comment above). This routes through the fragment's own item-click
+         *    handling exactly as a touch would.
+         * 2. If no AdapterView ancestor exists -- a RecyclerView row, or any other container Gmail might use
+         *    in a build this project has not seen -- walk up from the row instead looking for the nearest
+         *    ancestor (including the row itself) that is clickable, and call View.performClick() on it. This
+         *    fires whatever OnClickListener Gmail itself attached, the same way a touch would, without this
+         *    code needing to know what that listener does.
+         *
+         * Returns false (never throws) if neither strategy finds anything to click.
+         */
         private static boolean clickListRow(View row) {
             View v = row;
             ViewGroup parent = (v.getParent() instanceof ViewGroup) ? (ViewGroup) v.getParent() : null;
@@ -140,12 +184,22 @@ public final class AllInboxes {
                 if (parent instanceof AdapterView) {
                     AdapterView<?> list = (AdapterView<?>) parent;
                     int position = list.getPositionForView(row);
-                    if (position == AdapterView.INVALID_POSITION) return false;
-                    long id = list.getItemIdAtPosition(position);
-                    return list.performItemClick(row, position, id);
+                    if (position != AdapterView.INVALID_POSITION) {
+                        long id = list.getItemIdAtPosition(position);
+                        if (list.performItemClick(row, position, id)) return true;
+                    }
+                    break;
                 }
                 v = parent;
                 parent = (parent.getParent() instanceof ViewGroup) ? (ViewGroup) parent.getParent() : null;
+            }
+
+            v = row;
+            while (v != null) {
+                if (v.isClickable() && v.isEnabled()) {
+                    if (v.performClick()) return true;
+                }
+                v = (v.getParent() instanceof View) ? (View) v.getParent() : null;
             }
             return false;
         }
