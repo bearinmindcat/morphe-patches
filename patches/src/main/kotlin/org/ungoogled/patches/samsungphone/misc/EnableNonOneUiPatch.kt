@@ -203,20 +203,24 @@ private val telephonyPatch = bytecodePatch(
 
 /**
  * The call history comes from Samsung's "logs" provider and contacts from Android's provider read as Samsung's: both
- * are fitted to Android's (see ProviderCalls). Blocking goes to Samsung's call settings provider, which only One UI
- * has: it opens Android's blocked numbers screen instead. Missing providers are not watched or notified (see
- * Providers).
+ * are fitted to Android's (see ProviderCalls). The dialpad's T9/number search and speed dial acquire a
+ * ContentProviderClient for contacts and query it directly instead, which also needs routing through ProviderCalls
+ * (see Dialpad there). Blocking goes to Samsung's call settings provider, which only One UI has: it opens Android's
+ * blocked numbers screen instead. Missing providers are not watched or notified (see Providers).
  */
 private val providersPatch = bytecodePatch(
-    description = "Reads the call history and contacts from Android's providers.",
+    description = "Reads the call history, contacts and dialpad search results from Android's providers.",
 ) {
     extendWith(SAMSUNG_PHONE_EXTENSION)
 
     execute {
         val observers = redirectToWrappers("$EXT/Providers;", setOf("Landroid/content/ContentResolver;"))
-        val calls = redirectToWrappers("$EXT/ProviderCalls;", setOf("Landroid/content/ContentResolver;"))
+        val calls = redirectToWrappers(
+            "$EXT/ProviderCalls;",
+            setOf("Landroid/content/ContentResolver;", "Landroid/content/ContentProviderClient;"),
+        )
         java.util.logging.Logger.getLogger(LOG).info("Provider calls: $calls, observers: $observers")
-        // Measured against 16.3.52.1: 440 calls, 51 observers and notifications.
+        // Measured against 16.3.52.1: 440+ calls (ContentResolver and ContentProviderClient), 51 observers and notifications.
         if (calls < 200 || observers < 10) throw PatchException("only $calls provider calls found")
     }
 }

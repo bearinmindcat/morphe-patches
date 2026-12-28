@@ -1,11 +1,13 @@
 package org.ungoogled.samsungphone;
 
+import android.content.ContentProviderClient;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteException;
 import android.net.Uri;
 import android.os.CancellationSignal;
+import android.os.RemoteException;
 import android.util.Log;
 
 import java.util.ArrayList;
@@ -257,6 +259,7 @@ public final class ProviderCalls {
 
     public static Cursor query(ContentResolver r, Uri uri, String[] projection, String selection, String[] args, String sort,
                                CancellationSignal signal) {
+        if (Dialpad.handles(uri)) return Dialpad.search(r::query, uri, projection);
         if (!telephony(uri)) return r.query(uri, projection, selection, args, sort, signal);
         uri = map(uri);
         Set<String> missing = missing(uri);
@@ -300,6 +303,49 @@ public final class ProviderCalls {
                 }
                 Log.w(TAG, "provider query refused: " + uri + ": " + e.getMessage());
                 if (Log.isLoggable(TAG, Log.VERBOSE)) Log.v(TAG, "  where " + rewrite(selection, missing, log) + " order " + rewrite(sort, missing, log));
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Samsung Phone's dialpad T9/number search and speed dial acquire a {@link ContentProviderClient} for contacts
+     * and query it directly instead of going through the {@link ContentResolver}: the same Samsung-only paths
+     * (see Dialpad) and the same "sec_primary_name_initial"-style missing columns (see the retry above) show up
+     * here too, so this mirrors that method rather than letting these calls reach Android's real provider unfiltered.
+     */
+    public static Cursor query(ContentProviderClient c, Uri uri, String[] projection, String selection, String[] args, String sort) {
+        return query(c, uri, projection, selection, args, sort, null);
+    }
+
+    public static Cursor query(ContentProviderClient c, Uri uri, String[] projection, String selection, String[] args, String sort,
+                               CancellationSignal signal) {
+        if (Dialpad.handles(uri)) return Dialpad.search(c::query, uri, projection);
+        if (!telephony(uri)) {
+            try {
+                return c.query(uri, projection, selection, args, sort, signal);
+            } catch (RemoteException e) {
+                Log.w(TAG, "provider client query failed: " + uri + ": " + e);
+                return null;
+            }
+        }
+        uri = map(uri);
+        Set<String> missing = missing(uri);
+        for (int attempt = 0; attempt < 64; attempt++) {
+            try {
+                Cursor cursor = c.query(uri, keep(projection, missing), rewrite(selection, missing, false), args, rewrite(sort, missing, false), signal);
+                return shape(cursor, projection);
+            } catch (RemoteException e) {
+                Log.w(TAG, "provider client query failed: " + uri + ": " + e);
+                return null;
+            } catch (SQLiteException | IllegalArgumentException | IllegalStateException | UnsupportedOperationException | SecurityException e) {
+                String column = unknownColumn(e);
+                if (column != null && missing.add(column)) {
+                    learnt(uri, column);
+                    continue;
+                }
+                Log.w(TAG, "provider client query refused: " + uri + ": " + e.getMessage());
                 return null;
             }
         }
