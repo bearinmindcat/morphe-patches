@@ -1,3 +1,19 @@
+## [2.11.0](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.9...v2.11.0) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* gmail blocks tracking pixels when showing pictures; issue [#315](https://github.com/bearinmindcat/morphe-patches/issues/315) ([b203123](https://github.com/bearinmindcat/morphe-patches/commit/b2031239a67c589fdd00614350a11c0fdc37421b))
+* samsung messages' contacts tab lists your contacts off one ui; issue [#340](https://github.com/bearinmindcat/morphe-patches/issues/340) ([e0c3295](https://github.com/bearinmindcat/morphe-patches/commit/e0c32959debb127d0ab52b0744485eb0a878378a))
+* samsung phone's dialpad suggests contacts by name and number off one ui; issue [#341](https://github.com/bearinmindcat/morphe-patches/issues/341) ([d10fca3](https://github.com/bearinmindcat/morphe-patches/commit/d10fca3cfc84fd4b539b3321cfd9889100af8259))
+* tiktok can be renamed on the home screen ([3343ef3](https://github.com/bearinmindcat/morphe-patches/commit/3343ef37b73159fed678bed1fce80dee8638efac))
+* tiktok can install beside the store app under its own package name ([64791f7](https://github.com/bearinmindcat/morphe-patches/commit/64791f719af9d080b4e038b786d166359beff4b2))
+* tiktok can use a custom launcher icon ([ee00941](https://github.com/bearinmindcat/morphe-patches/commit/ee009413381d8c89bcdc373b5799e496f6c78893))
+* waze's average speed zone alert uses your alert distance; issue [#339](https://github.com/bearinmindcat/morphe-patches/issues/339) ([76ecf92](https://github.com/bearinmindcat/morphe-patches/commit/76ecf923e36bb2345350fbb7846aee316e1ccfba))
+
+### ✨ New Features
+
+* tiktok can show the For You feed as a grid (tap a video to play it, Load more for another page) ([f117f66](https://github.com/bearinmindcat/morphe-patches/commit/f117f66ea2e0e035cf341b33de0479363f1eec95))
+
 ## [2.10.9](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.8...v2.10.9) (2026-12-28)
 
 ### 🐛 Bug Fixes

@@ -14,7 +14,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v2.10.9](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.9)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;312 patches total
+> **[v2.11.0](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.11.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;317 patches total
 <details>
 <summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;40 patches</summary>
 <br>
@@ -95,7 +95,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary><img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;•&nbsp;&nbsp;16 patches</summary>
+<summary><img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;•&nbsp;&nbsp;17 patches</summary>
 <br>
 
 **Supported version(s):** 2026.11.02.1012472355.Release
@@ -105,6 +105,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Add microG-RE support](#add-microg-re-support) | Builds microG Gmail, a separate app next to the built-in Gmail that signs in through microG-RE. Not for root installs. | • Keep Gmail's icon and name<br>• Package name<br>• Background sync (minutes) |
 | [Black theme](#black-theme) | Pure black dark mode. |  |
 | [Block remote images](#block-remote-images) | Loads images in mail only when you tap Show pictures, so tracking pixels don't fire when you open it. |  |
+| [Block tracking pixels](#block-tracking-pixels) | Drops tiny or hidden images and known tracker hosts once pictures are shown, not normal images. |  |
 | [Change app name](#change-app-name) | Renames Gmail on the home screen. | • App name |
 | [Extra compact list](#extra-compact-list) | A list-density switch in Settings (off by default) that tightens the conversation list further than Gmail's own Compact. | • Square sender pictures |
 | [Hide AI](#hide-ai) | Hides Gemini, Help me write, Polish, summaries, the AI inbox and Gemini replies. |  |
@@ -204,6 +205,21 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Hide ads](#hide-ads) | Removes sponsored results from search, the map, business pages and the home feed. |  |
 | [Remove rating and update prompts](#remove-rating-and-update-prompts) | No "rate Yelp" or "update available" prompts. |  |
 | [Remove telemetry](#remove-telemetry) | No analytics, attribution, crash reports or advertising ID. |  |
+
+</details>
+
+<details>
+<summary><img src="docs/icons/tiktok.png" width="20" height="20" align="top"> TikTok&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/tiktok.png" width="20" height="20" align="top"> TikTok&nbsp;&nbsp;•&nbsp;&nbsp;4 patches</summary>
+<br>
+
+**Supported version(s):** 48.3.3
+
+| Patch | Description | Options |
+|----------|----------------|-----------|
+| [Change app icon](#change-app-icon) | Replaces the launcher icon with your own image. | • Your own image<br>• Background<br>• Fill the whole icon |
+| [Change app name](#change-app-name) | Renames TikTok on the home screen. | • App name |
+| [Change package name](#change-package-name) | Installs alongside the store TikTok under its own package name. | • Package name |
+| [For You grid](#for-you-grid) | A grid of the videos your For You feed already has, with a Load more button for another page. Off by default. | • Open the grid when TikTok starts |
 
 </details>
 

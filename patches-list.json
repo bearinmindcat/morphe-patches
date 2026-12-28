@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "2.10.9",
+  "version": "2.11.0",
   "patches": [
     {
       "name": "120 Hz",
@@ -1478,6 +1478,35 @@
       "options": []
     },
     {
+      "name": "Block tracking pixels",
+      "description": "Drops tiny or hidden images and known tracker hosts once pictures are shown, not normal images.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.gm",
+          "name": "Gmail",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "2026.11.02.1012472355.Release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Blue pin",
       "description": "Chromium-coloured flat map pin on every in-app product logo and the search bar's leading icon.",
       "default": true,
@@ -1632,6 +1661,61 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "Change app icon",
+      "description": "Replaces the launcher icon with your own image.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.zhiliaoapp.musically",
+          "name": "TikTok",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FE2C55",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "48.3.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "image",
+          "title": "Your own image",
+          "description": "Path to a square PNG, JPG or WebP.",
+          "required": false,
+          "type": "kotlin.String",
+          "default": null,
+          "values": null
+        },
+        {
+          "key": "background",
+          "title": "Background",
+          "description": "Colour behind the image.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "#000000",
+          "values": null
+        },
+        {
+          "key": "fill",
+          "title": "Fill the whole icon",
+          "description": "The image covers the icon edge to edge instead of sitting inside it.",
+          "required": true,
+          "type": "kotlin.Boolean",
+          "default": false,
+          "values": null
+        }
+      ]
     },
     {
       "name": "Change app name",
@@ -1826,6 +1910,43 @@
           "required": true,
           "type": "kotlin.String",
           "default": "Private Keyboard",
+          "values": null
+        }
+      ]
+    },
+    {
+      "name": "Change app name",
+      "description": "Renames TikTok on the home screen.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.zhiliaoapp.musically",
+          "name": "TikTok",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FE2C55",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "48.3.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "appName",
+          "title": "App name",
+          "description": "Shown on the home screen and in App info.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "TikTok+",
           "values": null
         }
       ]
@@ -3336,6 +3457,45 @@
           "required": true,
           "type": "kotlin.String",
           "default": "org.ungoogled.wonderland",
+          "values": null
+        }
+      ]
+    },
+    {
+      "name": "Change package name",
+      "description": "Installs alongside the store TikTok under its own package name.",
+      "default": false,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.zhiliaoapp.musically",
+          "name": "TikTok",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FE2C55",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "48.3.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "packageName",
+          "title": "Package name",
+          "description": "Must be a valid Android package name.",
+          "required": true,
+          "type": "kotlin.String",
+          "default": "org.ungoogled.tiktok",
           "values": null
         }
       ]
@@ -7000,6 +7160,43 @@
         }
       ],
       "options": []
+    },
+    {
+      "name": "For You grid",
+      "description": "A grid of the videos your For You feed already has, with a Load more button for another page. Off by default.",
+      "default": false,
+      "category": null,
+      "dependencies": [],
+      "compatiblePackages": [
+        {
+          "packageName": "com.zhiliaoapp.musically",
+          "name": "TikTok",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#FE2C55",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "48.3.3",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "key": "openOnStart",
+          "title": "Open the grid when TikTok starts",
+          "description": "Shows the For You grid as soon as the feed has its first page, instead of waiting for a tap on the Grid button.",
+          "required": false,
+          "type": "kotlin.Boolean",
+          "default": false,
+          "values": null
+        }
+      ]
     },
     {
       "name": "Frosted glass",
