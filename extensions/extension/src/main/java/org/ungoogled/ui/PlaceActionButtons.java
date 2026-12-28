@@ -65,9 +65,13 @@ final class PlaceActionButtons {
                 row.setTag(INNER_TAG);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
-                int padH = horizontalOffset(clickable, stack);
-                int maxDefault = dp(activity, 48);
-                if (padH <= 0 || padH > maxDefault) padH = dp(activity, 14);
+                int padH = stack.getPaddingLeft();
+                if (padH <= 0 || padH > dp(activity, 32)) {
+                    int offset = horizontalOffset(clickable, stack);
+                    int maxOffset = Math.max(dp(activity, 32), stack.getWidth() / 5);
+                    if (offset > 0 && offset <= maxOffset) padH = offset;
+                    else padH = dp(activity, 14);
+                }
                 row.setPadding(padH, 0, padH, 0);
 
                 scroller.addView(row, new ViewGroup.LayoutParams(
@@ -95,8 +99,10 @@ final class PlaceActionButtons {
             View button = buildButton(activity, label, clickable, text, description, fallbackIcon, click);
             if (button == null) return;
             button.setTag(buttonTag);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams lp = button.getLayoutParams() instanceof LinearLayout.LayoutParams
+                    ? (LinearLayout.LayoutParams) button.getLayoutParams()
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
             lp.setMarginEnd(dp(activity, 8));
             row.addView(button, lp);
         } catch (Throwable t) {
@@ -134,19 +140,33 @@ final class PlaceActionButtons {
         Drawable icon = null;
         int iconSize = 0;
         int iconGap = dp(activity, 8);
-        Drawable[] relative = label.getCompoundDrawablesRelative();
-        Drawable compound = relative != null && relative.length > 0 ? relative[0] : null;
-        if (compound == null) {
-            Drawable[] absolute = label.getCompoundDrawables();
-            if (absolute != null && absolute.length > 0) compound = absolute[0];
+        Drawable chipIcon = findChipIcon(label);
+        if (chipIcon == null) chipIcon = findChipIcon(clickable);
+        if (chipIcon != null) {
+            icon = copyDrawable(chipIcon, activity);
+            int chipSize = chipIconSize(label, clickable);
+            if (chipSize > 0) iconSize = chipSize;
+            else {
+                int w = chipIcon.getIntrinsicWidth();
+                int h = chipIcon.getIntrinsicHeight();
+                if (w > 0 && h > 0) iconSize = Math.max(w, h);
+            }
         }
-        if (compound != null) {
-            icon = copyDrawable(compound, activity);
-            Rect bounds = compound.getBounds();
-            int w = bounds.width() > 0 ? bounds.width() : compound.getIntrinsicWidth();
-            int h = bounds.height() > 0 ? bounds.height() : compound.getIntrinsicHeight();
-            if (w > 0 && h > 0) iconSize = Math.max(w, h);
-            if (label.getCompoundDrawablePadding() > 0) iconGap = label.getCompoundDrawablePadding();
+        if (icon == null) {
+            Drawable[] relative = label.getCompoundDrawablesRelative();
+            Drawable compound = relative != null && relative.length > 0 ? relative[0] : null;
+            if (compound == null) {
+                Drawable[] absolute = label.getCompoundDrawables();
+                if (absolute != null && absolute.length > 0) compound = absolute[0];
+            }
+            if (compound != null) {
+                icon = copyDrawable(compound, activity);
+                Rect bounds = compound.getBounds();
+                int w = bounds.width() > 0 ? bounds.width() : compound.getIntrinsicWidth();
+                int h = bounds.height() > 0 ? bounds.height() : compound.getIntrinsicHeight();
+                if (w > 0 && h > 0) iconSize = Math.max(w, h);
+                if (label.getCompoundDrawablePadding() > 0) iconGap = label.getCompoundDrawablePadding();
+            }
         }
         if (icon == null) {
             ImageView originalIcon = findIconView(clickable, label);
@@ -166,11 +186,13 @@ final class PlaceActionButtons {
         }
         if (icon == null && fallbackIcon != null) icon = copyDrawable(fallbackIcon, activity);
         if (icon == null) {
-            // No icon available: keep a zero-width placeholder out and just show the label.
+            // No icon available: just show the label.
             iconSize = 0;
         }
-        if (icon != null && iconSize <= 0) iconSize = dp(activity, 22);
-        if (icon != null && iconSize > dp(activity, 32)) iconSize = dp(activity, 24);
+        int approxIcon = Math.round(label.getTextSize() * 1.15f);
+        if (icon != null && iconSize <= 0) iconSize = approxIcon > 0 ? approxIcon : dp(activity, 20);
+        if (icon != null && iconSize > dp(activity, 30)) iconSize = Math.round(label.getTextSize() * 1.2f);
+        if (icon != null && iconSize <= 0) iconSize = dp(activity, 20);
 
         int height = clickable.getHeight();
         if (height <= 0) height = label.getHeight();
@@ -196,7 +218,11 @@ final class PlaceActionButtons {
         if (padRight <= 0) padRight = dp(activity, 14);
         if (padTop < 0) padTop = 0;
         if (padBottom < 0) padBottom = 0;
-        if (height <= 0 && padTop == 0 && padBottom == 0) {
+        if (height > 0) {
+            // Match the original button height exactly; vertical gravity centers the content.
+            padTop = 0;
+            padBottom = 0;
+        } else if (padTop == 0 && padBottom == 0) {
             padTop = dp(activity, 10);
             padBottom = dp(activity, 10);
         }
@@ -206,7 +232,10 @@ final class PlaceActionButtons {
         button.setGravity(Gravity.CENTER_VERTICAL);
         if (backgroundCopy != null) button.setBackground(backgroundCopy);
         button.setPadding(padLeft, padTop, padRight, padBottom);
-        button.setMinimumHeight(height > 0 ? height : dp(activity, 48));
+        button.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                height > 0 ? height : ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (height <= 0) button.setMinimumHeight(dp(activity, 48));
         button.setClickable(true);
         button.setFocusable(true);
 
@@ -262,6 +291,32 @@ final class PlaceActionButtons {
         return null;
     }
 
+    /** Material Chip stores its icon in the ChipDrawable, not as a compound drawable. */
+    private static Drawable findChipIcon(View view) {
+        if (view == null) return null;
+        try {
+            java.lang.reflect.Method method = view.getClass().getMethod("getChipIcon");
+            Object value = method.invoke(view);
+            if (value instanceof Drawable) return (Drawable) value;
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    private static int chipIconSize(View first, View second) {
+        for (View view : new View[]{first, second}) {
+            if (view == null) continue;
+            try {
+                java.lang.reflect.Method method = view.getClass().getMethod("getChipIconSize");
+                Object value = method.invoke(view);
+                if (value instanceof Number) {
+                    int size = ((Number) value).intValue();
+                    if (size > 0) return size;
+                }
+            } catch (Throwable ignored) {}
+        }
+        return 0;
+    }
+
     private static Drawable copyDrawable(Drawable drawable, Activity activity) {
         if (drawable == null) return null;
         Drawable.ConstantState state = drawable.getConstantState();
@@ -296,12 +351,15 @@ final class PlaceActionButtons {
 
     private static View[] flowAnchor(View from) {
         View node = from;
-        for (int hops = 0; hops < 10; hops++) {
+        int screenWidth = from.getResources().getDisplayMetrics().widthPixels;
+        for (int hops = 0; hops < 14; hops++) {
             ViewParent parent = node.getParent();
             if (!(parent instanceof ViewGroup)) return null;
             ViewGroup group = (ViewGroup) parent;
             if (group instanceof LinearLayout && ((LinearLayout) group).getOrientation() == LinearLayout.VERTICAL) {
-                return new View[] {node, group};
+                // The action row is built from per-button vertical columns; only the place sheet's
+                // real content stack spans most of the screen. Skip narrow column wrappers.
+                if (group.getWidth() >= screenWidth * 2 / 3) return new View[] {node, group};
             }
             node = group;
         }

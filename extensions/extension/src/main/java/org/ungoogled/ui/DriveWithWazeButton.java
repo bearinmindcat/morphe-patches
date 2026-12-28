@@ -131,7 +131,7 @@ public final class DriveWithWazeButton {
             handledIdentity = query;
             Drawable fallbackIcon = null;
             try {
-                fallbackIcon = a.getPackageManager().getApplicationIcon(WAZE_PACKAGE);
+                fallbackIcon = a.getDrawable(android.R.drawable.ic_menu_directions);
             } catch (Throwable ignored) {}
             for (TextView button : buttons) {
                 if (labeledAncestor(button) == null) continue;

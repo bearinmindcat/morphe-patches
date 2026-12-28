@@ -168,7 +168,7 @@ public final class WhatsAppButton {
             handledIdentity = identity;
             Drawable fallbackIcon = null;
             try {
-                fallbackIcon = a.getPackageManager().getApplicationIcon(pkg);
+                fallbackIcon = a.getDrawable(android.R.drawable.sym_action_chat);
             } catch (Throwable ignored) {}
             for (TextView call : calls) {
                 if (labeledAncestor(call) == null) continue;
