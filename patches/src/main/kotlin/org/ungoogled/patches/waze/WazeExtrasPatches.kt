@@ -252,8 +252,14 @@ val wazeAlertDistancesPatch = bytecodePatch(
         freeways?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_ENFORCEMENT_ALERTS_DISTANCE_FREEWAY", it) }
         // Issue #157: "Reduced speed ahead" (speed limit decrease alerts) and average speed zones (enforcement zones
         // of Waze's insights) have distances of their own, apart from the camera distance above.
-        speedDecrease?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_SPEED_LIMIT_DECREASE_ALERT_DISTANCE_METERS", it) }
-        averageSpeedZones?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_INSIGHTS_INFRA_ENFORCEMENT_ZONE_APPROACH_DISTANCE", it) }
+        // Issue #339: this used to keep CONFIG_VALUE_INSIGHTS_INFRA_ENFORCEMENT_ZONE_APPROACH_DISTANCE (compile
+        // default 200, per lambda$static$1614 in ConfigValues) -- that id has no Java reader anywhere but a debug
+        // config dump (com.waze.config.cw's diagnostic list), so it never did anything. The real gate is
+        // com.waze.ao.b.n.i(): a segment insight (com.waze.ao.a.a.e, which average-speed/"enforcement" zones are)
+        // only leaves its "detected but held off" state once its remaining distance is <= the approaching distance
+        // read by com.waze.main_screen.j.b.a() -- CONFIG_VALUE_INSIGHTS_INFRA_SEGMENT_APPROACHING_DISTANCE_METERS
+        // (compile default 600, lambda$static$1585 -- the exact number the zone alert always stayed at).
+        averageSpeedZones?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_INSIGHTS_INFRA_SEGMENT_APPROACHING_DISTANCE_METERS", it) }
         // Waze's server turns this on (issue #157): then an alert comes only as far ahead as the car drives in
         // 22 s (30 s for police; at least 200 m), so longer distances never showed. Off, the distances hold.
         keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_MAX_TRIGGER_TIME_ENABLED", false)
