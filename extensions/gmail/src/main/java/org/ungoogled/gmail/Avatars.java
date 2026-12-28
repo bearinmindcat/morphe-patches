@@ -38,4 +38,10 @@ public final class Avatars {
         if (hidden) return;
         canvas.drawCircle(cx, cy, radius, paint);
     }
+
+    /** "Square sender pictures" and "Hide sender pictures" both selected: hides when on, else draws the square. */
+    public static void drawSquareOrHide(Canvas canvas, float cx, float cy, float radius, Paint paint) {
+        if (hidden) return;
+        drawCircle(canvas, cx, cy, radius, paint);
+    }
 }

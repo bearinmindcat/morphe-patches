@@ -1,7 +1,6 @@
 package org.ungoogled.patches.gmail
 
 import app.morphe.patcher.Fingerprint
-import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.patch.BytecodePatch
 import app.morphe.patcher.patch.PatchException
@@ -10,10 +9,8 @@ import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.resourcePatch
 import app.morphe.patcher.string
-import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.formats.Instruction35c
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import org.ungoogled.patches.gmail.GmailConstants.COMPATIBILITY_GMAIL
@@ -204,58 +201,22 @@ private val gmailActivityContextHookPatch: BytecodePatch = bytecodePatch(
     }
 }
 
-/** Gmail's sender picture drawable in the conversation list (photos, letter tiles, their outline) draws circles. */
-private const val CANVAS = "Landroid/graphics/Canvas;"
-private const val DRAW_CIRCLE = "drawCircle"
-
+/**
+ * Routes the sender picture drawable's circles through Avatars.drawCircle, composing with "Hide sender
+ * pictures" if that one is also selected and has already run (issue #295: the class search and the rewrite,
+ * in GmailAvatarDrawable.kt, are shared with and tolerant of that sibling patch, whichever of the two runs
+ * second).
+ */
 private val gmailSquareAvatarsPatch: BytecodePatch = bytecodePatch {
     extendWith(GMAIL_EXTENSION)
 
     execute {
         if (gmailExtraCompactListPatch.options["squareAvatars"]?.value != true) return@execute
-        // The abstract drawable every sender picture extends: a static (Canvas, Rect, Paint) helper draws the circle,
-        // and the picture itself is painted through a BitmapShader.
-        val candidates = mutableListOf<String>()
-        classDefForEach { c ->
-            if (c.superclass != "Landroid/graphics/drawable/Drawable;" || AccessFlags.ABSTRACT.isSet(c.accessFlags).not()) return@classDefForEach
-            val helper = c.methods.any { m ->
-                AccessFlags.STATIC.isSet(m.accessFlags) && m.returnType == "V" &&
-                    m.parameterTypes.map(CharSequence::toString) == listOf(CANVAS, "Landroid/graphics/Rect;", "Landroid/graphics/Paint;") &&
-                    m.implementation?.instructions?.any { isDrawCircle(it) } == true
-            }
-            val shader = c.methods.any { m ->
-                m.implementation?.instructions?.any { insn ->
-                    insn.opcode == Opcode.NEW_INSTANCE && ((insn as ReferenceInstruction).reference.toString() == "Landroid/graphics/BitmapShader;")
-                } == true
-            }
-            if (helper && shader) candidates += c.type
-        }
-        val type = candidates.singleOrNull() ?: throw PatchException("sender picture drawable: expected one, found ${candidates.size}")
-        var replaced = 0
-        for (method in mutableClassDefBy(type).methods) {
-            val code = method.implementation?.instructions?.toList() ?: continue
-            for ((index, insn) in code.withIndex()) {
-                if (!isDrawCircle(insn)) continue
-                val target = "Lorg/ungoogled/gmail/Avatars;->drawCircle(${CANVAS}FFFLandroid/graphics/Paint;)V"
-                val smali = if (insn is RegisterRangeInstruction) {
-                    "invoke-static/range { v${insn.startRegister} .. v${insn.startRegister + 4} }, $target"
-                } else {
-                    val call = insn as Instruction35c
-                    "invoke-static { v${call.registerC}, v${call.registerD}, v${call.registerE}, v${call.registerF}, v${call.registerG} }, $target"
-                }
-                method.replaceInstruction(index, smali)
-                replaced++
-            }
-        }
+        val type = findAvatarDrawableType()
+        val replaced = rewriteAvatarDrawCalls(type, target = "drawCircle", composeWith = mapOf("drawCircleOrHide" to "drawSquareOrHide"))
         // The picture or letter tile, and the outline around it.
         if (replaced != 2) throw PatchException("sender picture drawable: expected 2 circles, found $replaced")
     }
-}
-
-private fun isDrawCircle(insn: com.android.tools.smali.dexlib2.iface.instruction.Instruction): Boolean {
-    if (insn.opcode != Opcode.INVOKE_VIRTUAL && insn.opcode != Opcode.INVOKE_VIRTUAL_RANGE) return false
-    val ref = (insn as ReferenceInstruction).reference as? MethodReference ?: return false
-    return ref.definingClass == CANVAS && ref.name == DRAW_CIRCLE && ref.parameterTypes.map(CharSequence::toString) == listOf("F", "F", "F", "Landroid/graphics/Paint;")
 }
 
 @Suppress("unused")
