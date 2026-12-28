@@ -9,9 +9,9 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 
 private const val STOCK_PACKAGE = "com.google.android.apps.maps"
-private const val UNGOOGLED_PACKAGE = "org.ungoogled.android.apps.maps"
-/** microG Maps' own, so it installs beside Ungoogled Maps. */
-private const val MICROG_PACKAGE = "org.ungoogled.android.apps.maps.microg"
+private const val UNGOOGLED_PACKAGE = "org.umaps.android.apps.maps"
+/** microG Maps' own, so it installs beside umaps. */
+private const val MICROG_PACKAGE = "org.umaps.android.apps.maps.microg"
 
 /** `old` itself, or `old` followed by one of [separators], moved under `new`; anything else is not ours. */
 private fun moved(value: String, old: String, new: String, separators: String = "."): String? = when {

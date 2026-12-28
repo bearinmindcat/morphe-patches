@@ -17,8 +17,8 @@ import org.w3c.dom.Element
  */
 private const val STOCK_LABEL = "@string/MAPS_APP_NAME"
 private const val NEW_LABEL = "@string/ungoogled_app_name"
-private const val UNGOOGLED_NAME = "Ungoogled Maps"
-private const val MICROG_NAME = "microG Maps"
+private const val UNGOOGLED_NAME = "umaps"
+private const val MICROG_NAME = "umaps microG"
 
 @Suppress("unused")
 val changeAppNamePatch = resourcePatch(
