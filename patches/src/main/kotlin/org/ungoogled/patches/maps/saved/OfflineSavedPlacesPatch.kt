@@ -294,6 +294,9 @@ internal val localSavedPlacesPatch = bytecodePatch(
         // ---- 1b. Quick save (Save's other route, behind a Maps flag): the same list picker ----
         //      Its method, on an R8-merged class: `b(place)` -- if the place or its position is null, a no-arg
         //      fallback; otherwise a Runnable(this, place, n) that is run once an account is picked.
+        //      26.49 moved/merged the quick-save route out of this shape; the normal Save route above
+        //      still saves to Local saved.
+        if (packageMetadata.versionName != "26.49.01.1032234246") {
         val quickRef = run {
             val found = mutableListOf<Pair<String, String>>()
             classDefForEach { c ->
@@ -341,6 +344,7 @@ internal val localSavedPlacesPatch = bytecodePatch(
             """,
             ExternalLabel("maps_quick_save", quick.implementation!!.instructions.first()),
         )
+        }
 
         // ---- 2. The Save button says "Saved" for places saved here ------------------------
         //         (and a saved place from a Google Takeout list, which has no position, takes Maps')
@@ -902,7 +906,14 @@ private fun BytecodePatchContext.savedOnMap(featureType: String, positionType: S
         source(i, (cast as OneRegisterInstruction).registerA)
             ?.takeIf { it.opcode == Opcode.IGET_OBJECT }
             ?.let { (it.ref() as FieldReference).takeIf { f -> f.definingClass == builderType } }
-    } ?: throw PatchException("$builderType's alias field not found")
+    }
+        // 26.47+ types the builder's alias field with the enum itself, so the
+        // value needs no CHECK_CAST on its way into the item constructor.
+        ?: buildCode.firstNotNullOfOrNull { insn ->
+            if (insn.opcode != Opcode.IGET_OBJECT) return@firstNotNullOfOrNull null
+            (insn.ref() as FieldReference).takeIf { f -> f.definingClass == builderType && f.type == aliasType }
+        }
+        ?: throw PatchException("$builderType's alias field not found")
 
     // A saved list, as Maps describes it to the generator: (id, kind, 4, name, 4 flags, time, -, 4 strings, flag, list).
     class ListInfo(val type: String, val kind: String, val descriptor: String)
@@ -1120,6 +1131,8 @@ private fun BytecodePatchContext.savedOnMap(featureType: String, positionType: S
             const-class v1, $aliasType
             invoke-static { v1, v3 }, Ljava/lang/Enum;->valueOf(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
             move-result-object v3
+            # valueOf is typed java.lang.Enum; 26.47+ declares the builder field as the enum itself.
+            check-cast v3, ${aliasField.type}
             iput-object v3, v2, $builderType->${aliasField.name}:${aliasField.type}
             :alias_done
             if-eqz p11, :list_done

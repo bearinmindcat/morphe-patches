@@ -32,6 +32,27 @@ internal object PlayServicesConnectionFingerprint : Fingerprint(
     ),
 )
 
+/** 26.49's connection descriptor: the client's own B()/d()/f() feed the same constructor. */
+internal object PlayServicesConnectionFingerprint2649 : Fingerprint(
+    returnType = "Z",
+    parameters = listOf("I", "Landroid/os/IInterface;", "I"),
+    filters = listOf(
+        methodCall(definingClass = "this", name = "B", returnType = "Ljava/lang/String;"),
+        opcode(Opcode.MOVE_RESULT_OBJECT, MatchAfterImmediately()),
+        methodCall(definingClass = "this", name = "d", returnType = "Ljava/lang/String;", location = MatchAfterImmediately()),
+        opcode(Opcode.MOVE_RESULT_OBJECT, MatchAfterImmediately()),
+        methodCall(definingClass = "this", name = "f", returnType = "Z", location = MatchAfterImmediately()),
+        opcode(Opcode.MOVE_RESULT, MatchAfterImmediately()),
+        methodCall(
+            opcode = Opcode.INVOKE_DIRECT,
+            name = "<init>",
+            parameters = listOf("Ljava/lang/String;", "Ljava/lang/String;", "Z"),
+            location = MatchAfterImmediately(),
+        ),
+    ),
+    custom = { method, _ -> method.definingClass == "Lbfww;" },
+)
+
 /**
  * The heading's choice of source (`Laipl;->o()`, issue #41): true sends Maps' heading -- the blue dot's
  * beam, compass mode, the calibration prompt -- to Play services' fused orientation provider, false keeps

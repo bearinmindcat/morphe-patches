@@ -234,9 +234,12 @@ internal val steerHookPatch = bytecodePatch(
             ?: missing("a point's position")
         val (lat, lng) = LatLngToStringFingerprint.method.code().mapNotNull { i -> i.field()?.takeIf { i.opcode == Opcode.IGET_WIDE } }
             .takeIf { it.size == 2 } ?: missing("a position's latitude and longitude")
+        // 26.47+ gives the pass-through point factory an extra trailing int (mobility/radius argument).
         val viaOf = classDefBy(via).methods.singleOrNull {
-            AccessFlags.STATIC.isSet(it.accessFlags) && it.returnType == via && it.params() == listOf(latLng, "I")
+            AccessFlags.STATIC.isSet(it.accessFlags) && it.returnType == via &&
+                (it.params() == listOf(latLng, "I") || it.params() == listOf(latLng, "I", "I"))
         } ?: missing("the pass-through point factory")
+        val viaExtraInt = viaOf.params().size == 3
 
         // A trip's travel mode: Maps reads it as TravelMode.forNumber(trip.summary().mode).
         val travelMode = run {
@@ -302,10 +305,17 @@ internal val steerHookPatch = bytecodePatch(
         )
         replace(
             "via", listOf("D", "D", "I"), "Ljava/lang/Object;", 7,
-            """
+            if (viaExtraInt) """
                 new-instance v0, $latLng
                 invoke-direct { v0, p0, p1, p2, p3 }, $latLng-><init>(DD)V
-                invoke-static { v0, p4 }, $via->${viaOf.name}($latLng I)$via
+                const/16 v1, 0xc8
+                invoke-static { v0, p4, v1 }, $via->${viaOf.name}(${latLng}II)$via
+                move-result-object v0
+                return-object v0
+            """ else """
+                new-instance v0, $latLng
+                invoke-direct { v0, p0, p1, p2, p3 }, $latLng-><init>(DD)V
+                invoke-static { v0, p4 }, $via->${viaOf.name}(${latLng}I)$via
                 move-result-object v0
                 return-object v0
             """,

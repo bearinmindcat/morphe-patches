@@ -66,6 +66,12 @@ public final class ReviewCounts {
         return count == null ? rating : new SpannableStringBuilder(rating).append(' ').append(count);
     }
 
+    /** Plain-string form for proto-backed callouts whose rating text field is a String. */
+    public static String ratingText(String rating, Object result) {
+        String count = rating == null || rating.length() == 0 ? null : count(result);
+        return count == null ? rating : rating + " " + count;
+    }
+
     /** A tapped result's card: its line is the rating ("4.2" and stars) only for a rated result. */
     public static CharSequence card(CharSequence line, Object result) {
         try {

@@ -641,6 +641,11 @@ public final class PlayingMedia {
         }
     }
 
+    /** Primitive-boolean form of {@link #loading}, for Maps builds whose panel getter returns a plain boolean. */
+    public static boolean loadingPrimitive(Object panel) {
+        return Boolean.TRUE.equals(loading(panel));
+    }
+
     /** The instance field of that name (and type, when given): obfuscated classes may reuse a name across types. */
     private static Field declared(Class<?> c, String name, Class<?> type) throws NoSuchFieldException {
         for (Class<?> k = c; k != null; k = k.getSuperclass()) {

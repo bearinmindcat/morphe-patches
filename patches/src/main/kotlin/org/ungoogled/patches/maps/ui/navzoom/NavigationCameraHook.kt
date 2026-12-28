@@ -1,7 +1,10 @@
 package org.ungoogled.patches.maps.ui.navzoom
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation.MatchAfterImmediately
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.opcode
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.string
@@ -21,6 +24,24 @@ import org.ungoogled.patches.maps.ui.sharedExtensionPatch
 private object NavCameraUpdateFingerprint : Fingerprint(
     returnType = "Lj\$/util/Optional;",
     filters = listOf(string("NavigationCameraControllerImpl.updateSharedCameraMode")),
+)
+
+/** 26.49 moved the controller to bmvk and re-targets a cgay. */
+private object NavCameraUpdateFingerprint2649 : Fingerprint(
+    returnType = "Lcgay;",
+    filters = listOf(
+        string("NavigationCameraControllerImpl.updateSharedCameraMode"),
+        methodCall(opcode = Opcode.INVOKE_VIRTUAL, returnType = "Lcgay;", parameters = listOf("Lcgbw;", "Lbmpj;", "Z")),
+        opcode(Opcode.MOVE_RESULT_OBJECT, MatchAfterImmediately()),
+    ),
+    custom = { method, _ -> method.definingClass == "Lbmvk;" },
+)
+
+private object NavCameraTeardownFingerprint2649 : Fingerprint(
+    classFingerprint = NavCameraUpdateFingerprint2649,
+    name = "g",
+    returnType = "V",
+    parameters = emptyList(),
 )
 
 private fun MethodReference.isRetarget() =
@@ -43,6 +64,15 @@ internal val navigationCameraHookPatch = bytecodePatch(
     dependsOn(sharedExtensionPatch)
 
     execute {
+        if (packageMetadata.versionName == "26.49.01.1032234246") {
+            val update = NavCameraUpdateFingerprint2649
+            val teardown = NavCameraTeardownFingerprint2649
+            val afterRetarget = update.instructionMatches.last().index + 1
+            update.method.addInstruction(afterRetarget, "invoke-static {}, $SHAPES->navReassert()V")
+            update.method.addInstruction(0, "invoke-static/range { p0 .. p0 }, $SHAPES->navCam(Ljava/lang/Object;)V")
+            teardown.method.addInstruction(0, "invoke-static {}, $SHAPES->navEnded()V")
+            return@execute
+        }
         val update = NavCameraUpdateFingerprint.method
         val instructions = update.implementation!!.instructions
         val retargets = instructions.withIndex().filter { (i, insn) ->

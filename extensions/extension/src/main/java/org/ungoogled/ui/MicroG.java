@@ -17,15 +17,13 @@ import android.os.Bundle;
  * every Play services name in Maps' code and manifest at microG's package, and the
  * manifest tells microG which app to vouch for (the stock package and certificate).
  *
- * Two microG apps are in use: ReVanced GmsCore answers Google's own service actions,
- * MicroG-RE renamed some of them under its own basePackageName -- the location service
- * among them -- so that one is picked at runtime. MicroG-RE 8.0.0-dev.1 renamed that
- * basePackageName from "app.revanced" to "app.morphe" (issue #324; both ship and are in
- * real use), so the installed vendor is picked at runtime too, app.morphe preferred.
+ * Official Morphe MicroG (MicroG-RE 8+, https://github.com/MorpheApp/MicroG-RE) uses
+ * basePackageName "app.morphe" and renamed some service actions under its own vendor
+ * name -- the location service among them -- so those are resolved at runtime.
  */
 public final class MicroG {
-    /** basePackageName values microG-RE has shipped under, preferred (newest) first. */
-    private static final String[] VENDORS = {"app.morphe", "app.revanced"};
+    /** Official Morphe MicroG basePackageName. */
+    private static final String[] VENDORS = {"app.morphe"};
     static final String GOOGLE_LOCATION_ACTION = "com.google.android.location.internal.GoogleLocationManagerService.START";
     /** The suffix every vendor's renamed location action shares with Google's own, after "com.google". */
     private static final String LOCATION_ACTION_SUFFIX = GOOGLE_LOCATION_ACTION.substring("com.google".length());
@@ -35,7 +33,7 @@ public final class MicroG {
     private static final String DOWNLOAD = "https://github.com/MorpheApp/MicroG-RE/releases";
 
     private static boolean tracked, asked;
-    private static volatile String vendor;   // "app.morphe" or "app.revanced"; decided once a Context exists
+    private static volatile String vendor;   // "app.morphe"; decided once a Context exists
 
     private MicroG() {}
 
@@ -61,7 +59,7 @@ public final class MicroG {
         return VENDORS[0];
     }
 
-    /** The installed microG-RE's package: app.morphe.android.gms or app.revanced.android.gms. */
+    /** The installed MicroG-RE's package: app.morphe.android.gms. */
     static String packageName() {
         return vendor() + ".android.gms";
     }
@@ -195,6 +193,8 @@ public final class MicroG {
             case "com.google.android.c2dm.permission.SEND": return v + ".android.c2dm.permission.SEND";
             case "com.google.android.providers.gsf.permission.READ_GSERVICES": return v + ".android.providers.gsf.permission.READ_GSERVICES";
             case "com.google.android.gms.permission.CAR_SPEED": return pkg + ".permission.CAR_SPEED";
+            case "com.google.android.gms.permission.ACTIVITY_RECOGNITION": return pkg + ".permission.ACTIVITY_RECOGNITION";
+            case "com.google.android.gms.permission.AD_ID": return pkg + ".permission.AD_ID";
             case "com.google.android.c2dm.intent.REGISTER": return v + ".android.c2dm.intent.REGISTER";
             case "com.google.android.c2dm.intent.REGISTRATION": return v + ".android.c2dm.intent.REGISTRATION";
             case "com.google.android.c2dm.intent.UNREGISTER": return v + ".android.c2dm.intent.UNREGISTER";

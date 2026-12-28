@@ -262,20 +262,33 @@ val followPlayingMediaPatch = bytecodePatch(
         val loadingName = cleared.singleOrNull() ?: throw PatchException("media panel's loading flag: found $cleared")
         val loading = mutable(
             classDefBy(panel).methods.singleOrNull { m ->
-                m.returnType == "Ljava/lang/Boolean;" && m.parameterTypes.isEmpty() && m.implementation?.instructions?.any {
-                    it.opcode == Opcode.IGET_BOOLEAN && ((it as ReferenceInstruction).reference as FieldReference).name == loadingName
-                } == true
+                (m.returnType == "Ljava/lang/Boolean;" || m.returnType == "Z") && m.parameterTypes.isEmpty() &&
+                    m.implementation?.instructions?.any {
+                        it.opcode == Opcode.IGET_BOOLEAN && ((it as ReferenceInstruction).reference as FieldReference).name == loadingName
+                    } == true
             } ?: throw PatchException("media panel's loading getter not found"),
         )
         // Its only register holds `this`: the extension reads the flag (and the panel's browser) by name.
-        loading.addInstructions(
-            0,
-            """
-                invoke-static { p0 }, $PLAYING_MEDIA->loading(Ljava/lang/Object;)Ljava/lang/Boolean;
-                move-result-object p0
-                return-object p0
-            """,
-        )
+        // 26.49's panel getter returns the flag as a primitive boolean instead of a boxed Boolean.
+        if (loading.returnType == "Ljava/lang/Boolean;") {
+            loading.addInstructions(
+                0,
+                """
+                    invoke-static { p0 }, $PLAYING_MEDIA->loading(Ljava/lang/Object;)Ljava/lang/Boolean;
+                    move-result-object p0
+                    return-object p0
+                """,
+            )
+        } else {
+            loading.addInstructions(
+                0,
+                """
+                    invoke-static { p0 }, $PLAYING_MEDIA->loadingPrimitive(Ljava/lang/Object;)Z
+                    move-result p0
+                    return p0
+                """,
+            )
+        }
         val loadingNames = listOf(loadingName, panelConnection.name, browserField.name)
 
         // 5. The panel follows its app while connected (issue #78): it connects with the connection's connect method

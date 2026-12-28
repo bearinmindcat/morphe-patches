@@ -111,8 +111,12 @@ public final class DriveWithWazeButton {
      */
     private static boolean insert(View decor, Activity a, String query, String label) {
         try {
+            List<TextView> found = new ArrayList<>();
+            findByText(decor, label, found);
             List<TextView> buttons = new ArrayList<>();
-            findByText(decor, label, buttons);
+            for (TextView button : found) {
+                if (button.isShown() && button.getWindowVisibility() == View.VISIBLE) buttons.add(button);
+            }
             if (buttons.isEmpty()) return false;
             String identity = null;
             for (TextView button : buttons) {
@@ -125,7 +129,17 @@ public final class DriveWithWazeButton {
             if (decor == handledDecor.get() && query.equals(handledIdentity)) return true;   // another bind() already added it
             handledDecor = new WeakReference<>(decor);
             handledIdentity = query;
-            for (TextView button : buttons) addSibling(a, button, query);
+            Drawable fallbackIcon = null;
+            try {
+                fallbackIcon = a.getDrawable(android.R.drawable.ic_menu_directions);
+            } catch (Throwable ignored) {}
+            for (TextView button : buttons) {
+                if (labeledAncestor(button) == null) continue;
+                PlaceActionButtons.add(
+                        a, button, PlaceActionButtons.DRIVE_TAG, "Drive with Waze", "Navigate there with Waze",
+                        fallbackIcon, v -> open(a, query));
+                break;
+            }
             return true;
         } catch (Throwable t) {
             android.util.Log.w("UA", "drive with waze: insert", t);

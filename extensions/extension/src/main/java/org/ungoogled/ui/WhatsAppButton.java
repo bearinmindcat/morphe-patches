@@ -148,8 +148,12 @@ public final class WhatsAppButton {
      */
     private static boolean insert(View decor, Activity a, String number, String pkg, String label) {
         try {
+            List<TextView> found = new ArrayList<>();
+            findByText(decor, label, found);
             List<TextView> calls = new ArrayList<>();
-            findByText(decor, label, calls);
+            for (TextView call : found) {
+                if (call.isShown() && call.getWindowVisibility() == View.VISIBLE) calls.add(call);
+            }
             if (calls.isEmpty()) return false;
             String identity = null;
             for (TextView call : calls) {
@@ -162,7 +166,17 @@ public final class WhatsAppButton {
             if (decor == handledDecor.get() && identity.equals(handledIdentity)) return true;   // another bind() already added it
             handledDecor = new WeakReference<>(decor);
             handledIdentity = identity;
-            for (TextView call : calls) addSibling(a, call, number, pkg);
+            Drawable fallbackIcon = null;
+            try {
+                fallbackIcon = a.getDrawable(android.R.drawable.sym_action_chat);
+            } catch (Throwable ignored) {}
+            for (TextView call : calls) {
+                if (labeledAncestor(call) == null) continue;
+                PlaceActionButtons.add(
+                        a, call, PlaceActionButtons.WHATSAPP_TAG, "WhatsApp", "Message on WhatsApp",
+                        fallbackIcon, v -> open(a, number, pkg));
+                break;
+            }
             return true;
         } catch (Throwable t) {
             android.util.Log.w("UA", "whatsapp button: insert", t);

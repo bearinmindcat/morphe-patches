@@ -32,6 +32,10 @@ public final class OfflinePicker {
     static String windowField() { return "h"; }
     /** Rewritten by the patch: the picker model's Activity field. */
     static String activityField() { return "a"; }
+    /** Rewritten by the patch: the picker model's Download Runnable field. */
+    static String runnableField() { return "f"; }
+    /** Rewritten by the patch: the picker model's size-estimate state field. */
+    static String estimateField() { return "d"; }
 
     /** Picker diagnostics under logcat tag UA; off in release builds. */
     static final boolean TRACE = false;
@@ -126,7 +130,7 @@ public final class OfflinePicker {
     // runnable closes over it.  d() re-runs the size estimate for whatever
     // box is in the model now; r is true only while the picker is on screen.
     private static Object presenter(Object model) throws Exception {
-        Field f = model.getClass().getDeclaredField("f");
+        Field f = model.getClass().getDeclaredField(runnableField());
         f.setAccessible(true);
         Object runnable = f.get(model);
         if (runnable instanceof SplitDownload) runnable = ((SplitDownload) runnable).original;
@@ -178,7 +182,7 @@ public final class OfflinePicker {
     /** 1 x 1 restores Maps' own single download. */
     static void pickerSplit(Object model, int cols, int rows, RectF windowBox, float offX, float offY) {
         try {
-            Field f = model.getClass().getDeclaredField("f");
+            Field f = model.getClass().getDeclaredField(runnableField());
             f.setAccessible(true);
             Object current = f.get(model);
             boolean single = cols * rows <= 1;
@@ -251,7 +255,7 @@ public final class OfflinePicker {
      */
     static long pickerEstimateMb(Object model) {
         try {
-            Field fd = model.getClass().getDeclaredField("d");
+            Field fd = model.getClass().getDeclaredField(estimateField());
             fd.setAccessible(true);
             Object state = fd.get(model);
             Object value = state.getClass().getMethod(stateGetter()).invoke(state);
@@ -413,7 +417,7 @@ public final class OfflinePicker {
     /** The estimate object currently on the model (an aopx), or null. */
     static Object pickerCurrentEstimate(Object model) {
         try {
-            Field fd = model.getClass().getDeclaredField("d");
+            Field fd = model.getClass().getDeclaredField(estimateField());
             fd.setAccessible(true);
             Object state = fd.get(model);
             return state.getClass().getMethod(stateGetter()).invoke(state);
@@ -439,7 +443,7 @@ public final class OfflinePicker {
             if (cur == null) return null;
             Object mine = cur.getClass().getDeclaredConstructor(boolean.class, long.class)
                     .newInstance(true, mb);
-            Field fd = model.getClass().getDeclaredField("d");
+            Field fd = model.getClass().getDeclaredField(estimateField());
             fd.setAccessible(true);
             pickerSet(fd.get(model), mine);
             return mine;

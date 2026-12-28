@@ -24,10 +24,8 @@ import org.ungoogled.patches.maps.ui.applicationStartHookPatch
 import org.ungoogled.patches.maps.ui.markPatched
 import org.ungoogled.patches.maps.ui.sharedExtensionPatch
 import org.ungoogled.patches.shared.Constants.COMPATIBILITY_MAPS
+import org.ungoogled.patches.shared.MicrogRe
 import org.w3c.dom.Element
-
-/** The package MicroG-RE and ReVanced GmsCore install as. */
-private const val MICROG_PACKAGE = "app.revanced.android.gms"
 
 /** Android 11+ package visibility: Maps must be allowed to see microG to use its location service. */
 private val microgVisibilityPatch = resourcePatch(
@@ -41,8 +39,10 @@ private val microgVisibilityPatch = resourcePatch(
                 .firstOrNull { it.parentNode == root }
                 ?: manifest.createElement("queries").also { root.insertBefore(it, root.firstChild) }
             val packages = queries.getElementsByTagName("package")
-            val listed = (0 until packages.length).any { (packages.item(it) as Element).getAttribute("android:name") == MICROG_PACKAGE }
-            if (!listed) queries.appendChild(manifest.createElement("package").apply { setAttribute("android:name", MICROG_PACKAGE) })
+            val listed = (0 until packages.length).map { (packages.item(it) as Element).getAttribute("android:name") }
+            for (pkg in MicrogRe.PACKAGES) {
+                if (pkg !in listed) queries.appendChild(manifest.createElement("package").apply { setAttribute("android:name", pkg) })
+            }
         }
     }
 }
@@ -101,7 +101,11 @@ val locationProviderTogglePatch = bytecodePatch(
         //    under the name it answers (MicroG-RE renamed the service). While the source
         //    is Android, to a package that does not exist, so nothing in Maps reaches a
         //    fused provider.
-        PlayServicesConnectionFingerprint.let { fp ->
+        val connectionFingerprint = when (packageMetadata.versionName) {
+            "26.49.01.1032234246" -> PlayServicesConnectionFingerprint2649
+            else -> PlayServicesConnectionFingerprint
+        }
+        connectionFingerprint.let { fp ->
             val index = fp.instructionMatches.last().index
             val init = fp.method.implementation!!.instructions[index]
             // Inserting in front leaves any label on the constructor call, which would skip the redirect.
