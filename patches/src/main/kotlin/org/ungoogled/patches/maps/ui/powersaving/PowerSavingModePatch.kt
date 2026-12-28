@@ -15,6 +15,7 @@ import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
@@ -165,9 +166,65 @@ val powerSavingModePatch = bytecodePatch(
         }
         val (ownerType, asker) = callers.singleOrNull()
             ?: throw PatchException("expected one caller of the min-mode device check, found ${callers.size}")
-        mutableClassDefBy(ownerType).methods
+        // 26.47+ answers availability in a plain static predicate instead of a boxed Dagger provider.
+        val predicate = packageMetadata.versionName == "26.47.00.1022347503" ||
+            packageMetadata.versionName == "26.49.01.1032234246"
+        if (predicate) {
+            if (asker.returnType != "Z" || !AccessFlags.STATIC.isSet(asker.accessFlags)) {
+                throw PatchException("min-mode availability predicate changed shape")
+            }
+        } else if (asker.returnType != "Ljava/lang/Object;" || asker.parameterTypes.isNotEmpty() ||
+            AccessFlags.STATIC.isSet(asker.accessFlags)
+        ) {
+            throw PatchException("min-mode availability is no longer a boxed Dagger provider")
+        }
+        val availability = mutableClassDefBy(ownerType).methods
             .single { it.name == asker.name && it.parameterTypes == asker.parameterTypes && it.returnType == asker.returnType }
-            .apply {
+        if (predicate) {
+            availability.apply {
+                val instructions = implementation!!.instructions
+                val call = instructions.indexOfFirst { insn ->
+                    val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                    ref != null && ref.definingClass == check.definingClass && ref.name == check.name &&
+                        ref.returnType == "Z" && ref.parameterTypes.isEmpty()
+                }
+                val gate = (call - 1 downTo maxOf(0, call - 60)).firstOrNull { i ->
+                    instructions[i].opcode == Opcode.IGET_BOOLEAN &&
+                        ((instructions[i] as ReferenceInstruction).reference as FieldReference).type == "Z"
+                } ?: throw PatchException("min-mode provider no longer gates the device check")
+                if (instructions[gate].location.labels.isNotEmpty()) {
+                    throw PatchException("min-mode provider's server gate changed shape")
+                }
+                val gateRegister = (instructions[gate] as TwoRegisterInstruction).registerB
+                val following = instructions.getOrNull(gate + 1)
+                    ?: throw PatchException("min-mode provider has no instruction after the gate")
+                val scratch = when {
+                    following.opcode == Opcode.CONST_4 &&
+                        (following as NarrowLiteralInstruction).narrowLiteral == 0 ->
+                        (following as OneRegisterInstruction).registerA
+                    following.opcode == Opcode.IF_EQZ -> implementation!!.registerCount - 2
+                    else -> throw PatchException("min-mode provider's server gate changed shape")
+                }
+                if (scratch == gateRegister ||
+                    scratch == (instructions[gate] as TwoRegisterInstruction).registerA ||
+                    scratch >= implementation!!.registerCount
+                ) {
+                    throw PatchException("min-mode provider's scratch register is not free")
+                }
+                addInstructionsWithLabels(
+                    gate,
+                    """
+                        invoke-static {}, $POWER_SAVING->forceAvailable()Z
+                        move-result v$scratch
+                        if-eqz v$scratch, :google_check
+                        const/4 v$scratch, 0x1
+                        return v$scratch
+                    """,
+                    ExternalLabel("google_check", implementation!!.instructions[gate]),
+                )
+            }
+        } else {
+            availability.apply {
                 val code = implementation!!.instructions
                 // From the device check call back to the server flag's test (an iget-boolean, then if-eqz).
                 val first = code.indices.firstOrNull { i ->
@@ -193,6 +250,7 @@ val powerSavingModePatch = bytecodePatch(
                     """,
                 )
             }
+        }
 
         // 2. Arming. Let the extension know, so it can take SystemUI's part: open the
         //    power saving screen when the power button turns the screen off.

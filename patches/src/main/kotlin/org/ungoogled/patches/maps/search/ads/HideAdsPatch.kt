@@ -49,6 +49,9 @@ internal val hideAdsPatch = bytecodePatch(
 
     execute {
         markPatched("hideAdsPatched")
+        val is2649 = packageMetadata.versionName == "26.49.01.1032234246"
+        fun Instruction.field() = (this as? ReferenceInstruction)?.reference as? FieldReference
+        fun Instruction.method() = (this as? ReferenceInstruction)?.reference as? MethodReference
 
         /** Returns at once while hiding ads; v0 must be a local, not a parameter. */
         fun app.morphe.patcher.util.proxy.mutableTypes.MutableMethod.leaveEarlyWhenHidingAds(leave: String) {
@@ -207,7 +210,9 @@ internal val hideAdsPatch = bytecodePatch(
 
         // The merge gate: `ads = sponsoredPlacemarks(); if (service == null || !service.params().flag) none else ...`.
         // The flag's value goes through HIDE_ADS (false stays false, true becomes !HIDE_ADS) on its way to the test.
-        run {
+        // 26.49 dropped this separate gate (sponsored placemarks are merged unconditionally through as()); it is
+        // handled below by clearing the ad-placemark list and by suppressing the list builder itself.
+        if (!is2649) run {
             val sites = result.methods.flatMap { m ->
                 val code = m.implementation?.instructions?.toList() ?: return@flatMap emptyList()
                 code.indices.filter { i ->
@@ -380,12 +385,106 @@ internal val hideAdsPatch = bytecodePatch(
             }
         }
 
+        // 26.49 keeps sponsored/promoted placemark rows in a separate list (`Lawms.ag`) and inserts them into the
+        // displayed rows (`Lawms.ae`) right after the response is parsed. Clearing that ad list while hiding ads
+        // keeps both the displayed results and every later merge free of them.
+        if (is2649) {
+            val agName = result.methods.filter { m ->
+                !AccessFlags.STATIC.isSet(m.accessFlags) && m.parameterTypes.size >= 5 &&
+                    m.implementation?.instructions?.any { insn ->
+                        val r = (insn as? ReferenceInstruction)?.reference as? MethodReference
+                        r != null && r.definingClass == result.type && r.name == adsList.name &&
+                            r.parameterTypes.map(CharSequence::toString) == adsList.parameterTypes.map(CharSequence::toString)
+                    } == true
+            }.flatMap { m ->
+                val code = m.implementation?.instructions?.toList() ?: return@flatMap emptyList()
+                code.indices.filter { i ->
+                    val f = code[i].field()
+                    val next = code.getOrNull(i + 1)
+                    code[i].opcode == Opcode.IGET_OBJECT && f?.definingClass == result.type && f.type == "Ljava/util/List;" &&
+                        next?.opcode == Opcode.INVOKE_INTERFACE &&
+                        next.method()?.let { it.definingClass == "Ljava/util/List;" && it.name == "iterator" && it.parameterTypes.isEmpty() } == true
+                }.map { m to it }
+            }.also {
+                if (it.size != 1) throw PatchException("26.49 ad-placemark list insertion: found ${it.size}")
+            }.single()
+            val (loader, at) = agName
+            val code = loader.implementation!!.instructions
+            val load = code[at] as TwoRegisterInstruction
+            val agField = code[at].field()!!
+            val objectRegister = load.registerB
+            result.methods.add(
+                ImmutableMethod(
+                    result.type, "uaClearAds", listOf(ImmutableMethodParameter(result.type, null, null)), "V",
+                    AccessFlags.PUBLIC.value or AccessFlags.STATIC.value, null, null, MutableMethodImplementation(2),
+                ).toMutable().apply {
+                    addInstructions(
+                        0,
+                        """
+                            sget-boolean v0, $SHAPES->HIDE_ADS:Z
+                            if-eqz v0, :done
+                            iget-object v0, p0, ${result.type}->${agField.name}:${agField.type}
+                            if-eqz v0, :done
+                            invoke-interface { v0 }, Ljava/util/List;->clear()V
+                            :done
+                            return-void
+                        """,
+                    )
+                },
+            )
+            loader.addInstructions(at, "invoke-static { v$objectRegister }, ${result.type}->uaClearAds(${result.type})V")
+        }
+
         // "Sponsored" rows in the search suggestions, the list under the search box while typing (issue #230). The
         // list is built in one method (the one that also words Ask Maps' "Try Ask Maps" row), which leaves a
         // suggestion of the ad kind out unless a server flag allows ads there: `if (kind == AD && !flags.ads) skip`.
         // That flag goes through HIDE_ADS (false stays false, true becomes !HIDE_ADS), so the ad is left out the
         // way it is where Google shows none.
-        run {
+        if (is2649) {
+            val handlers = mutableListOf<Pair<String, Method>>()
+            classDefForEach { c ->
+                if (c.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+                for (m in c.methods) {
+                    if (m.implementation?.instructions?.any { insn ->
+                            ((insn as? ReferenceInstruction)?.reference as? StringReference)?.string ==
+                                "ZeroSuggestAdCardViewModelImpl.handleUpdateResult"
+                        } == true) handlers += c.type to m
+                }
+            }
+            val (owner, found) = handlers.singleOrNull()
+                ?: throw PatchException("26.49 zero-suggest ad card handler: found ${handlers.size}")
+            val handler = mutableClassDefBy(owner).methods.single {
+                it.name == found.name && it.returnType == found.returnType &&
+                    it.parameterTypes.map(CharSequence::toString) == found.parameterTypes.map(CharSequence::toString)
+            }
+            val code = handler.implementation!!.instructions
+            val emptyAt = code.indices.firstOrNull { i ->
+                code[i].opcode == Opcode.INVOKE_INTERFACE && code[i].method()?.let {
+                    it.definingClass == "Ljava/util/List;" && it.name == "isEmpty" &&
+                        it.returnType == "Z" && it.parameterTypes.isEmpty()
+                } == true
+            } ?: throw PatchException("26.49 zero-suggest ad card: list check not found")
+            val branchAt = (emptyAt + 1 until minOf(code.size, emptyAt + 6)).firstOrNull { i ->
+                val ins = code[i]
+                (ins.opcode == Opcode.IF_EQZ || ins.opcode == Opcode.IF_NEZ) &&
+                    (ins as? BuilderOffsetInstruction)?.target?.location?.index?.let { it > i + 2 } == true
+            } ?: throw PatchException("26.49 zero-suggest ad card: list branch not found")
+            val branch = code[branchAt] as BuilderOffsetInstruction
+            val skipTo = branch.target.location.instruction
+                ?: throw PatchException("26.49 zero-suggest ad card: branch target missing")
+            val bodyStart = code[branchAt + 1]
+            val flagReg = (branch as OneRegisterInstruction).registerA
+            handler.addInstructionsWithLabels(
+                branchAt + 1,
+                """
+                    sget-boolean v$flagReg, $SHAPES->HIDE_ADS:Z
+                    if-eqz v$flagReg, :ads_on
+                    goto :hide_ad_card
+                """,
+                ExternalLabel("ads_on", bodyStart),
+                ExternalLabel("hide_ad_card", skipTo),
+            )
+        } else run {
             val prefix = mapsId(ResourceType.STRING, "ASK_MAPS_SUGGESTION_PREFIX").toLong()
             val builders = mutableListOf<Pair<String, Method>>()
             classDefForEach { c ->

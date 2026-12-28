@@ -75,6 +75,170 @@ val betterOfflineMapsPatch = bytecodePatch(
     execute {
         markPatched("betterOfflinePatched")
 
+        if (packageMetadata.versionName == "26.49.01.1032234246") {
+            // 26.49: the model's window selection is written through `model.f(RectF)`
+            // (which sets its `l` state) instead of a state field read in the lambda,
+            // and the not-too-big path skips the clamp without touching the flag register.
+            OfflinePickerLayoutFingerprint.method.apply {
+                val instructions = implementation!!.instructions
+                fun reg(i: Int) = (instructions[i] as OneRegisterInstruction).registerA
+
+                val capRead = OfflinePickerLayoutFingerprint.instructionMatches.first().index
+                val cap = instructions[capRead].field()
+                    ?: throw PatchException("size cap field not found")
+                val modelType = cap.definingClass
+                val test = (capRead + 1 until instructions.size - 1).firstOrNull { i ->
+                    instructions[i].opcode == Opcode.CMPG_DOUBLE &&
+                        instructions[i + 1].opcode == Opcode.IF_LEZ &&
+                        (instructions[i] as ThreeRegisterInstruction).registerA == reg(i + 1)
+                } ?: throw PatchException("area-vs-cap test not found")
+                if (instructions[test].location.labels.isNotEmpty()) throw PatchException("area-vs-cap test is a branch target")
+                val flag = (instructions[test] as ThreeRegisterInstruction).registerA
+                val notTooBig = (instructions[test + 1] as BuilderOffsetInstruction).target.location.instruction
+                    ?: throw PatchException("area-vs-cap branch has no target")
+                val target = instructions.indexOfFirst { it === notTooBig }
+                if (target < 0) throw PatchException("area-vs-cap branch target not found")
+
+                fun operands(insn: com.android.tools.smali.dexlib2.iface.instruction.Instruction): List<Int> = buildList {
+                    (insn as? OneRegisterInstruction)?.let { add(it.registerA) }
+                    if (insn !is OneRegisterInstruction) (insn as? TwoRegisterInstruction)?.let { add(it.registerA); add(it.registerB) }
+                    else (insn as? TwoRegisterInstruction)?.let { add(it.registerB) }
+                    (insn as? ThreeRegisterInstruction)?.let { add(it.registerC) }
+                    (insn as? com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction)?.let {
+                        add(it.registerC); add(it.registerD); add(it.registerE); add(it.registerF); add(it.registerG)
+                    }
+                    (insn as? com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction)?.let {
+                        for (r in it.startRegister until it.startRegister + it.registerCount) add(r)
+                    }
+                }
+                val untouched = run {
+                    for (k in target until instructions.size) {
+                        val insn = instructions[k]
+                        if (flag in operands(insn)) return@run false
+                        if (insn.opcode == Opcode.RETURN || insn.opcode == Opcode.RETURN_VOID ||
+                            insn.opcode == Opcode.RETURN_OBJECT || insn.opcode == Opcode.RETURN_WIDE ||
+                            insn.opcode == Opcode.THROW
+                        ) return@run true
+                    }
+                    true
+                }
+                if (!untouched) throw PatchException("the not-too-big path reads the test register")
+
+                val localWrites = instructions.indices.filter { i ->
+                    i > 0 && instructions[i].opcode == Opcode.INVOKE_INTERFACE &&
+                        instructions[i - 1].opcode == Opcode.IGET_OBJECT &&
+                        instructions[i - 1].field()?.let { f -> f.definingClass == definingClass && f.type == "Ljava/lang/Object;" } == true &&
+                        instructions[i].method()?.let { m ->
+                            m.parameterTypes.map(CharSequence::toString) == listOf("Ljava/lang/Object;") && m.returnType == "V"
+                        } == true
+                }
+                val localWrite = localWrites.singleOrNull()
+                    ?: throw PatchException("local selection write found ${localWrites.size} times")
+                val local = instructions[localWrite] as Instruction35c
+                if (local.registerC != reg(localWrite - 1)) throw PatchException("local selection write uses another state")
+                if (instructions[localWrite].location.labels.isNotEmpty()) throw PatchException("local selection write is a branch target")
+
+                val windowWrites = instructions.indices.filter { i ->
+                    val m = instructions[i].method()
+                    instructions[i].opcode == Opcode.INVOKE_VIRTUAL && m != null &&
+                        m.definingClass == modelType &&
+                        m.parameterTypes.map(CharSequence::toString) == listOf("Landroid/graphics/RectF;") &&
+                        m.returnType == "V"
+                }
+                val windowWrite = windowWrites.singleOrNull()
+                    ?: throw PatchException("window selection write found ${windowWrites.size} times")
+                val window = instructions[windowWrite] as Instruction35c
+                val windowRef = instructions[windowWrite].method()!!
+                val modelReg = window.registerC
+                val rectReg = window.registerD
+                if (instructions[windowWrite + 1].opcode != Opcode.SGET_OBJECT ||
+                    instructions[windowWrite + 2].opcode != Opcode.RETURN_OBJECT ||
+                    reg(windowWrite + 1) != reg(windowWrite + 2)
+                ) throw PatchException("the window selection write no longer ends the method")
+                if (!(test < localWrite && localWrite < windowWrite)) throw PatchException("picker callback changed order")
+
+                val modelClass = mutableClassDefBy(modelType)
+                val windowWriter = modelClass.methods.singleOrNull {
+                    it.name == windowRef.name &&
+                        it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/graphics/RectF;") &&
+                        it.returnType == "V"
+                } ?: throw PatchException("$modelType->${windowRef.name}(RectF) not found")
+                val writerCode = windowWriter.implementation!!.instructions
+                val windowField = writerCode.firstNotNullOfOrNull { insn ->
+                    if (insn.opcode != Opcode.IGET_OBJECT) null
+                    else (insn as? ReferenceInstruction)?.reference?.let { r ->
+                        (r as? FieldReference)?.takeIf { it.definingClass == modelType }
+                    }
+                } ?: throw PatchException("offline picker's window state field not found")
+                val stateType = windowField.type
+                val stateSet = writerCode.firstNotNullOfOrNull { insn ->
+                    if (insn.opcode != Opcode.INVOKE_INTERFACE) null
+                    else (insn as? ReferenceInstruction)?.reference?.let { r ->
+                        (r as? MethodReference)?.takeIf {
+                            it.definingClass == stateType && it.parameterTypes.size == 1 && it.returnType == "V"
+                        }?.name
+                    }
+                } ?: throw PatchException("offline picker's window state setter not found")
+                val stateGet = mutableClassDefBy(stateType).methods
+                    .filter { it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/Object;" }
+                    .map { it.name }.singleOrNull()
+                    ?: throw PatchException("offline picker's window state getter not found")
+                val activityField = modelClass.fields.singleOrNull { it.type == "Landroid/app/Activity;" }
+                    ?: throw PatchException("the picker model has no single Activity field")
+                val stateFields = modelClass.fields.filter { it.type == stateType }
+                val runnableField = modelClass.fields.singleOrNull { it.type == "Ljava/lang/Runnable;" }
+                    ?: throw PatchException("the picker model has no single Runnable field")
+                val estimateField = stateFields.singleOrNull { it.name == "e" }
+                    ?: throw PatchException("the picker model has no estimate state field")
+
+                val used = setOf(modelReg, rectReg)
+                val scratch = (0..15).filter { it !in used }
+                if (scratch.size < 2) throw PatchException("picker registers out of range for invoke-static")
+                val actReg = scratch[0]
+                val windowStateReg = scratch[1]
+
+                addInstructions(
+                    windowWrite + 1,
+                    """
+                        iget-object v$actReg, v$modelReg, $modelType->${activityField.name}:Landroid/app/Activity;
+                        iget-object v$windowStateReg, v$modelReg, $modelType->${windowField.name}:$stateType
+                        invoke-static { v$actReg, v$windowStateReg, v$rectReg, v$modelReg }, $PICKER->pickerOverlay(Landroid/app/Activity;Ljava/lang/Object;Landroid/graphics/RectF;Ljava/lang/Object;)V
+                    """,
+                )
+                addInstructions(
+                    localWrite,
+                    """
+                        invoke-static { v${local.registerC}, v${local.registerD} }, $PICKER->pickerRect(Ljava/lang/Object;Landroid/graphics/RectF;)Landroid/graphics/RectF;
+                        move-result-object v${local.registerD}
+                    """,
+                )
+                addInstructionsWithLabels(
+                    test,
+                    """
+                        sget-boolean v$flag, $SHAPES->BETTER_OFFLINE:Z
+                        if-nez v$flag, :not_too_big
+                    """,
+                    ExternalLabel("not_too_big", notTooBig),
+                )
+
+                fun answer(name: String, value: String) {
+                    val getter = mutableClassDefBy(PICKER).methods.singleOrNull {
+                        it.name == name && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;"
+                    } ?: throw PatchException("$PICKER->$name() not found")
+                    val first = getter.implementation!!.instructions.first()
+                    if (first.opcode != Opcode.CONST_STRING) throw PatchException("$name() no longer starts with const-string")
+                    getter.replaceInstruction(0, "const-string v${(first as OneRegisterInstruction).registerA}, \"$value\"")
+                }
+                answer("stateGetter", stateGet)
+                answer("stateSetter", stateSet)
+                answer("windowField", windowField.name)
+                answer("activityField", activityField.name)
+                answer("runnableField", runnableField.name)
+                answer("estimateField", estimateField.name)
+            }
+            return@execute
+        }
+
         OfflinePickerLayoutFingerprint.method.apply {
             val instructions = implementation!!.instructions
             fun reg(i: Int) = (instructions[i] as OneRegisterInstruction).registerA

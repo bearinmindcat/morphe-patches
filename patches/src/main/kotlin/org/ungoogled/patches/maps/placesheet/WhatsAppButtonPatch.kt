@@ -88,7 +88,8 @@ internal val whatsAppButtonPatch = bytecodePatch(
 
         val action = mutableClassDefBy(CallActionFingerprint.method.definingClass)
         val matched = action.methods
-            .filter { it.returnType == "Ljava/lang/Boolean;" && it.parameterTypes.isEmpty() }
+            // 26.49 returns the flag as a primitive boolean instead of a boxed Boolean.
+            .filter { (it.returnType == "Ljava/lang/Boolean;" || it.returnType == "Z") && it.parameterTypes.isEmpty() }
             .mapNotNull { m -> m.phoneNumberSite()?.let { Triple(m, it.first, it.second) } }
         val (check, at, reg) = matched.singleOrNull()
             ?: throw PatchException("Call action's phone-number check: found ${matched.size} candidates")

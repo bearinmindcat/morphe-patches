@@ -126,6 +126,36 @@ internal val hideAiPatch = bytecodePatch(
                 ref != null && ref.definingClass == header.type && ref.name == callee.name &&
                     ref.parameterTypes.isEmpty() && ref.returnType == callee.returnType
             } == true
+        if (packageMetadata.versionName == "26.49.01.1032234246") {
+            // 26.49's renderer reads the KBYG content field directly from the header instead of calling a
+            // getter: return null at that read when HIDE_AI is on.
+            val renderer = mutableClassDefBy("Laszr;").methods.single {
+                it.name == "a" && it.returnType == "Ljava/lang/Object;" &&
+                    it.parameterTypes.map(CharSequence::toString) == listOf("Lbhys;")
+            }
+            val insns = renderer.implementation!!.instructions
+            val readIndex = insns.indexOfFirst { insn ->
+                insn.opcode == Opcode.IGET_OBJECT && ((insn as ReferenceInstruction).reference as? FieldReference)?.let {
+                    it.definingClass == header.type && it.name == "d" && it.type == "Lajky;"
+                } == true
+            }
+            if (readIndex < 0) throw PatchException("Know before you go field read not found in renderer")
+            val original = insns[readIndex]
+            val next = insns[readIndex + 1]
+            val register = (original as OneRegisterInstruction).registerA
+            if (register > 15) throw PatchException("Know before you go field register out of range")
+            renderer.addInstructionsWithLabels(
+                readIndex,
+                """
+                    sget-boolean v$register, $SHAPES->HIDE_AI:Z
+                    if-eqz v$register, :show_kbyg
+                    const/4 v$register, 0x0
+                    goto :kbyg_done
+                """,
+                ExternalLabel("show_kbyg", original),
+                ExternalLabel("kbyg_done", next),
+            )
+        } else {
         val kbyg = header.methods.filter { m ->
             m.parameterTypes.isEmpty() && m.returnType.startsWith("L") &&
                 m.hasKbygTail() &&
@@ -274,6 +304,7 @@ internal val hideAiPatch = bytecodePatch(
                 """,
             )
         }
+        }
 
         // The review summary. Both lists that add it (the Reviews tab and the overview's reviews
         // block) ask its view model "is there one" right before creating its layout; that is the
@@ -393,6 +424,58 @@ internal val hideAiPatch = bytecodePatch(
             // to the chips' interface) goes through a filter that leaves the shortcut out while HIDE_AI is on.
             // The chip's interface and the chip row item interface it extends (not further up: that is every view model).
             val chipTypes = owner.interfaces.flatMap { listOf(it) + classDefByOrNull(it)?.interfaces.orEmpty() }.toSet()
+            if (packageMetadata.versionName == "26.49.01.1032234246") {
+                // 26.49 builds the home chip row in a per-kind builder (the one testing the chip interface's
+                // c() flag and adding its dedicated chip item) without casting to the interface in a List getter.
+                val hosts = mutableListOf<Pair<String, Method>>()
+                classDefForEach { c ->
+                    if (c.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
+                    for (m in c.methods) {
+                        val code = m.implementation?.instructions?.toList() ?: continue
+                        val testsChip = code.any { insn ->
+                            insn.opcode == Opcode.INVOKE_INTERFACE && ((insn as? ReferenceInstruction)?.reference as? MethodReference)?.let {
+                                it.definingClass in chipTypes && it.name == "c" && it.returnType == "Z" && it.parameterTypes.isEmpty()
+                            } == true
+                        }
+                        val instanceOfChip = code.any { insn ->
+                            insn.opcode == Opcode.INSTANCE_OF &&
+                                ((insn as? ReferenceInstruction)?.reference as TypeReference)?.type in chipTypes
+                        }
+                        if (testsChip && instanceOfChip) hosts += c.type to m
+                    }
+                }
+                val (hostOwner, found) = hosts.singleOrNull()
+                    ?: throw PatchException("Ask Maps home shortcut row: found ${hosts.size}")
+                val host = mutableClassDefBy(hostOwner).methods.single {
+                    it.name == found.name && it.parameterTypes == found.parameterTypes && it.returnType == found.returnType
+                }
+                val code = host.implementation!!.instructions
+                val testAt = code.indices.firstOrNull { i ->
+                    code[i].opcode == Opcode.INVOKE_INTERFACE && ((code[i] as? ReferenceInstruction)?.reference as? MethodReference)?.let {
+                        it.definingClass in chipTypes && it.name == "c" && it.returnType == "Z" && it.parameterTypes.isEmpty()
+                    } == true
+                } ?: throw PatchException("Ask Maps home shortcut row: chip check not found")
+                val addAt = (testAt + 1 until minOf(code.size, testAt + 8)).firstOrNull { i ->
+                    code[i].opcode == Opcode.NEW_INSTANCE
+                } ?: throw PatchException("Ask Maps home shortcut row: chip build not found")
+                val flagReg = (code[testAt + 1] as OneRegisterInstruction).registerA
+                val loopHead = (addAt downTo 0).firstOrNull { i ->
+                    ((code[i] as? ReferenceInstruction)?.reference as? MethodReference)?.let {
+                        it.definingClass == "Ljava/util/Iterator;" && it.name == "hasNext"
+                    } == true
+                }?.let { code[it] } ?: throw PatchException("Ask Maps home shortcut row: loop head not found")
+                val at = code[addAt]
+                host.addInstructionsWithLabels(
+                    addAt,
+                    """
+                        sget-boolean v$flagReg, $SHAPES->HIDE_AI:Z
+                        if-eqz v$flagReg, :show_shortcut
+                        goto :shortcut_done
+                    """,
+                    ExternalLabel("show_shortcut", at),
+                    ExternalLabel("shortcut_done", loopHead),
+                )
+            } else {
             val rows = mutableListOf<Pair<String, Method>>()
             classDefForEach { c ->
                 if (c.type.startsWith("Lorg/ungoogled/")) return@classDefForEach
@@ -453,6 +536,7 @@ internal val hideAiPatch = bytecodePatch(
                         """,
                     )
                 }
+            }
             }
         }
 
@@ -515,8 +599,32 @@ internal val hideAiPatch = bytecodePatch(
             classDefForEach { c ->
                 if (owner == null && c.methods.any { it.literalAt(placeAction) >= 0 }) owner = c.type
             }
+            val askClass = mutableClassDefBy(owner ?: throw PatchException("place sheet Ask action not found"))
+            if (packageMetadata.versionName == "26.49.01.1032234246") {
+                // 26.49 (like 26.47) answers with a plain boolean getter over its own field instead of boxing it.
+                val show = askClass.methods.singleOrNull {
+                    it.parameterTypes.isEmpty() && it.returnType == "Z" &&
+                        it.implementation?.instructions?.firstOrNull()?.opcode == Opcode.IGET_BOOLEAN
+                } ?: throw PatchException("place sheet Ask action has no boolean visibility answer")
+                val returns = show.implementation!!.instructions.withIndex()
+                    .filter { it.value.opcode == Opcode.RETURN }.map { it.index }.reversed()
+                if (returns.isEmpty()) throw PatchException("place sheet Ask action has no return")
+                for (r in returns) {
+                    val ret = show.implementation!!.instructions[r]
+                    val register = (ret as OneRegisterInstruction).registerA
+                    show.addInstructionsWithLabels(
+                        r,
+                        """
+                            if-eqz v$register, :place_ask
+                            sget-boolean v$register, $SHAPES->HIDE_AI:Z
+                            xor-int/lit8 v$register, v$register, 0x1
+                        """,
+                        ExternalLabel("place_ask", ret),
+                    )
+                }
+            } else {
             // The action's Boolean answers: constants (FALSE), and this one, a boxed flag of the action's own.
-            val show = mutableClassDefBy(owner ?: throw PatchException("place sheet Ask action not found")).methods.filter { m ->
+            val show = askClass.methods.filter { m ->
                 m.parameterTypes.isEmpty() && m.returnType == "Ljava/lang/Boolean;" &&
                     m.implementation?.instructions?.any { insn ->
                         insn.opcode == Opcode.IGET_BOOLEAN && ((insn as ReferenceInstruction).reference as FieldReference).definingClass == owner
@@ -537,6 +645,7 @@ internal val hideAiPatch = bytecodePatch(
                 """,
                 ExternalLabel("place_ask", box),
             )
+            }
         }
 
         // Issue #199: a place's AI description ("Peaceful nature park featuring ... -- Summarized with AI"), first on the
@@ -823,16 +932,24 @@ internal val hideAiPatch = bytecodePatch(
         // Ask Maps in navigation (issues #17, #68): the navigation sheet's Gemini button and its voice session
         // only start when this says yes, as on a phone the server gives no Ask Maps.
         AskMapsInNavigationFingerprint.method.let { inNavigation ->
-            inNavigation.addInstructionsWithLabels(
-                0,
-                """
-                    sget-boolean v0, $SHAPES->HIDE_AI:Z
-                    if-eqz v0, :ask_maps_navigation
-                    const/4 v0, 0x0
-                    return v0
-                """,
-                ExternalLabel("ask_maps_navigation", inNavigation.implementation!!.instructions.first()),
-            )
+            // Its only register may be `this` (26.47+ answers with `iget-boolean v0,v0,field; return v0`),
+            // so an entry guard would clobber it before the field read. Change the answer on its way out.
+            val returns = inNavigation.implementation!!.instructions.withIndex()
+                .filter { it.value.opcode == Opcode.RETURN }.map { it.index }.reversed()
+            if (returns.isEmpty()) throw PatchException("Ask Maps navigation check has no return")
+            for (r in returns) {
+                val ret = inNavigation.implementation!!.instructions[r]
+                val register = (ret as OneRegisterInstruction).registerA
+                inNavigation.addInstructionsWithLabels(
+                    r,
+                    """
+                        if-eqz v$register, :ask_maps_navigation
+                        sget-boolean v$register, $SHAPES->HIDE_AI:Z
+                        xor-int/lit8 v$register, v$register, 0x1
+                    """,
+                    ExternalLabel("ask_maps_navigation", ret),
+                )
+            }
         }
     }
 }

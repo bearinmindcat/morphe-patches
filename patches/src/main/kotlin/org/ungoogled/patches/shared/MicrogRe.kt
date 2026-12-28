@@ -4,31 +4,25 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 
 /**
- * The names microG-RE (MicroG-RE / ReVanced GmsCore, also called Morphe MicroG) serves Google Play services
- * under, shared by every app's "Add microG-RE support": microG-RE installs as its own package with its own
- * authorities and permissions, so each Play services name an app uses is pointed at microG-RE's. Bind actions
- * stay as they are: microG-RE answers Google's own actions, except for push ([PUSH_ACTION_ROUTES]).
+ * The names Morphe MicroG (MicroG-RE 8+, package app.morphe.android.gms) serves Google Play services
+ * under, shared by every app's "Add microG-RE support": MicroG-RE installs as its own package with its own
+ * authorities and permissions, so each Play services name an app uses is pointed at MicroG-RE's. Bind actions
+ * stay as they are: MicroG-RE answers Google's own actions, except for push ([PUSH_ACTION_ROUTES]).
  *
- * MicroG-RE 8.0.0-dev.1 renamed its basePackageName from "app.revanced" to "app.morphe" (issue #324); both are
- * in real use (7.6.x still ships as app.revanced), so a patched app looks for either at runtime -- app.morphe
- * first -- instead of one baked in at patch time. [route]/[PERMISSION_ROUTES]/[PUSH_ACTION_ROUTES] stay keyed
- * by the compatibility default [VENDOR] for call sites that only need to know whether a string is a Play
- * services name at all (its target vendor is decided at runtime, in each app's extension); [permissionRoutes]/
- * [pushActionRoutes] take an explicit vendor, for the manifest, which must declare both -- a <uses-permission>
- * or push <action> naming a permission nobody holds is simply never granted or matched, not a parse error.
+ * Official Morphe MicroG (https://github.com/MorpheApp/MicroG-RE) uses basePackageName "app.morphe" since
+ * 8.0. Legacy "app.revanced" permissions/actions must not be left in the manifest -- MicroG can treat them
+ * as a sign the app still needs the old version.
  */
 object MicrogRe {
-    /** basePackageName values microG-RE has shipped under, preferred (newest) first. */
-    val VENDORS = listOf("app.morphe", "app.revanced")
+    /** basePackageName Morphe MicroG 8+ ships under. */
+    val VENDORS = listOf("app.morphe")
 
     /** [VENDORS]' installed package names. */
     val PACKAGES = VENDORS.map { "$it.android.gms" }
 
-    /** The package microG installs as under the compatibility default; MicroG-RE and ReVanced GmsCore both
-     * used it through 7.6.x. Kept for code that only needs one vendor's shape of a name (detecting whether a
-     * string is a Play services name at all, say); the manifest and each app's runtime extension cover both. */
-    const val PACKAGE = "app.revanced.android.gms"
-    const val VENDOR = "app.revanced"
+    /** The official Morphe MicroG package name. */
+    const val PACKAGE = "app.morphe.android.gms"
+    const val VENDOR = "app.morphe"
     const val C2DM = "$VENDOR.android.c2dm"
 
     /** Play services permissions microG declares under its own names, for [vendor]. */
@@ -37,6 +31,8 @@ object MicrogRe {
         "com.google.android.c2dm.permission.SEND" to "$vendor.android.c2dm.permission.SEND",
         "com.google.android.providers.gsf.permission.READ_GSERVICES" to "$vendor.android.providers.gsf.permission.READ_GSERVICES",
         "com.google.android.gms.permission.CAR_SPEED" to "$vendor.android.gms.permission.CAR_SPEED",
+        "com.google.android.gms.permission.ACTIVITY_RECOGNITION" to "$vendor.android.gms.permission.ACTIVITY_RECOGNITION",
+        "com.google.android.gms.permission.AD_ID" to "$vendor.android.gms.permission.AD_ID",
     )
 
     /** [permissionRoutes] for the compatibility default [VENDOR]. */
@@ -114,10 +110,9 @@ object MicrogRe {
     }
 
     /**
-     * Adds Android 11+ package-visibility <queries> entries and the manifest meta-data telling microG-RE whom
-     * to vouch for ([stockPackage]/[stockCertSha1]), for every vendor in [PACKAGES] (issue #324): a build
-     * declares both, so whichever microG-RE the person has installed finds the keys it reads under its own
-     * basePackageName.
+     * Adds the official Morphe MicroG manifest entries from the MicroG-RE README: Android 11+ package
+     * visibility <queries> for app.morphe.android.gms, and the spoofed original package/signature meta-data
+     * inside <application> so MicroG-RE vouches for a renamed/re-signed build.
      */
     fun addVendorManifestEntries(manifest: Document, queries: Element, application: Element, stockPackage: String, stockCertSha1: String) {
         for (pkg in PACKAGES) queries.appendChild(manifest.createElement("package").apply { setAttribute("android:name", pkg) })
@@ -128,8 +123,6 @@ object MicrogRe {
         for (pkg in PACKAGES) {
             meta("$pkg.SPOOFED_PACKAGE_NAME", stockPackage)
             meta("$pkg.SPOOFED_PACKAGE_SIGNATURE", stockCertSha1)
-            meta("$pkg.MICROG_PACKAGE_NAME", pkg)
         }
-        for (vendor in VENDORS) meta("$vendor.MICROG_PACKAGE_NAME", "$vendor.android.gms")
     }
 }

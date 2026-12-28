@@ -44,6 +44,7 @@ val navigationReviewCountsPatch = bytecodePatch(
     dependsOn(sharedExtensionPatch)
 
     execute {
+        val is2649 = packageMetadata.versionName == "26.49.01.1032234246"
         fun Instruction.method() = (this as? ReferenceInstruction)?.reference as? MethodReference
         fun Instruction.field() = (this as? ReferenceInstruction)?.reference as? FieldReference
         fun Instruction.string() = ((this as? ReferenceInstruction)?.reference as? StringReference)?.string
@@ -133,8 +134,52 @@ val navigationReviewCountsPatch = bytecodePatch(
             """,
         )
 
+        fun answer(name: String, value: String) {
+            val getter = mutableClassDefBy(REVIEW_COUNTS).methods.singleOrNull {
+                it.name == name && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;"
+            } ?: throw PatchException("$REVIEW_COUNTS->$name() not found")
+            val first = getter.implementation!!.instructions.first()
+            if (first.opcode != Opcode.CONST_STRING) throw PatchException("$name() no longer starts with const-string")
+            getter.replaceInstruction(0, "const-string v${first.a()}, \"$value\"")
+        }
+
         // 4. The results' callouts on the map: a label of fragments (name; rating, stars; detour). After the stars,
         //    where every kind of callout meets again before its detour line, the count becomes one more fragment.
+        //    26.49 moved the callout to a proto-backed builder: append the count to the rating string as it is
+        //    formatted (the proto's text field is a String).
+        if (is2649) {
+            val callout = mutable(
+                formatted.filter { it.returnType == "V" }.singleOrNull()
+                    ?: throw PatchException("navigation results' map callouts: found ${formatted.count { it.returnType == "V" }}"),
+            )
+            val calloutIns = callout.ins()
+            val ratingTextAt = calloutIns.indexOfFirst { it.string() == "%.1f" }
+            if (ratingTextAt < 0) throw PatchException("callouts no longer format the rating text")
+            val formatAt = (ratingTextAt + 1 until minOf(calloutIns.size, ratingTextAt + 8)).firstOrNull { i ->
+                calloutIns[i].opcode == Opcode.INVOKE_STATIC && calloutIns[i].method()?.let {
+                    it.definingClass == "Ljava/lang/String;" && it.name == "format"
+                } == true
+            } ?: throw PatchException("callouts no longer invoke String.format for the rating")
+            val moved = calloutIns.getOrNull(formatAt + 1)
+            if (moved?.opcode != Opcode.MOVE_RESULT_OBJECT) throw PatchException("callout rating format result not kept")
+            val ratingReg = moved.a()
+            val resultCall = (formatAt + 2 until minOf(calloutIns.size, formatAt + 12)).firstNotNullOfOrNull { i ->
+                val ins = calloutIns[i]
+                if (ins.opcode != Opcode.INVOKE_VIRTUAL) null
+                else ins.method()?.takeIf {
+                    it.name == ratingRef.name && it.returnType == "Ljava/lang/Float;" && it.parameterTypes.isEmpty()
+                }?.let { ins as Instruction35c }
+            } ?: throw PatchException("callout rating branch no longer reads the navigation result")
+            val resultReg = resultCall.registerC
+            if (ratingReg > 15 || resultReg > 15 || ratingReg == resultReg) throw PatchException("callout registers unusable")
+            callout.addInstructionsAtLabel(
+                formatAt + 2,
+                """
+                    invoke-static { v$ratingReg, v$resultReg }, $REVIEW_COUNTS->ratingText(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;
+                    move-result-object v$ratingReg
+                """,
+            )
+        } else {
         fun isResult(type: String) = classDefByOrNull(type)?.let { resultType in it.interfaces || it.type == resultType } == true
         val callout = mutable(
             formatted.filter { it.returnType == "V" }.singleOrNull()
@@ -203,6 +248,15 @@ val navigationReviewCountsPatch = bytecodePatch(
             merge,
             "invoke-static { ${regs.joinToString { "v$it" }} }, $REVIEW_COUNTS->callout(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
         )
+        answer("fragmentMethod", factory.name)
+        answer("addMethod", add.name)
+        answer("copyMethod", copy)
+        answer("instanceField", instance)
+        answer("textField", text.name)
+        answer("bitsField", bits)
+        answer("ratingStyleField", ratingStyle.name)
+        answer("countStyleField", countStyle)
+        }
 
         // 5. The card a tapped result opens: its rating line ("4.2" and stars), as its two cards hand it back.
         val cardLine = formatted.filter {
@@ -237,25 +291,9 @@ val navigationReviewCountsPatch = bytecodePatch(
 
         mutable(conversion).addInstructionsAtLabel(0, "invoke-static { p1 }, $REVIEW_COUNTS->keep(Ljava/lang/Object;)V")
 
-        fun answer(name: String, value: String) {
-            val getter = mutableClassDefBy(REVIEW_COUNTS).methods.singleOrNull {
-                it.name == name && it.parameterTypes.isEmpty() && it.returnType == "Ljava/lang/String;"
-            } ?: throw PatchException("$REVIEW_COUNTS->$name() not found")
-            val first = getter.implementation!!.instructions.first()
-            if (first.opcode != Opcode.CONST_STRING) throw PatchException("$name() no longer starts with const-string")
-            getter.replaceInstruction(0, "const-string v${first.a()}, \"$value\"")
-        }
         answer("placeIdMethod", placeId)
         answer("placeCountMethod", placeCount)
         answer("resultIdMethod", resultId)
         answer("resultRatingMethod", ratingRef.name)
-        answer("fragmentMethod", factory.name)
-        answer("addMethod", add.name)
-        answer("copyMethod", copy)
-        answer("instanceField", instance)
-        answer("textField", text.name)
-        answer("bitsField", bits)
-        answer("ratingStyleField", ratingStyle.name)
-        answer("countStyleField", countStyle)
     }
 }
