@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "2.10.8",
+  "version": "2.10.9",
   "patches": [
     {
       "name": "120 Hz",
@@ -1263,10 +1263,19 @@
         {
           "key": "speed",
           "title": "Speed digits (dp)",
-          "description": "Waze: 26.",
+          "description": "Speeds under 100. Waze: 26.",
           "required": true,
           "type": "kotlin.Int",
           "default": 32,
+          "values": null
+        },
+        {
+          "key": "speedThreeDigits",
+          "title": "Speed digits, 100 and over (dp)",
+          "description": "The dial is a fixed size; smaller so three digits still fit. Waze: 26.",
+          "required": true,
+          "type": "kotlin.Int",
+          "default": 24,
           "values": null
         },
         {
@@ -7329,6 +7338,36 @@
       "options": []
     },
     {
+      "name": "Hide Compose button",
+      "description": "A Settings switch (off by default, stock otherwise) that removes the floating Compose button from the conversation list.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.gm",
+          "name": "Gmail",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "2026.11.02.1012472355.Release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
       "name": "Hide Galaxy AI",
       "description": "Removes Galaxy AI from the toolbar, stickers and settings.",
       "default": false,
@@ -8142,6 +8181,37 @@
               "isExperimental": false,
               "minSdk": 30,
               "description": "needs Android 11 or newer"
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Hide sender pictures",
+      "description": "A Settings switch (off by default, stock otherwise) that hides sender pictures and letter tiles in the conversation list.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch",
+        "BytecodePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.gm",
+          "name": "Gmail",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "2026.11.02.1012472355.Release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
             }
           ]
         }
@@ -12435,6 +12505,115 @@
           "targets": [
             {
               "version": "2026.11.02.1012472355.Release",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Swipe to switch media app",
+      "description": "Swipe left/right on navigation's media controls to switch to the next/previous app.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "BytecodePatch",
+        "BytecodePatch",
+        "BytecodePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.apps.maps",
+          "name": "Google Maps",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FFFFFF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "26.44.06.1006895251",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Tablet layout off Galaxy",
+      "description": "Lets a non-Galaxy tablet use the keyboard's tablet layout; adds a Layout (Auto/Tablet/Phone) setting.",
+      "default": true,
+      "category": null,
+      "dependencies": [
+        "ResourcePatch"
+      ],
+      "compatiblePackages": [
+        {
+          "packageName": "com.samsung.android.honeyboard",
+          "name": "Samsung Keyboard",
+          "description": null,
+          "apkFileType": "APK",
+          "appIconColor": "#3E91FF",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "5.9.40.75",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.48",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.12",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.11",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.40.6",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.97",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.95",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            },
+            {
+              "version": "5.9.30.90",
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,

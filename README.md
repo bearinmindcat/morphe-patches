@@ -14,9 +14,9 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v2.10.8](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.8)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;308 patches total
+> **[v2.10.9](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.10.9)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;312 patches total
 <details>
-<summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;39 patches</summary>
+<summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;40 patches</summary>
 <br>
 
 <p>
@@ -66,6 +66,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Review counts in navigation search](#review-counts-in-navigation-search) | Places found while navigating show their review count next to the rating. |  |
 | [Speed cameras](#speed-cameras) | Chimes and shows a note when a speed or red light camera is coming up ahead, and puts the cameras on the map, from OpenStreetMap. Off until turned on in Waze & external data source, a row on the account sheet, because it downloads the cameras near you from an OpenStreetMap server -- an area you choose there, about 25 to 175 km across. |  |
 | [Speeding chime](#speeding-chime) | Plays a chime when your speed passes the speed limit during navigation, as Waze does. Maps itself only turns its speedometer red. When it chimes is chosen in Waze & external data source, a row on the account sheet. |  |
+| [Swipe to switch media app](#swipe-to-switch-media-app) | Swipe left/right on navigation's media controls to switch to the next/previous app. |  |
 | [Trim account menu](#trim-account-menu) | Removes Your Timeline, Location sharing, Your data in Maps and Help & feedback from the account sheet. Left out with Add microG-RE support, whose account features need them. |  |
 | [Waze alerts](#waze-alerts) | Shows the alerts a Waze on the same phone is tracking -- police to begin with, and any of crashes, hazards, traffic jams, closures and speed cameras -- as pins on the map, with a chime and a note as one comes up ahead. Off until turned on in Waze & external data source. Waze has to be patched with Share alerts with Maps, signed in and open; in the background is enough. |  |
 | [WhatsApp button](#whatsapp-button) | Adds a WhatsApp action next to Call on a business's place sheet, shown only when WhatsApp or WhatsApp Business is installed. |  |
@@ -94,7 +95,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary><img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;•&nbsp;&nbsp;14 patches</summary>
+<summary><img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;•&nbsp;&nbsp;16 patches</summary>
 <br>
 
 **Supported version(s):** 2026.11.02.1012472355.Release
@@ -107,7 +108,9 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Change app name](#change-app-name) | Renames Gmail on the home screen. | • App name |
 | [Extra compact list](#extra-compact-list) | A list-density switch in Settings (off by default) that tightens the conversation list further than Gmail's own Compact. | • Square sender pictures |
 | [Hide AI](#hide-ai) | Hides Gemini, Help me write, Polish, summaries, the AI inbox and Gemini replies. |  |
+| [Hide Compose button](#hide-compose-button) | A Settings switch (off by default, stock otherwise) that removes the floating Compose button from the conversation list. |  |
 | [Hide ads](#hide-ads) | Removes sponsored mail from the inbox, Promotions and Social. |  |
+| [Hide sender pictures](#hide-sender-pictures) | A Settings switch (off by default, stock otherwise) that hides sender pictures and letter tiles in the conversation list. |  |
 | [Hide upsells](#hide-upsells) | Hides storage nags and Google One, Gemini and Workspace upgrade offers. |  |
 | [Mark as read in notifications](#mark-as-read-in-notifications) | Adds Mark as read to new-mail notifications of Exchange, IMAP and POP3 accounts. |  |
 | [Open to All inboxes](#open-to-all-inboxes) | A Settings switch (off by default, stock otherwise) that makes a plain launch open All inboxes. |  |
@@ -162,7 +165,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Any media app](#any-media-app) | Lets Waze's audio player use any music app that works with Android Auto, and Spotify. |  |
 | [Average speed zone bar](#average-speed-zone-bar) | Bar with progress and your average speed in an average speed zone, Android Auto too. Off until switched on. | • Position |
 | [Bigger alert pins](#bigger-alert-pins) | Bigger alert pins on the map. | • Pin size (%) |
-| [Bigger speedometer](#bigger-speedometer) | Bigger speedometer and speed limit digits. | • Speed digits (dp)<br>• Unit label (dp)<br>• Speed limit sign digits (sp)<br>• Speed limit sign digits, 100 and over (sp) |
+| [Bigger speedometer](#bigger-speedometer) | Bigger speedometer and speed limit digits. | • Speed digits (dp)<br>• Speed digits, 100 and over (dp)<br>• Unit label (dp)<br>• Speed limit sign digits (sp)<br>• Speed limit sign digits, 100 and over (sp) |
 | [Change app name](#change-app-name) | Renames Waze. | • App name |
 | [Custom icon](#custom-icon) | Replaces the launcher icon, on the phone and in Android Auto, with your own image. | • Your own image<br>• Background<br>• Fill the whole icon |
 | [Flock cameras](#flock-cameras) | Chime when a Flock camera is ahead, from OpenStreetMap. No map pins or routing. Off until switched on. |  |
@@ -422,7 +425,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary>📱 Samsung Apps&nbsp;&nbsp;•&nbsp;&nbsp;33 apps&nbsp;&nbsp;•&nbsp;&nbsp;110 patches</summary>
+<summary>📱 Samsung Apps&nbsp;&nbsp;•&nbsp;&nbsp;33 apps&nbsp;&nbsp;•&nbsp;&nbsp;111 patches</summary>
 <br>
 <blockquote>
 
@@ -618,7 +621,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary><img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard&nbsp;&nbsp;•&nbsp;&nbsp;14 patches</summary>
+<summary><img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/samsung-keyboard.png" width="20" height="20" align="top"> Samsung Keyboard&nbsp;&nbsp;•&nbsp;&nbsp;15 patches</summary>
 <br>
 
 **Supported version(s):** 5.9.40.75, 5.9.40.48, 5.9.40.12, 5.9.40.11, 5.9.40.6, 5.9.30.97, 5.9.30.95, 5.9.30.90
@@ -638,6 +641,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Remove internet permission](#remove-internet-permission) | Keeps the keyboard offline. GIFs, stickers, translation, AI tools and language downloads stop working. |  |
 | [Show GIFs in every region](#show-gifs-in-every-region) | Shows the GIF board where the phone's region turns it off. |  |
 | [Stop remote updates](#stop-remote-updates) | Ignores keyboard policies pushed from Samsung's servers. |  |
+| [Tablet layout off Galaxy](#tablet-layout-off-galaxy) | Lets a non-Galaxy tablet use the keyboard's tablet layout; adds a Layout (Auto/Tablet/Phone) setting. |  |
 | [Text edit panel](#text-edit-panel) | Adds a button that opens left/right/start/end/select-all text controls. |  |
 
 </details>

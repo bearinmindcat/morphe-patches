@@ -1,3 +1,20 @@
+## [2.10.9](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.8...v2.10.9) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* gmail can hide sender pictures in the conversation list; issue [#295](https://github.com/bearinmindcat/morphe-patches/issues/295) ([6ed943f](https://github.com/bearinmindcat/morphe-patches/commit/6ed943fbbcc685247fa8a33057fa3cfaf53184c0))
+* gmail's compose button can be hidden from the conversation list; issue [#295](https://github.com/bearinmindcat/morphe-patches/issues/295) ([89dfe5e](https://github.com/bearinmindcat/morphe-patches/commit/89dfe5e07c2878af93557e7dedd5409b308faef5))
+* gmail's open on all inboxes finds the row more reliably (all inboxes needs two or more inboxes); issue [#295](https://github.com/bearinmindcat/morphe-patches/issues/295) ([4daae6c](https://github.com/bearinmindcat/morphe-patches/commit/4daae6cd576fcbe36e3d415f4ea2d12e3053dd52))
+* maps shows the Drive with Waze button once, with its full label; issue [#59](https://github.com/bearinmindcat/morphe-patches/issues/59) ([d01c0bd](https://github.com/bearinmindcat/morphe-patches/commit/d01c0bd462f0e2009669cc34d5331a40550c41ed))
+* maps' navigation media card can be swiped to switch apps; issue [#330](https://github.com/bearinmindcat/morphe-patches/issues/330) ([50c536b](https://github.com/bearinmindcat/morphe-patches/commit/50c536b792112a18b630ae3e80c5d038f0f4fabb))
+* maps' You tab opens Local saved instead of asking to sign in; issue [#228](https://github.com/bearinmindcat/morphe-patches/issues/228) ([43b3f2e](https://github.com/bearinmindcat/morphe-patches/commit/43b3f2ee672e7541d30f83e9ca9cc10c20b35c48))
+* oneplus launcher (oxygenos 11) survives being refused by oppo's own apps on realme and oneplus phones; issue [#329](https://github.com/bearinmindcat/morphe-patches/issues/329) ([77cce9e](https://github.com/bearinmindcat/morphe-patches/commit/77cce9e97bb706436291a5806dd0d1e72d2d672b))
+* oneplus system launcher survives being refused by oppo's own apps on realme and oneplus phones; issue [#329](https://github.com/bearinmindcat/morphe-patches/issues/329) ([e65f412](https://github.com/bearinmindcat/morphe-patches/commit/e65f4122a435c03bb730d7665b4a9db8ec6a25bb))
+* samsung capture shows the recording timer from the start; issue [#145](https://github.com/bearinmindcat/morphe-patches/issues/145) ([f46026a](https://github.com/bearinmindcat/morphe-patches/commit/f46026ac88b1af4b317e11f9c6c8d478757fae4d))
+* samsung capture's notification Delete actually deletes; issue [#145](https://github.com/bearinmindcat/morphe-patches/issues/145) ([76d68b8](https://github.com/bearinmindcat/morphe-patches/commit/76d68b88848cb94d4779dd00f956069fe700c387))
+* samsung keyboard uses its tablet layout on non-galaxy tablets; issue [#333](https://github.com/bearinmindcat/morphe-patches/issues/333) ([67ba378](https://github.com/bearinmindcat/morphe-patches/commit/67ba37837cd88e4326c5426f26bc15cde252cb1d))
+* waze's bigger speedometer fits three-digit speeds; issue [#334](https://github.com/bearinmindcat/morphe-patches/issues/334) ([7c556f4](https://github.com/bearinmindcat/morphe-patches/commit/7c556f460f4d135d840577fbd97a344e8ebe9e77))
+
 ## [2.10.8](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.7...v2.10.8) (2026-12-26)
 
 ### 🐛 Bug Fixes
