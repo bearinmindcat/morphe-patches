@@ -18,10 +18,13 @@ import java.util.regex.Pattern;
 /**
  * Messages talks to Android's telephony provider (sms, mms, mms-sms) as if it were Samsung's, which has more columns
  * (reserved, group_id, sim_slot, ...) and more paths (im-threads, spam-messages, ...), and to the contacts provider
- * with Samsung's columns (sec_primary_name_initial, ...). Off One UI the providers are Android's own: an unknown path throws ("Unrecognized URI") and an unknown column fails the query or write. The patch
- * sends the app's ContentResolver calls here: other providers are passed straight through; for the telephony
- * provider an unknown path answers nothing, and a column it lacks is learnt from the error, left out of the call
- * (writes), read as null (queries) or as 0 (selections, sort orders).
+ * with Samsung's columns (sec_primary_name_initial, ...) and collation (the Contacts tab's list query sorts by
+ * phonebook_bucket/sort_key COLLATE UNICODE_NATURAL, a Samsung SQLite collation Android's provider never registers
+ * -- Android's own equivalent is LOCALIZED). Off One UI the providers are Android's own: an unknown path throws
+ * ("Unrecognized URI") and an unknown column fails the query or write. The patch sends the app's ContentResolver
+ * calls here: other providers are passed straight through; for the telephony provider an unknown path answers
+ * nothing, a column it lacks is learnt from the error, left out of the call (writes), read as null (queries) or as 0
+ * (selections, sort orders), and Samsung's UNICODE_NATURAL collation becomes Android's LOCALIZED.
  */
 public final class SmsProviders {
     private static final String TAG = "UA";
@@ -56,10 +59,14 @@ public final class SmsProviders {
         return dot < 0 ? c : c.substring(dot + 1);
     }
 
-    /** Replaces whole-word uses of the lacking columns in a selection or sort order with 0. */
+    /**
+     * Replaces whole-word uses of the lacking columns in a selection or sort order with 0, and Samsung's
+     * UNICODE_NATURAL collation with Android's LOCALIZED (unconditionally, not only once a column has gone missing --
+     * the Contacts tab's list query uses it on every call, with or without a missing column alongside it).
+     */
     private static String rewrite(String sql, Set<String> missing) {
-        if (sql == null || missing.isEmpty()) return sql;
-        String out = sql;
+        if (sql == null) return null;
+        String out = sql.replace("UNICODE_NATURAL", "LOCALIZED");
         for (String c : missing) {
             out = out.replaceAll("(?<![A-Za-z0-9_'\"])(?:[A-Za-z0-9_]+\\.)?" + Pattern.quote(c) + "(?![A-Za-z0-9_'\"])", "0");
         }
