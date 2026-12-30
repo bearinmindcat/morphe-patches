@@ -24,6 +24,7 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -40,6 +41,12 @@ import java.util.Map;
  * own. Which kinds show is chosen in Waze alert types, police alone to begin with; the list is dropped
  * three minutes after the last word from Waze. An alert is "ahead" by the speed cameras' test: on the
  * line you are driving along, within the distance Waze itself would warn at.
+ *
+ * The broadcast's "from" extra need not be Waze (issue #343): any patched app may send the same
+ * org.ungoogled.waze.ALERTS format (the ids "Blitzer.de" and the like), and each sender's list is kept
+ * apart -- its own 3-minute expiry, its own ids -- so one sender's update never wipes another's pins; the
+ * map and the chime see the union, with same-kind alerts from different senders within DEDUPE_METERS of
+ * each other counted once. A broadcast with no "from" is still read as Waze, as before this.
  */
 public final class WazeAlerts {
     private WazeAlerts() {}
@@ -90,29 +97,74 @@ public final class WazeAlerts {
     static volatile int KINDS = DEFAULT_KINDS;
 
     static final class Alert {
-        final String id, title, description;
+        /** The sender's own package (WAZE for a broadcast with no "from"), and its id -- not unique alone. */
+        final String from, id, title, description;
         final int type, kind, trigger;
         final double lat, lng;
 
-        Alert(String id, int type, double lat, double lng, int trigger, String title, String description) {
-            this.id = id; this.type = type; this.kind = kind(type); this.lat = lat; this.lng = lng;
+        Alert(String from, String id, int type, double lat, double lng, int trigger, String title, String description) {
+            this.from = from; this.id = id; this.type = type; this.kind = kind(type); this.lat = lat; this.lng = lng;
             this.trigger = trigger; this.title = title; this.description = description;
+        }
+
+        /** Unique across every source, unlike [id] alone (issue #343: two senders could reuse the same id). */
+        String key() {
+            return from + "\u0000" + id;
         }
     }
 
+    /**
+     * One sender's own list, kept apart from every other sender's (issue #343): Waze and, say, a patched
+     * Blitzer.de each broadcast their own full snapshot, and one's update must not wipe the other's pins.
+     * Keyed by the broadcast's "from" package -- WAZE when it sends none, as a Waze from before this patch
+     * does -- with its own kept-alerts, received time/count and 3-minute expiry, all independent.
+     */
+    private static final class Source {
+        final String from;
+        volatile List<Alert> alerts = Collections.emptyList();
+        volatile List<Alert> kept = Collections.emptyList();
+        final Map<String, Long> keptSince = new HashMap<>();
+        volatile long receivedAt;
+        volatile int receivedCount;
+        final Runnable expire;
+
+        Source(String from) {
+            this.from = from;
+            expire = () -> {
+                if (SystemClock.elapsedRealtime() - receivedAt >= STALE_MS) {
+                    dropSource(from, "nothing from " + sourceLabel(from) + " for 3 minutes");
+                }
+            };
+        }
+    }
+
+    /** Main thread only: every sender currently reporting, in the order first heard from. */
+    private static final Map<String, Source> sources = new LinkedHashMap<>();
+
+    /** The source for a broadcast's "from" extra, creating it if this is the first word from it. */
+    private static Source source(String from) {
+        String key = from == null || from.isEmpty() ? WAZE : from;
+        Source s = sources.get(key);
+        if (s == null) sources.put(key, s = new Source(key));
+        return s;
+    }
+
+    /** The union of every source's current alerts, deduplicated; what the map and the chime read. */
     private static volatile List<Alert> alerts = Collections.emptyList();
     /**
-     * Alerts Waze has stopped tracking that are still ahead: Waze drops an alert from its list as soon as its own
+     * Alerts a source has stopped tracking that are still ahead: Waze drops an alert from its list as soon as its own
      * warning ends ("EndAlertDescriptor ... removing from repository"), which for a speed bump is a few seconds after
      * it warned, long before the car gets there. Kept on the map until passed, at most KEEP_MS; never chimed again.
+     * The union of every source's own kept list, deduplicated the same way as [alerts].
      */
     private static volatile List<Alert> kept = Collections.emptyList();
-    private static final Map<String, Long> keptSince = new HashMap<>();
     private static final long KEEP_MS = 3 * 60 * 1000L;
     /** Kept no farther away than this. */
     private static final double KEEP_METERS = 2000.0;
-    private static volatile long receivedAt;
-    private static volatile int receivedCount;
+    /** Same kind within this many metres, reported by different sources, count as the one alert. */
+    private static final double DEDUPE_METERS = 100.0;
+    /** Last broadcast received from any source: resumed-screen "ask again" only, not a per-source value. */
+    private static volatile long lastReceivedAt;
     private static final Map<String, Long> alerted = new HashMap<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -311,6 +363,26 @@ public final class WazeAlerts {
         return null;
     }
 
+    /**
+     * True only if [pkg] genuinely hosts Waze's own bridge service: the broadcast's "from" extra is just a
+     * self-reported string (any sender could put "com.waze" there), so before it is trusted to drive Start
+     * Waze with Maps (issue #343's third point) it must structurally check out the way {@link #wazeService}
+     * already resolves a real Waze -- answering ACTION_WAKE, or exporting AIDLService under that package.
+     */
+    private static boolean isWaze(Context c, String pkg) {
+        if (c == null || pkg == null || pkg.isEmpty()) return false;
+        if (pkg.equals(WAZE)) return true;
+        try {
+            PackageManager pm = c.getPackageManager();
+            for (android.content.pm.ResolveInfo r : pm.queryIntentServices(new Intent(ACTION_WAKE), 0)) {
+                if (r.serviceInfo != null && pkg.equals(r.serviceInfo.packageName)) return true;
+            }
+            return pm.getServiceInfo(new ComponentName(pkg, WAZE_SERVICE), 0).exported;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     /** For Waze & external data source: why Start Waze with Maps can't be used now, or null. */
     static String startUnusable(Context c) {
         if (!Shapes.wazeAlertsPatched()) return "Needs Maps patched with Waze alerts";
@@ -335,8 +407,8 @@ public final class WazeAlerts {
             } else {
                 if (host != null) host.unregisterReceiver(RECEIVER);
                 host = null;
-                receivedAt = 0;
-                clear("switched off");
+                lastReceivedAt = 0;
+                clearAll("switched off");
             }
             registered = ON;
         } catch (Throwable t) {
@@ -355,7 +427,7 @@ public final class WazeAlerts {
         }
     };
 
-    /** Main thread: the whole list Waze is tracking now, in place of the last one. */
+    /** Main thread: the whole list one sender is tracking now, in place of that sender's last one. */
     private static void received(Intent in) {
         if (!ON) return;
         int[] type = in.getIntArrayExtra("type"), lat = in.getIntArrayExtra("lat"), lng = in.getIntArrayExtra("lng");
@@ -363,27 +435,57 @@ public final class WazeAlerts {
         String[] id = in.getStringArrayExtra("id"), title = in.getStringArrayExtra("title");
         String[] description = in.getStringArrayExtra("description");
         if (type == null || lat == null || lng == null || lat.length != type.length || lng.length != type.length) return;
+        Source src = source(in.getStringExtra("from"));
         List<Alert> out = new ArrayList<>(type.length);
         for (int i = 0; i < type.length; i++) {
             if (lat[i] == 0 && lng[i] == 0) continue;
-            out.add(new Alert(at(id, i, lat[i] + "," + lng[i]), type[i], lat[i] / 1e6, lng[i] / 1e6,
+            out.add(new Alert(src.from, at(id, i, lat[i] + "," + lng[i]), type[i], lat[i] / 1e6, lng[i] / 1e6,
                     trigger != null && i < trigger.length ? trigger[i] : 0, at(title, i, ""), at(description, i, "")));
         }
-        keep(alerts, out);
-        alerts = Collections.unmodifiableList(out);
-        receivedAt = SystemClock.elapsedRealtime();
-        receivedCount = out.size();
-        String from = in.getStringExtra("from");
-        android.util.Log.i("UA", "waze alerts: " + out.size() + " from " + from);
-        if (from != null && host != null && !from.equals(prefs(host).getString(KEY_FROM, null))) {
-            prefs(host).edit().putString(KEY_FROM, from).apply();
+        keep(src, out);
+        src.alerts = Collections.unmodifiableList(out);
+        src.receivedAt = lastReceivedAt = SystemClock.elapsedRealtime();
+        src.receivedCount = out.size();
+        android.util.Log.i("UA", "waze alerts: " + out.size() + " from " + src.from);
+        // KEY_FROM drives Start Waze with Maps -- only trust it once the sender checks out as really Waze.
+        if (host != null && isWaze(host, src.from) && !src.from.equals(prefs(host).getString(KEY_FROM, null))) {
+            prefs(host).edit().putString(KEY_FROM, src.from).apply();
         }
-        MAIN.removeCallbacks(EXPIRE);
-        if (!out.isEmpty()) MAIN.postDelayed(EXPIRE, STALE_MS + 1000L);
+        MAIN.removeCallbacks(src.expire);
+        if (!out.isEmpty()) MAIN.postDelayed(src.expire, STALE_MS + 1000L);
+        recombine();
         if (MAP) SavedOnMap.refresh();
         Location l = last;
         // With a fresh fix, one of the new alerts may already be right ahead.
         if (l != null && SystemClock.elapsedRealtimeNanos() - l.getElapsedRealtimeNanos() < 15_000_000_000L) alert(l);
+    }
+
+    /** Recomputes the drawn/chimed union from every live source's alerts and kept lists, deduplicated. */
+    private static void recombine() {
+        List<Alert> allAlerts = new ArrayList<>(), allKept = new ArrayList<>();
+        for (Source s : sources.values()) {
+            allAlerts.addAll(s.alerts);
+            allKept.addAll(s.kept);
+        }
+        alerts = Collections.unmodifiableList(dedupe(allAlerts));
+        kept = Collections.unmodifiableList(dedupe(allKept));
+    }
+
+    /** Alerts of the same kind within DEDUPE_METERS of an earlier one in the list are dropped (first wins). */
+    private static List<Alert> dedupe(List<Alert> in) {
+        if (in.size() < 2) return in;
+        List<Alert> out = new ArrayList<>(in.size());
+        float[] r = new float[2];
+        outer:
+        for (Alert a : in) {
+            for (Alert b : out) {
+                if (b.kind != a.kind) continue;
+                Location.distanceBetween(a.lat, a.lng, b.lat, b.lng, r);
+                if (r[0] <= DEDUPE_METERS) continue outer;
+            }
+            out.add(a);
+        }
+        return out;
     }
 
     /** Asks Waze's bridge for its list now; it answers only while Waze runs. Main thread. */
@@ -399,16 +501,31 @@ public final class WazeAlerts {
         }
     }
 
-    /** For Waze & external data source: the last word from Waze, in a line. */
+    /** For Waze & external data source: the last word from Waze (and any other source), in a line. */
     static String status() {
         if (!ON) return "Off";
-        long at = receivedAt;
-        if (at == 0) return "Nothing from Waze yet. Waze sends its alerts while it is open; tap to ask again";
-        int n = receivedCount, shown = 0;
-        for (Alert a : alerts) if ((KINDS & (1 << a.kind)) != 0) shown++;
+        if (sources.isEmpty()) return "Nothing from Waze yet. Waze sends its alerts while it is open; tap to ask again";
+        if (sources.size() == 1) return sourceStatus(sources.values().iterator().next());
+        StringBuilder out = new StringBuilder();
+        for (Source s : sources.values()) {
+            if (out.length() > 0) out.append("; ");
+            out.append(sourceStatus(s));
+        }
+        return out.toString();
+    }
+
+    /** "3 alerts from Waze, just now" -- the same wording as before this source had company. */
+    private static String sourceStatus(Source s) {
+        int n = s.receivedCount, shown = 0;
+        for (Alert a : s.alerts) if ((KINDS & (1 << a.kind)) != 0) shown++;
         String count = n == 1 ? "1 alert" : n + " alerts";
         if (n > 0 && shown != n) count += ", " + shown + " of the types chosen";
-        return count + " from Waze, " + ago(SystemClock.elapsedRealtime() - at);
+        return count + " from " + sourceLabel(s.from) + ", " + ago(SystemClock.elapsedRealtime() - s.receivedAt);
+    }
+
+    /** "Waze" for Waze's own package, else the sender's raw package name. */
+    private static String sourceLabel(String pkg) {
+        return WAZE.equals(pkg) ? "Waze" : pkg;
     }
 
     /** "just now", "40 seconds ago", "3 minutes ago". */
@@ -424,25 +541,21 @@ public final class WazeAlerts {
         return a != null && i < a.length && a[i] != null ? a[i] : fallback;
     }
 
-    private static final Runnable EXPIRE = () -> {
-        if (SystemClock.elapsedRealtime() - receivedAt >= STALE_MS) clear("nothing from Waze for 3 minutes");
-    };
-
-    /** Main thread: the alerts of [before] that are not in [now] and still ahead join the kept ones. */
-    private static void keep(List<Alert> before, List<Alert> now) {
+    /** Main thread: the alerts of [s]'s last list that are not in [now] and still ahead join [s]'s kept ones. */
+    private static void keep(Source s, List<Alert> now) {
         Map<String, Alert> next = new HashMap<>();
-        for (Alert a : kept) next.put(a.id, a);
-        for (Alert a : before) next.put(a.id, a);
+        for (Alert a : s.kept) next.put(a.id, a);
+        for (Alert a : s.alerts) next.put(a.id, a);
         for (Alert a : now) next.remove(a.id);
         long t = SystemClock.elapsedRealtime();
         List<Alert> out = new ArrayList<>();
         for (Alert a : next.values()) {
-            Long since = keptSince.get(a.id);
-            if (since == null) keptSince.put(a.id, since = t);
+            Long since = s.keptSince.get(a.id);
+            if (since == null) s.keptSince.put(a.id, since = t);
             if (t - since < KEEP_MS && !passed(a, last)) out.add(a);
         }
-        keptSince.keySet().retainAll(next.keySet());
-        kept = Collections.unmodifiableList(out);
+        s.keptSince.keySet().retainAll(next.keySet());
+        s.kept = Collections.unmodifiableList(out);
     }
 
     /** Behind the car, or too far away to matter; not known without a fix. */
@@ -456,29 +569,57 @@ public final class WazeAlerts {
         return Math.abs(((r[1] - heading) % 360 + 540) % 360 - 180) > 100;
     }
 
-    /** Main thread, at each fix: kept alerts passed or too old are dropped, and the map follows. */
+    /** Main thread, at each fix: every source's kept alerts passed or too old are dropped, and the map follows. */
     private static void prune(Location l) {
-        List<Alert> list = kept;
-        if (list.isEmpty()) return;
-        long t = SystemClock.elapsedRealtime();
-        List<Alert> out = new ArrayList<>(list.size());
-        for (Alert a : list) {
-            Long since = keptSince.get(a.id);
-            if (since != null && t - since < KEEP_MS && !passed(a, l)) out.add(a);
-            else keptSince.remove(a.id);
+        boolean changed = false;
+        for (Source s : sources.values()) {
+            List<Alert> list = s.kept;
+            if (list.isEmpty()) continue;
+            long t = SystemClock.elapsedRealtime();
+            List<Alert> out = new ArrayList<>(list.size());
+            for (Alert a : list) {
+                Long since = s.keptSince.get(a.id);
+                if (since != null && t - since < KEEP_MS && !passed(a, l)) out.add(a);
+                else s.keptSince.remove(a.id);
+            }
+            if (out.size() != list.size()) {
+                s.kept = Collections.unmodifiableList(out);
+                changed = true;
+            }
         }
-        if (out.size() == list.size()) return;
-        kept = Collections.unmodifiableList(out);
-        android.util.Log.i("UA", "waze alerts: " + (list.size() - out.size()) + " passed, " + out.size() + " kept");
+        if (!changed) return;
+        recombine();
+        android.util.Log.i("UA", "waze alerts: " + kept.size() + " kept");
         if (MAP) SavedOnMap.refresh();
     }
 
-    private static void clear(String why) {
+    /** One source's own expiry (its 3 minutes are up) or Waze & external data source turning everything off. */
+    private static void dropSource(String key, String why) {
+        Source s = sources.remove(key);
+        if (s == null) return;
+        MAIN.removeCallbacks(s.expire);
+        android.util.Log.i("UA", "waze alerts: dropped (" + sourceLabel(key) + "), " + why);
+        recombine();
+        Location l = last;
+        if (l != null) {
+            try {
+                alert(l);
+            } catch (Throwable ignored) {
+            }
+        } else if (sources.isEmpty()) {
+            Ahead.none(Ahead.WAZE);
+        }
+        if (MAP) SavedOnMap.refresh();
+    }
+
+    /** Switched off: every source dropped at once. */
+    private static void clearAll(String why) {
         Ahead.none(Ahead.WAZE);
-        if (alerts.isEmpty() && kept.isEmpty()) return;
-        kept = Collections.emptyList();
-        keptSince.clear();
+        if (sources.isEmpty()) return;
+        for (Source s : sources.values()) MAIN.removeCallbacks(s.expire);
+        sources.clear();
         alerts = Collections.emptyList();
+        kept = Collections.emptyList();
         android.util.Log.i("UA", "waze alerts: dropped, " + why);
         SavedOnMap.refresh();
     }
@@ -587,10 +728,11 @@ public final class WazeAlerts {
         else Ahead.report(Ahead.WAZE, KIND_EMOJI[shown.kind], label(shown), shownDistance);
         if (best == null) return;
         long now = SystemClock.elapsedRealtime();
-        Long at = alerted.get(best.id);
+        String key = best.key();
+        Long at = alerted.get(key);
         if (at != null && now - at < 10 * 60 * 1000L) return;
         if (alerted.size() > 200) alerted.values().removeIf(t -> now - t > 10 * 60 * 1000L);
-        alerted.put(best.id, now);
+        alerted.put(key, now);
         android.util.Log.i("UA", "waze alert ahead: " + label(best) + ", " + Math.round(bestDistance) + " m");
         Chime.alert();
         Context c = Shapes.appContext();
@@ -619,7 +761,8 @@ public final class WazeAlerts {
                 lists.put(a.kind, list);
             }
             String name = label(a);
-            Object item = SavedOnMap.item(0, 0, a.lat, a.lng, name, a.description.isEmpty() ? "From Waze" : a.description, 0, list, false);
+            String description = a.description.isEmpty() ? "From " + sourceLabel(a.from) : a.description;
+            Object item = SavedOnMap.item(0, 0, a.lat, a.lng, name, description, 0, list, false);
             if (item != null) out.add(item);
         }
         return out;
@@ -632,7 +775,7 @@ public final class WazeAlerts {
             resumed++;
             listen();
             // Back on screen with nothing recent from Waze: ask, rather than wait for its next minute.
-            if (registered && SystemClock.elapsedRealtime() - receivedAt > ASK_AFTER_MS) ask();
+            if (registered && SystemClock.elapsedRealtime() - lastReceivedAt > ASK_AFTER_MS) ask();
         }
         @Override public void onActivityPaused(Activity a) { resumed = Math.max(0, resumed - 1); listen(); }
         @Override public void onActivityCreated(Activity a, Bundle b) {}
