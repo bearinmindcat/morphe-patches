@@ -26,15 +26,27 @@ public final class ExtraCompactList {
         return context.getApplicationContext().getSharedPreferences(PREFS, 0).getBoolean(KEY, false);
     }
 
-    /** Called right before every super.attachBaseContext(context) in Gmail's AppCompatActivity base. */
+    /**
+     * Called right before every super.attachBaseContext(context) in Gmail's AppCompatActivity base --
+     * AFTER AppCompatActivity's own attachBaseContext has already picked day or night (by mutating a
+     * ContextThemeWrapper's override via applyOverrideConfiguration, or by hand-building one of its own
+     * when the incoming context is not one) and set {@code base}'s uiMode accordingly. That mechanism
+     * exists precisely because a plain nested createConfigurationContext call does not reliably compose
+     * with a context's own already-applied override on every OS version -- AppCompat's own code works
+     * around it by explicitly recomputing every field of its delta, uiMode included, rather than trusting
+     * it to carry over from the context it wraps. Our second createConfigurationContext (for mnc) is
+     * exactly the kind of extra nesting that trick exists for, so the same rule applies here: uiMode must
+     * be copied explicitly, not left at Configuration's default (ConfigurationImpl.UNDEFINED, 0), or it is
+     * not guaranteed to survive -- which is how "Light" theme resolved the drawer's -night colours instead
+     * (issue #347). Locale is still carried for the same reason as before.
+     */
     public static Context wrap(Context base) {
         try {
             if (!enabled(base)) return base;
-            // All undefined except mnc and the current locale: createConfigurationContext does not
-            // merge nested overrides, and losing the app's own locale choice would be a regression.
             Configuration current = base.getResources().getConfiguration();
             Configuration override = new Configuration();
             override.setLocales(current.getLocales());
+            override.uiMode = current.uiMode;
             override.mnc = MNC_COMPACT;
             return base.createConfigurationContext(override);
         } catch (Throwable t) {
