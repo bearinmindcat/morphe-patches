@@ -1,3 +1,9 @@
+## [2.11.1](https://github.com/bearinmindcat/morphe-patches/compare/v2.11.0...v2.11.1) (2026-12-30)
+
+### 🐛 Bug Fixes
+
+* gmail's hide sender pictures applies when extra compact list's square sender pictures is on too; issue [#295](https://github.com/bearinmindcat/morphe-patches/issues/295) ([9fce0e8](https://github.com/bearinmindcat/morphe-patches/commit/9fce0e886fb7de07c3f43e48bfcd6ec2a9dc351c))
+
 ## [2.11.0](https://github.com/bearinmindcat/morphe-patches/compare/v2.10.9...v2.11.0) (2026-12-28)
 
 ### 🐛 Bug Fixes
