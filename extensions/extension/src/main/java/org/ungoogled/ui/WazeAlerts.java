@@ -371,7 +371,8 @@ public final class WazeAlerts {
      */
     private static boolean isWaze(Context c, String pkg) {
         if (c == null || pkg == null || pkg.isEmpty()) return false;
-        if (pkg.equals(WAZE)) return true;
+        // No shortcut for pkg.equals(WAZE): the literal string "com.waze" is exactly what an
+        // impersonator would send, so it must pass the same structural check as any other name.
         try {
             PackageManager pm = c.getPackageManager();
             for (android.content.pm.ResolveInfo r : pm.queryIntentServices(new Intent(ACTION_WAKE), 0)) {
