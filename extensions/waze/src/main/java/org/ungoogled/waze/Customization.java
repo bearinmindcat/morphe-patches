@@ -89,6 +89,8 @@ public final class Customization {
                 "Android Auto heads-up and traffic bar"});
         LABELS.put("biggerSpeedometer", new String[]{"Bigger speedometer",
                 "Larger speed and limit digits"});
+        LABELS.put("repeatOverspeedBeep", new String[]{"Beep every time over the limit",
+                "No 3-minute cooldown after the first beep on a limit"});
         LABELS.put("mapSkin", new String[]{"Map skin",
                 "Bigger labels, wider arrow, warm day map"});
         LABELS.put("blackNightMap", new String[]{"Black night map",
@@ -443,14 +445,18 @@ public final class Customization {
 
     /**
      * Waze reads its alert distances once, when it first needs one after starting, and keeps them until it is
-     * closed (issue #157): a change there is used after Shut off and reopening Waze.
+     * closed (issue #157): a change there is used after Shut off and reopening Waze. The overspeed beep's
+     * cooldown is the same kind of value (issue #348): read once, by the alert player's own constructor, the
+     * first time it is built.
      */
     private static void restartNote(String feature) {
-        if (!"alertDistances".equals(feature)) return;
+        String message;
+        if ("alertDistances".equals(feature)) message = "Shut off and reopen Waze to use the new distances";
+        else if ("repeatOverspeedBeep".equals(feature)) message = "Shut off and reopen Waze to use the new beep setting";
+        else return;
         try {
             Context c = context();
-            if (c != null) android.widget.Toast.makeText(c, "Shut off and reopen Waze to use the new distances",
-                    android.widget.Toast.LENGTH_LONG).show();
+            if (c != null) android.widget.Toast.makeText(c, message, android.widget.Toast.LENGTH_LONG).show();
         } catch (Throwable t) {
             Log.w("UA", "Waze customization: note", t);
         }
@@ -1038,6 +1044,22 @@ public final class Customization {
         } catch (Throwable t) {
             Log.w("UA", "Waze customization: speedometer size", t);
         }
+    }
+
+    /**
+     * Called from the overspeed beep's own constructor, right before it stores [original] (Waze's own
+     * 180000 ms / 3 minutes, the cooldown before it will re-beep on the SAME speed limit; a much shorter
+     * one already applies when the limit just changed, and is untouched). With "repeatOverspeedBeep" on,
+     * there is no cooldown here at all -- the beep's own re-arm (it requires the speed to drop back to or
+     * under the limit first) is then the only gate, so it sounds every time, not just once per limit
+     * (issue #348).
+     */
+    public static long overspeedBeepInterval(long original) {
+        long result = on("repeatOverspeedBeep") ? 0L : original;
+        if (Log.isLoggable("UA", Log.DEBUG)) {
+            Log.d("UA", "Waze customization: overspeed beep same-road interval " + original + " -> " + result);
+        }
+        return result;
     }
 
     // ---- the self-test (debug only) ------------------------------------------------------------
