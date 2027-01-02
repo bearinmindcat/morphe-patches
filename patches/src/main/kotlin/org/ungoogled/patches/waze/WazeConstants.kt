@@ -23,4 +23,19 @@ object WazeConstants {
             AppTarget(version = "5.24.5.0"),
         ),
     )
+
+    /**
+     * The drive-time floating button column ("ButtonPack": share, audio player, sound, ...) is new in 5.27.5.0 --
+     * it does not exist yet in any older target (checked: 5.24.5.0, 5.26.5.0, 5.26.90.901, 5.27.0.1 have no
+     * `com.waze.main_screen.button_pack` package at all). Patches that touch it only target this one version.
+     */
+    val COMPATIBILITY_WAZE_BUTTON_PACK = Compatibility(
+        name = "Waze",
+        packageName = "com.waze",
+        apkFileType = ApkFileType.APKM,
+        appIconColor = 0x33CCFF,
+        targets = listOf(
+            AppTarget(version = "5.27.5.0"),
+        ),
+    )
 }

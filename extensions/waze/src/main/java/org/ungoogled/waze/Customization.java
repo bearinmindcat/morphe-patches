@@ -121,6 +121,8 @@ public final class Customization {
                 "YouTube Music from Morphe or ReVanced"});
         LABELS.put("anyMediaApp", new String[]{"Any media app",
                 "Music apps that work with Android Auto, and Spotify"});
+        LABELS.put("hideShareButton", new String[]{"Hide share button",
+                "Removes the Share button from the map's button column"});
     }
 
     /** How an adjustable value is shown: its title, its unit, the Waze units per shown unit, its choices. */
@@ -642,6 +644,23 @@ public final class Customization {
     /** AdvilRequest.getPageUrl: no page for Waze's ad server while Hide ads is on. */
     public static String pageUrl(String url) {
         return on("hideAds") ? "" : url;
+    }
+
+    /**
+     * Hide share button (issue #353): whether the Share button is left out of the map's drive-time button
+     * column now. The audio player and sound buttons are untouched -- each button is one element of the
+     * column's own list, so leaving Share's element out also closes the gap it would otherwise leave.
+     */
+    public static boolean hideShareButton() {
+        return features().contains("hideShareButton") && on("hideShareButton");
+    }
+
+    /** The button column's list, with any element of [shareType] (the Share button's own) removed while on. */
+    public static List<Object> filterButtonPack(List<Object> buttons, Class<?> shareType) {
+        if (!hideShareButton()) return buttons;
+        List<Object> out = new ArrayList<>();
+        for (Object b : buttons) if (!shareType.isInstance(b)) out.add(b);
+        return out;
     }
 
     // ---- Map skin and Black night map: Waze's own copy of its skin ------------------------------
