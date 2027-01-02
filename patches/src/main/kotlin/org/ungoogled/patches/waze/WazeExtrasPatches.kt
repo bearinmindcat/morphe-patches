@@ -252,6 +252,7 @@ val wazeAlertDistancesPatch = bytecodePatch(
         freeways?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_ENFORCEMENT_ALERTS_DISTANCE_FREEWAY", it) }
         // Issue #157: "Reduced speed ahead" (speed limit decrease alerts) and average speed zones (enforcement zones
         // of Waze's insights) have distances of their own, apart from the camera distance above.
+        speedDecrease?.let { keepWazeConfig("alertDistances", "CONFIG_VALUE_ALERTS_SPEED_LIMIT_DECREASE_ALERT_DISTANCE_METERS", it) }
         // Issue #339: this used to keep CONFIG_VALUE_INSIGHTS_INFRA_ENFORCEMENT_ZONE_APPROACH_DISTANCE (compile
         // default 200, per lambda$static$1614 in ConfigValues) -- that id has no Java reader anywhere but a debug
         // config dump (com.waze.config.cw's diagnostic list), so it never did anything. The real gate is
