@@ -6,8 +6,13 @@ import app.morphe.patcher.patch.bytecodePatch
 import org.ungoogled.patches.gmail.GmailConstants.COMPATIBILITY_GMAIL
 import org.ungoogled.patches.gmail.GmailConstants.GMAIL_EXTENSION
 
-/** The WebViewClient every message view's links go through (its subclasses call it with the link), as gmail-link://?url=<link>&safeRedirectUrl=<google.com/url redirect>. */
-private const val CONVERSATION_WEB_VIEW_CLIENT = "com/android/mail/browse/cv/AbstractConversationWebViewClient"
+/**
+ * The WebViewClient every message view's links go through (its subclasses call it with the link), as
+ * gmail-link://?url=<link>&safeRedirectUrl=<google.com/url redirect>. Logged by its short class name, not its
+ * full path: 2026.12.07 moved the class from com/android/mail/browse/cv to
+ * com/google/android/apps/gmail/libraries/conversationview/webview, but kept this literal.
+ */
+private const val CONVERSATION_WEB_VIEW_CLIENT = "AbstractConversationWebViewClient"
 
 @Suppress("unused")
 val gmailStripLinkTrackersPatch = bytecodePatch(

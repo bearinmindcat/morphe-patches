@@ -12,6 +12,8 @@ import app.morphe.patcher.patch.ResourcePatch
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.resourcePatch
+import app.morphe.patcher.resource.ResourceType
+import app.morphe.patcher.resource.hasResourceId
 import app.morphe.patcher.util.smali.ExternalLabel
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.Instruction
@@ -270,12 +272,20 @@ private val gmailMicrogResourcesPatch: ResourcePatch = resourcePatch(
                 </layer-list>
                 """.trimIndent() + "\n",
             )
+            // 2026.12.07 dropped the per-year background mipmap for a plain, unversioned color resource; prefer
+            // the still-present year-named one (every other version has it) and fall back to the new one.
+            val background = when {
+                hasResourceId(ResourceType.MIPMAP, "adaptiveproduct_gmail_2026_background_color_108") ->
+                    "@mipmap/adaptiveproduct_gmail_2026_background_color_108"
+                hasResourceId(ResourceType.COLOR, "ic_launcher_adaptive_background") -> "@color/ic_launcher_adaptive_background"
+                else -> throw PatchException("Gmail's launcher icon background color resource not found")
+            }
             File(res, "mipmap-anydpi").mkdirs()
             File(res, "mipmap-anydpi/$ICON.xml").writeText(
                 """
                 <?xml version="1.0" encoding="utf-8"?>
                 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-                    <background android:drawable="@mipmap/adaptiveproduct_gmail_2026_background_color_108" />
+                    <background android:drawable="$background" />
                     <foreground android:drawable="@drawable/ungoogled_microg_foreground" />
                     <monochrome android:drawable="@drawable/ic_launcher_monochrome_release" />
                 </adaptive-icon>
@@ -306,6 +316,12 @@ private const val PLAY_SERVICES_HELPER = "com/google/android/apps/gmail/librarie
 private const val CONNECTION_RESULT = "Lcom/google/android/gms/common/ConnectionResult;"
 /** ConnectionResult.API_UNAVAILABLE: microG-RE has no such service (first-party People API, for one). */
 private const val API_UNAVAILABLE = 16
+/**
+ * The connection-failure handler's own log message: 2026.11.02 logged a Flogger call site that embedded the
+ * literal method name "onConnectionFailed"; 2026.12.07's Flogger calls use a numeric log-site id instead, so the
+ * method name is gone from the bytecode -- this format string (unrelated to that change) is in both.
+ */
+private const val CONNECTION_FAILURE_LOG = "%s Client connection failure: %s"
 
 /** Play services' own checks in Gmail: is this package signed by Google, and is Play services there. */
 private const val SIGNATURE_HISTORY = "Unable to obtain package certificate history."
@@ -383,7 +399,7 @@ val gmailMicrogSupportPatch: BytecodePatch = bytecodePatch(
         val helper = classesLogging(PLAY_SERVICES_HELPER).singleOrNull() ?: throw PatchException("Play services helper not found")
         val failed = helper.methods.singleOrNull { m ->
             m.returnType == "V" && m.parameterTypes.map(CharSequence::toString) == listOf(CONNECTION_RESULT) &&
-                m.implementation?.instructions?.any { it.stringOrNull() == "onConnectionFailed" } == true
+                m.implementation?.instructions?.any { it.stringOrNull() == CONNECTION_FAILURE_LOG } == true
         } ?: throw PatchException("Play services helper no longer has one onConnectionFailed handler")
         mutableClassDefBy(helper.type).methods.single { it.name == failed.name && it.parameterTypes.size == 1 && it.returnType == "V" }.apply {
             val code = implementation!!.instructions.firstNotNullOfOrNull { insn ->

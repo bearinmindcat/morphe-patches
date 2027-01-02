@@ -8,13 +8,18 @@ import app.morphe.patcher.patch.resourcePatch
 import org.ungoogled.patches.gmail.GmailConstants.COMPATIBILITY_GMAIL
 import org.ungoogled.patches.gmail.GmailConstants.GMAIL_EXTENSION
 
-/** The message view's own JS (assets/script.js) restores a blocked image's real src through this function. */
-private const val UNBLOCK_FUNCTION =
-    "function Za(a,b){var c=a.getAttribute(\"blocked-src\");if(c){var d=!1;if(c.indexOf(\"https://mail.google.com\")" +
-        "==0||c.indexOf(\"https://\"+IMAP_INLINE_ATTACHMENT_AUTHORITY)==0)d=ConversationView.downloadInlineAttachment" +
-        "(JS_TOKEN,c,b);d||(U(a,c),a.removeAttribute(\"blocked-src\"),ha(a))}}"
-
-private const val UNBLOCK_CALL = """d||(U(a,c),a.removeAttribute("blocked-src"),ha(a))"""
+/**
+ * The message view's own JS (assets/script.js) restores a blocked image's real src through this function. Its
+ * own name and the inner helper that makes the element visible again are both just minifier-assigned one-letter
+ * names that move between builds (2026.11.02: function Za(...){...d||(U(a,c),...)}; 2026.12.07: Ya(...)/W(...)) --
+ * matched as holes in an otherwise pinned literal, not hardcoded.
+ */
+private val UNBLOCK_FUNCTION_REGEX = Regex(
+    """function ([A-Za-z_$][A-Za-z0-9_$]*)\(a,b\)\{var c=a\.getAttribute\("blocked-src"\);if\(c\)\{var d=!1;""" +
+        """if\(c\.indexOf\("https://mail\.google\.com"\)==0\|\|c\.indexOf\("https://"\+IMAP_INLINE_ATTACHMENT_AUTHORITY\)==0\)""" +
+        """d=ConversationView\.downloadInlineAttachment\(JS_TOKEN,c,b\);""" +
+        """d\|\|\(([A-Za-z_$][A-Za-z0-9_$]*)\(a,c\),a\.removeAttribute\("blocked-src"\),ha\(a\)\)\}\}""",
+)
 
 /** A tracking-pixel check, inserted right before that restore; skips elements too small or hidden to be a real picture. */
 private const val PIXEL_CHECK = """
@@ -32,10 +37,6 @@ return!1
 }catch(e){return!1}}
 """
 
-/** Replaces the plain restore with one that skips a tracking-pixel-shaped element. */
-private const val UNBLOCK_CALL_REPLACEMENT =
-    """d||(ungoogledIsTrackingPixel(a)?a.removeAttribute("blocked-src"):(U(a,c),a.removeAttribute("blocked-src"),ha(a)))"""
-
 private val gmailBlockTrackingPixelsScriptPatch = resourcePatch(
     description = "Adds a tiny-or-hidden-image check to the message view's own image-restoring script.",
 ) {
@@ -44,11 +45,17 @@ private val gmailBlockTrackingPixelsScriptPatch = resourcePatch(
         val file = get(path)
         if (!file.exists()) throw PatchException("$path not found")
         val script = file.readText()
-        if (!script.contains(UNBLOCK_FUNCTION)) throw PatchException("$path's image-restoring function has changed")
-        if (script.indexOf(UNBLOCK_CALL) < 0 || script.indexOf(UNBLOCK_CALL) != script.lastIndexOf(UNBLOCK_CALL)) {
+        val matches = UNBLOCK_FUNCTION_REGEX.findAll(script).toList()
+        val match = matches.singleOrNull()
+            ?: throw PatchException("$path's image-restoring function has changed (matched ${matches.size})")
+        val showFunction = match.groupValues[2]
+        val unblockCall = """d||($showFunction(a,c),a.removeAttribute("blocked-src"),ha(a))"""
+        if (script.indexOf(unblockCall) < 0 || script.indexOf(unblockCall) != script.lastIndexOf(unblockCall)) {
             throw PatchException("$path's image restore is no longer the one expected call")
         }
-        file.writeText(PIXEL_CHECK.replace("\n", "") + script.replace(UNBLOCK_CALL, UNBLOCK_CALL_REPLACEMENT))
+        val unblockCallReplacement =
+            """d||(ungoogledIsTrackingPixel(a)?a.removeAttribute("blocked-src"):($showFunction(a,c),a.removeAttribute("blocked-src"),ha(a)))"""
+        file.writeText(PIXEL_CHECK.replace("\n", "") + script.replace(unblockCall, unblockCallReplacement))
     }
 }
 

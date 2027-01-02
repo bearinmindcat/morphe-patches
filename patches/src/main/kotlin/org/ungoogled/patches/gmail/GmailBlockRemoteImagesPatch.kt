@@ -27,7 +27,10 @@ val gmailBlockRemoteImagesPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_GMAIL)
 
     execute {
-        val settings = mutableClassDefBy(SETTINGS)
+        // 2026.12.07 turned Lcom/android/mail/providers/Settings; into an empty shim subclass of a renamed,
+        // repackaged class that now holds every constructor; unshim() finds whichever one actually has them.
+        val settingsType = unshim(SETTINGS)
+        val settings = mutableClassDefBy(settingsType)
         // The images field: the int the cursor constructor stores right after reading the "show_images" column.
         val field = settings.methods.first { it.name == "<init>" && it.parameterTypes.map(CharSequence::toString) == listOf("Landroid/database/Cursor;") }
             .implementation!!.instructions.toList().let { code ->
@@ -35,7 +38,7 @@ val gmailBlockRemoteImagesPatch = bytecodePatch(
                 if (at < 0) throw PatchException("account settings no longer read \"$SHOW_IMAGES\"")
                 code.drop(at).firstNotNullOfOrNull { insn ->
                     ((insn as? ReferenceInstruction)?.reference as? FieldReference)?.takeIf {
-                        insn.opcode == Opcode.IPUT && it.definingClass == SETTINGS && it.type == "I"
+                        insn.opcode == Opcode.IPUT && it.definingClass == settingsType && it.type == "I"
                     }
                 } ?: throw PatchException("account settings no longer store \"$SHOW_IMAGES\" in an int")
             }
@@ -51,7 +54,7 @@ val gmailBlockRemoteImagesPatch = bytecodePatch(
             if (method.implementation!!.registerCount - parameterRegisters > 15) throw PatchException("settings constructor's this is past v15")
             val returns = code.withIndex().filter { it.value.opcode == Opcode.RETURN_VOID }.map { it.index }
             for (index in returns.reversed()) {
-                method.addInstructionsAtLabel(index, "const/4 v0, $ASK\niput v0, p0, $SETTINGS->${field.name}:I")
+                method.addInstructionsAtLabel(index, "const/4 v0, $ASK\niput v0, p0, $settingsType->${field.name}:I")
             }
             constructors++
         }

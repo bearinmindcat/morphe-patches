@@ -41,11 +41,13 @@ private object ComposeFabSetupFingerprint : Fingerprint(
 
 /** A Settings switch (off by default, stock otherwise) that removes the floating Compose button. */
 private val gmailHideComposeFabSettingPatch: ResourcePatch = resourcePatch {
+    dependsOn(gmailResolveMultilineCheckboxPreferencePatch)
+
     execute {
         decode("res/xml/general_preferences.xml", "res/values/strings.xml")
         document("res/xml/general_preferences.xml").use { xml ->
             val screen = xml.documentElement
-            val row = xml.createElement("com.android.mail.ui.settings.preference.MultilineCheckboxPreference")
+            val row = xml.createElement(multilineCheckboxPreferenceClass)
             row.setAttribute("android:persistent", "true")
             row.setAttribute("android:key", "ungoogled-hide-fab")
             row.setAttribute("android:title", "@string/ungoogled_hide_fab_title")

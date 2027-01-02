@@ -58,6 +58,8 @@ private val SPACING = mapOf(
 )
 
 private val gmailExtraCompactListSettingPatch: ResourcePatch = resourcePatch {
+    dependsOn(gmailResolveMultilineCheckboxPreferencePatch)
+
     execute {
         decode("res/xml/general_preferences.xml", "res/values/strings.xml")
         document("res/xml/general_preferences.xml").use { xml ->
@@ -65,7 +67,7 @@ private val gmailExtraCompactListSettingPatch: ResourcePatch = resourcePatch {
             val density = (0 until all.length).map { all.item(it) as Element }
                 .singleOrNull { it.getAttribute("android:key") == "gm-density" }
                 ?: throw PatchException("general_preferences.xml: no gm-density row to add the switch next to")
-            val row = xml.createElement("com.android.mail.ui.settings.preference.MultilineCheckboxPreference")
+            val row = xml.createElement(multilineCheckboxPreferenceClass)
             row.setAttribute("android:persistent", "true")
             row.setAttribute("android:key", "ungoogled-extra-compact-list")
             row.setAttribute("android:title", "@string/ungoogled_extra_compact_list_title")

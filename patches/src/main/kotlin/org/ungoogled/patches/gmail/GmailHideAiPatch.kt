@@ -16,21 +16,32 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 import org.ungoogled.patches.gmail.GmailConstants.COMPATIBILITY_GMAIL
 
-/** GenAiEligibilityInfo's toString: its field names, in constructor order. */
-private const val ELIGIBILITY_FIELDS =
+/** GenAiEligibilityInfo's builder validation message: its field names, in constructor order. */
+private const val ELIGIBILITY_FIELDS_2611 =
     "userTypeForFeedback;aiInboxLifecycleState;aiSearchOverviewLifecycleState;adHocSchedulingV2Eligibility;" +
         "addToCalendarEligibility;aiInboxEligibility;aiSearchOverviewEligibility;contextualSmartReplyEligibility;" +
         "helpMeWriteEligibility;proofreadEligibility;schedulingIntentDetectionEligibility;sidekickEligibility;" +
         "summarizationEligibility;voiceHmwEligibility;voiceLiveEligibility"
 
+/** 2026.12.07 inserted a new "sobiDelegateToGeminiEligibility" field right after sidekickEligibility. */
+private const val ELIGIBILITY_FIELDS_2612 =
+    "userTypeForFeedback;aiInboxLifecycleState;aiSearchOverviewLifecycleState;adHocSchedulingV2Eligibility;" +
+        "addToCalendarEligibility;aiInboxEligibility;aiSearchOverviewEligibility;contextualSmartReplyEligibility;" +
+        "helpMeWriteEligibility;proofreadEligibility;schedulingIntentDetectionEligibility;sidekickEligibility;" +
+        "sobiDelegateToGeminiEligibility;summarizationEligibility;voiceHmwEligibility;voiceLiveEligibility"
+
+private val ELIGIBILITY_FIELDS_VARIANTS = listOf(ELIGIBILITY_FIELDS_2612, ELIGIBILITY_FIELDS_2611)
+
 /**
  * The Gemini features, by their eligibility's name: AI Inbox, AI search overviews, Gemini replies, Help me write,
- * Polish and Proofread, the Gemini side panel, summaries and the two Gemini voice features. Scheduling and "add to
- * calendar" detection are left as they are.
+ * Polish and Proofread, the Gemini side panel, the Gemini delegate added in 2026.12.07, summaries and the two
+ * Gemini voice features. Scheduling and "add to calendar" detection are left as they are. Filtered to whichever
+ * of these the running build's field list actually has.
  */
 private val AI_FEATURES = listOf(
     "aiInboxEligibility", "aiSearchOverviewEligibility", "contextualSmartReplyEligibility", "helpMeWriteEligibility",
-    "proofreadEligibility", "sidekickEligibility", "summarizationEligibility", "voiceHmwEligibility", "voiceLiveEligibility",
+    "proofreadEligibility", "sidekickEligibility", "sobiDelegateToGeminiEligibility", "summarizationEligibility",
+    "voiceHmwEligibility", "voiceLiveEligibility",
 )
 
 private const val SIDEKICK_CHECKER = "com/google/android/apps/gmail/features/sidekick/impl/SidekickEligibilityCheckerImpl"
@@ -63,12 +74,17 @@ val gmailHideAiPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_GMAIL)
 
     execute {
-        val anchors = methodsUsing(setOf(ELIGIBILITY_FIELDS, SEARCH_ENTRY_POINTS, MEET_GEMINI_BUTTON))
+        val anchors = methodsUsing((ELIGIBILITY_FIELDS_VARIANTS + listOf(SEARCH_ENTRY_POINTS, MEET_GEMINI_BUTTON)).toSet())
 
         // 1. GenAiEligibilityInfo, the per-account answer every Gemini feature reads: its constructor stores
-        //    the static "not eligible" value for each Gemini feature, whatever the server said.
-        val info = anchors.single(ELIGIBILITY_FIELDS, "GenAI eligibility info").classDef
-        val names = ELIGIBILITY_FIELDS.split(';')
+        //    the static "not eligible" value for each Gemini feature, whatever the server said. The exact field
+        //    list (and so the exact literal) differs by version (2026.12.07 added one), so try every known one
+        //    and use whichever matches exactly one method.
+        val matches = ELIGIBILITY_FIELDS_VARIANTS.mapNotNull { variant -> anchors[variant]?.singleOrNull()?.let { variant to it } }
+        if (matches.size != 1) throw PatchException("GenAI eligibility info: expected one known field list to match once, matched ${matches.size}")
+        val (eligibilityFields, infoFound) = matches.single()
+        val info = infoFound.classDef
+        val names = eligibilityFields.split(';')
         val constructor = info.methods.singleOrNull { it.name == "<init>" && it.parameterTypes.size == names.size }
             ?: throw PatchException("GenAI eligibility info no longer has a ${names.size}-value constructor")
         val eligibility = constructor.parameterTypes[names.indexOf("helpMeWriteEligibility")].toString()
@@ -76,7 +92,7 @@ val gmailHideAiPatch = bytecodePatch(
             AccessFlags.STATIC.isSet(it.accessFlags) && it.type == eligibility
         }.singleOrNull() ?: throw PatchException("$eligibility no longer has one static \"not eligible\" value")
         mutableClassDefBy(info.type).methods.single { it.name == "<init>" && it.parameterTypes.size == names.size }.apply {
-            val smali = AI_FEATURES.joinToString("\n") { name ->
+            val smali = AI_FEATURES.filter { it in names }.joinToString("\n") { name ->
                 val index = names.indexOf(name)
                 if (parameterTypes[index].toString() != eligibility) throw PatchException("$name is no longer a feature eligibility")
                 "sget-object p${index + 1}, $eligibility->${ineligible.name}:$eligibility"

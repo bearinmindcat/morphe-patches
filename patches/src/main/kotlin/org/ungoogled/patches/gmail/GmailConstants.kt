@@ -17,6 +17,7 @@ object GmailConstants {
         // The launcher icon's background plate is white.
         appIconColor = 0xFFFFFF,
         targets = listOf(
+            AppTarget(version = "2026.12.07.1044564123.Release"),
             AppTarget(version = "2026.11.02.1012472355.Release"),
         ),
     )
