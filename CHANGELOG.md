@@ -1,3 +1,11 @@
+## [2.12.1](https://github.com/bearinmindcat/morphe-patches/compare/v2.12.0...v2.12.1) (2027-01-02)
+
+### 🐛 Bug Fixes
+
+* gmail's microg-re patch applies even when the menu shortcut reads differ; issue [#357](https://github.com/bearinmindcat/morphe-patches/issues/357) ([803c848](https://github.com/bearinmindcat/morphe-patches/commit/803c8484fe4f313eef3668f4a6101b4cb222d880))
+* samsung my files suggests names when renaming apks, photos and videos; issue [#351](https://github.com/bearinmindcat/morphe-patches/issues/351) ([0ed9970](https://github.com/bearinmindcat/morphe-patches/commit/0ed99704abf704cd6eaee6602e9cebcae65c5fca))
+* waze beeps every time you go over the speed limit again; issue [#348](https://github.com/bearinmindcat/morphe-patches/issues/348) ([8f17595](https://github.com/bearinmindcat/morphe-patches/commit/8f17595f89cb43a48218c220682e3d535813edc1))
+
 ## [2.12.0](https://github.com/bearinmindcat/morphe-patches/compare/v2.11.1...v2.12.0) (2027-01-02)
 
 ### 🐛 Bug Fixes
