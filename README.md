@@ -14,7 +14,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v2.11.1](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.11.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;317 patches total
+> **[v2.12.0](https://github.com/bearinmindcat/morphe-patches/releases/tag/v2.12.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;320 patches total
 <details>
 <summary><img src="docs/icons/pin-google.png" width="20" height="20" align="top"> Google Maps&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/pin-ungoogled.png" width="20" height="20" align="top"> Ungoogled Maps&nbsp;&nbsp;•&nbsp;&nbsp;40 patches</summary>
 <br>
@@ -98,7 +98,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 <summary><img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/gmail.png" width="20" height="20" align="top"> Gmail&nbsp;&nbsp;•&nbsp;&nbsp;17 patches</summary>
 <br>
 
-**Supported version(s):** 2026.11.02.1012472355.Release
+**Supported version(s):** 2026.12.07.1044564123.Release, 2026.11.02.1012472355.Release
 
 | Patch | Description | Options |
 |----------|----------------|-----------|
@@ -154,7 +154,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary><img src="docs/icons/waze.png" width="20" height="20" align="top"> Waze&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/waze.png" width="20" height="20" align="top"> De-Waze&nbsp;&nbsp;•&nbsp;&nbsp;29 patches</summary>
+<summary><img src="docs/icons/waze.png" width="20" height="20" align="top"> Waze&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/waze.png" width="20" height="20" align="top"> De-Waze&nbsp;&nbsp;•&nbsp;&nbsp;30 patches</summary>
 <br>
 
 **Supported version(s):** 5.27.5.0, 5.27.0.1, 5.26.90.901, 5.26.5.0, 5.24.5.0
@@ -173,6 +173,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 | [Full black](#full-black) | True black dark mode for AMOLED screens. | • Black night map |
 | [Hide Work shortcut](#hide-work-shortcut) | Removes the Work button when choosing a destination. |  |
 | [Hide ads](#hide-ads) | Removes sponsored pins, stop ads and ad tracking. |  |
+| [Hide share button](#hide-share-button) | Removes the Share button from the map's button column. |  |
 | [Map skin](#map-skin) | Bigger map labels, a wider arrow and a warm day background. | • Map labels: huge<br>• Map labels: big<br>• Map labels: medium<br>• Map labels: small<br>• Navigation arrow head width<br>• Day map background (hex) |
 | [Map theme](#map-theme) | Black or dark grey map by day and night. Menus keep their colours. | • Day map<br>• Night map |
 | [Navigation distances](#navigation-distances) | Android Auto heads-up distances and the traffic bar threshold. | • Android Auto heads-up, normal roads (m)<br>• Android Auto heads-up, freeways (m)<br>• Traffic bar: time in traffic (s) |
@@ -312,7 +313,7 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary>📱 Launchers&nbsp;&nbsp;•&nbsp;&nbsp;10 apps&nbsp;&nbsp;•&nbsp;&nbsp;13 patches</summary>
+<summary>📱 Launchers&nbsp;&nbsp;•&nbsp;&nbsp;10 apps&nbsp;&nbsp;•&nbsp;&nbsp;15 patches</summary>
 <br>
 <blockquote>
 
@@ -390,26 +391,28 @@ Select the app you want to patch inside Morphe Manager, follow all instructions 
 </details>
 
 <details>
-<summary><img src="docs/icons/oneplus-launcher.png" width="20" height="20" align="top"> OnePlus Launcher (OxygenOS 11)&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/oneplus-launcher.png" width="20" height="20" align="top"> OnePlus Launcher (OxygenOS 11)&nbsp;&nbsp;•&nbsp;&nbsp;2 patches</summary>
+<summary><img src="docs/icons/oneplus-launcher.png" width="20" height="20" align="top"> OnePlus Launcher (OxygenOS 11)&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/oneplus-launcher.png" width="20" height="20" align="top"> OnePlus Launcher (OxygenOS 11)&nbsp;&nbsp;•&nbsp;&nbsp;3 patches</summary>
 <br>
 
 **Supported version(s):** 5.2.66 — needs Android 10 or newer
 
 | Patch | Description | Options |
 |----------|----------------|-----------|
+| [Change package name](#change-package-name) | Installs next to the phone's own OnePlus Launcher (OxygenOS 11) on OPPO, realme and OnePlus phones (their system launcher is also "net.oneplus.launcher"). | • Package name |
 | [Enable non-OxygenOS ROM support](#enable-non-oxygenos-rom-support) | Makes the old OxygenOS 11 OnePlus Launcher usable as a home screen on non-OxygenOS ROMs. |  |
 | [Remove telemetry](#remove-telemetry) | Stops usage statistics to OPPO's statistics service on OnePlus phones. |  |
 
 </details>
 
 <details>
-<summary><img src="docs/icons/coloros-launcher.png" width="20" height="20" align="top"> OnePlus System Launcher&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/coloros-launcher.png" width="20" height="20" align="top"> OnePlus System Launcher&nbsp;&nbsp;•&nbsp;&nbsp;2 patches</summary>
+<summary><img src="docs/icons/coloros-launcher.png" width="20" height="20" align="top"> OnePlus System Launcher&nbsp;&nbsp;-&gt;&nbsp;&nbsp;<img src="docs/icons/coloros-launcher.png" width="20" height="20" align="top"> OnePlus System Launcher&nbsp;&nbsp;•&nbsp;&nbsp;3 patches</summary>
 <br>
 
 **Supported version(s):** 16.4.30 — needs Android 13 or newer, 15.6.24 — needs Android 11 or newer
 
 | Patch | Description | Options |
 |----------|----------------|-----------|
+| [Change package name](#change-package-name) | Installs next to the phone's own OnePlus System Launcher on OPPO, realme and OnePlus phones (their system launcher is also "com.android.launcher"). | • Package name |
 | [Enable non-ColorOS ROM support](#enable-non-coloros-rom-support) | Makes OnePlus System Launcher usable as a home screen on non-ColorOS ROMs. |  |
 | [Remove telemetry](#remove-telemetry) | Stops usage statistics and log uploads to OPPO on OPPO, OnePlus and realme phones. |  |
 

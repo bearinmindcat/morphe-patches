@@ -1,3 +1,18 @@
+## [2.12.0](https://github.com/bearinmindcat/morphe-patches/compare/v2.11.1...v2.12.0) (2027-01-02)
+
+### 🐛 Bug Fixes
+
+* don't trust a self-reported "com.waze" without checking it structurally; issue [#343](https://github.com/bearinmindcat/morphe-patches/issues/343) ([8c1370f](https://github.com/bearinmindcat/morphe-patches/commit/8c1370f3a8bbf28ad460f6045c5645f25c8e0cfd))
+* gmail patches support gmail 2026.12.07; issue [#352](https://github.com/bearinmindcat/morphe-patches/issues/352) ([9290066](https://github.com/bearinmindcat/morphe-patches/commit/929006633a4b03fcca13a8be197453ebf4b04a93))
+* gmail's label drawer is readable in light mode; issue [#347](https://github.com/bearinmindcat/morphe-patches/issues/347) ([299b394](https://github.com/bearinmindcat/morphe-patches/commit/299b3943226ec037bcc47d3c454443a148353273))
+* maps keeps waze alerts from different apps side by side; issue [#343](https://github.com/bearinmindcat/morphe-patches/issues/343) ([db34ee2](https://github.com/bearinmindcat/morphe-patches/commit/db34ee2dd68b730c02f22d606bc1fa34bb1b4601)), closes [#207](https://github.com/bearinmindcat/morphe-patches/issues/207)
+* oneplus system launcher can be renamed to install on oppo, realme and oneplus phones; issue [#344](https://github.com/bearinmindcat/morphe-patches/issues/344), [#350](https://github.com/bearinmindcat/morphe-patches/issues/350) ([bdf9186](https://github.com/bearinmindcat/morphe-patches/commit/bdf918657b395aef3fa49c52055a465c766a4ec6))
+* waze's reduced speed ahead distance is applied and shown in customization again; issue [#328](https://github.com/bearinmindcat/morphe-patches/issues/328) ([ba1424d](https://github.com/bearinmindcat/morphe-patches/commit/ba1424d2c9cddbf39483b2f31cbf0acb010a2260))
+
+### ✨ New Features
+
+* waze can hide the share button on the map; issue [#353](https://github.com/bearinmindcat/morphe-patches/issues/353) ([74cea72](https://github.com/bearinmindcat/morphe-patches/commit/74cea72c446bbe678c951304a88a2124faacf97f))
+
 ## [2.11.1](https://github.com/bearinmindcat/morphe-patches/compare/v2.11.0...v2.11.1) (2026-12-30)
 
 ### 🐛 Bug Fixes
