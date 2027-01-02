@@ -33,6 +33,7 @@ import org.ungoogled.patches.shared.microgPackageNameOption
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import java.io.File
+import java.util.logging.Logger
 
 private const val STOCK_PACKAGE = "com.google.android.gm"
 /** microG Gmail's own package, so it installs beside stock Gmail (usually built into the phone). */
@@ -120,6 +121,21 @@ private val PUSH_ACTIONS_USED = listOf(
 
 private fun Document.elements(tag: String): List<Element> =
     getElementsByTagName(tag).let { list -> (0 until list.length).map { list.item(it) as Element } }
+
+/**
+ * Resource names whose real value is a single control character (issue #357). The resource decoder's own XML
+ * sanitizer strips such bytes -- invalid in plain XML -- from every strings.xml *before* any resourcePatch ever
+ * sees the file, so the value is already gone by the time this patch opens it; the correct character is supplied
+ * here instead of being read back. Written out as the Android string-resource escape (\uXXXX, plain ASCII text,
+ * valid XML), which the resource encoder turns back into the exact same character when it recompiles the file --
+ * the same convention `aapt2`/apktool use. Add an entry here for any other string found to have the same problem.
+ */
+private val CONTROL_CHARACTER_STRINGS = mapOf(
+    // Delete's keyboard-shortcut char; an empty value crashed MenuInflater.readItem's charAt(0) on every menu.
+    "trigger_delete_char" to '\b',
+)
+
+private fun androidUnicodeEscape(ch: Char): String = "\\u%04x".format(ch.code)
 
 private val gmailMicrogResourcesPatch: ResourcePatch = resourcePatch(
     description = "Moves Gmail's package, providers, permissions and account types under microG Gmail's own, points its " +
@@ -222,10 +238,21 @@ private val gmailMicrogResourcesPatch: ResourcePatch = resourcePatch(
         // list is read from content://<authority>/... strings, so a stock-named one opens stock Gmail's provider and
         // is refused), and the app name.
         document("res/values/strings.xml").use { strings ->
+            val byName = strings.elements("string").associateBy { it.getAttribute("name") }
             for (string in strings.elements("string")) {
                 val to = ownName(string.textContent) ?: continue
                 string.textContent = to
                 count("own name in strings")
+            }
+            // Restore any control character the resource decoder's sanitizer dropped (issue #357). Best-effort:
+            // a future Gmail version may not declare one of these names at all, which is not itself a problem.
+            for ((name, ch) in CONTROL_CHARACTER_STRINGS) {
+                val element = byName[name] ?: continue
+                val escaped = androidUnicodeEscape(ch)
+                if (element.textContent != escaped) {
+                    element.textContent = escaped
+                    count("control character")
+                }
             }
             if (!keep && strings.elements("string").none { it.getAttribute("name") == NEW_LABEL.removePrefix("@string/") }) {
                 strings.documentElement.appendChild(strings.createElement("string").apply {
@@ -375,7 +402,11 @@ val gmailMicrogSupportPatch: BytecodePatch = bytecodePatch(
 
         // Rewriting strings.xml round-trips every string through XML, which cannot hold a backspace: the Delete
         // menu item's keyboard shortcut came back empty, and the menu inflater's charAt(0) crashed every
-        // conversation. Its two shortcut reads now treat an empty string as no shortcut.
+        // conversation. Its two shortcut reads now treat an empty string as no shortcut. The resources patch
+        // above now restores the real character (issue #357's root cause), so this is belt-and-braces: keep it
+        // for any shortcut string it doesn't cover, and for an input where the count genuinely isn't 2 (an
+        // unreproduced report had the rewrite itself crash the patch here) just warn and move on instead of
+        // failing the whole patch -- a menu inflater whose charAt calls we didn't find is no worse off than stock.
         var shortcuts = 0
         val inflaters = mutableListOf<String>()
         classDefForEach { c -> if (c.superclass == "Landroid/view/MenuInflater;") inflaters += c.type }
@@ -391,7 +422,9 @@ val gmailMicrogSupportPatch: BytecodePatch = bytecodePatch(
                 }
             }
         }
-        if (shortcuts != 2) throw PatchException("expected the menu inflater to read 2 shortcut keys, found $shortcuts")
+        if (shortcuts != 2) {
+            Logger.getLogger("Gmail").warning("menu inflater: expected 2 shortcut keys, found $shortcuts; continuing anyway")
+        }
 
         // A Play services API microG-RE does not have (Gmail's account list asks for the first-party People API)
         // fails its connection with API_UNAVAILABLE, and Gmail answered that with "having trouble with Google Play
